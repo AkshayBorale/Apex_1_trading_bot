@@ -1,0 +1,1300 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>APEX-1M — First Product Implementation Readiness and Design Package</title>
+<style>
+@page { size: A4; margin: 17mm 14mm 18mm 14mm; }
+html { font-size: 10pt; }
+body {
+  font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  color: #16181d; line-height: 1.42; margin: 0;
+  -webkit-font-smoothing: antialiased;
+}
+h1 { font-size: 19pt; line-height: 1.2; margin: 0 0 10pt 0; color: #0b0d11;
+     border-bottom: 2.5pt solid #0b0d11; padding-bottom: 6pt; }
+h2 { font-size: 13pt; margin: 20pt 0 7pt 0; color: #0b0d11;
+     border-bottom: 0.6pt solid #b9bdc7; padding-bottom: 3pt; break-after: avoid; }
+h3 { font-size: 10.8pt; margin: 13pt 0 5pt 0; color: #1d2430; break-after: avoid; }
+h4 { font-size: 10pt; margin: 11pt 0 4pt 0; }
+p { margin: 0 0 6.5pt 0; text-align: left; }
+strong { font-weight: 650; }
+code { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 0.86em;
+       background: #eef0f4; padding: 0 2pt; border-radius: 2pt;
+       word-break: break-word; }
+pre.code { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 7.4pt;
+           line-height: 1.32; background: #f5f6f9; border: 0.5pt solid #ccd0d9;
+           border-left: 2.5pt solid #4a5568; padding: 6pt 8pt; margin: 6pt 0 9pt 0;
+           white-space: pre; overflow: hidden; break-inside: avoid; }
+pre.code code { background: none; padding: 0; font-size: 1em; }
+table { width: 100%; border-collapse: collapse; margin: 5pt 0 10pt 0;
+        font-size: 8pt; line-height: 1.3; table-layout: fixed; }
+thead { display: table-header-group; }
+th { background: #e8eaef; text-align: left; font-weight: 650;
+     border: 0.5pt solid #b3b8c4; padding: 3pt 4pt; }
+td { border: 0.5pt solid #c7ccd6; padding: 3pt 4pt; vertical-align: top;
+     overflow-wrap: break-word; }
+tr { break-inside: avoid; }
+tbody tr:nth-child(even) td { background: #fafbfc; }
+ul, ol { margin: 3pt 0 8pt 0; padding-left: 15pt; }
+li { margin: 0 0 2.5pt 0; }
+blockquote.callout { margin: 8pt 0 10pt 0; padding: 7pt 9pt; background: #fdf6e3;
+  border-left: 3pt solid #b58900; font-size: 9.2pt; break-inside: avoid; }
+hr.rule { border: none; border-top: 0.6pt solid #d3d7df; margin: 12pt 0; }
+</style></head><body>
+<h1>APEX-1M — First Product Implementation Readiness and Design Package</h1>
+<p><strong>Document:</strong> APEX-PD-001, Revision 2 (corrected after independent review)<br><strong>Stage:</strong> A — design and readiness only. No implementation performed, no stage started, no gate open.<br><strong>Date:</strong> 2026-11-24<br><strong>Supersedes:</strong> Revision 1 of this package (Doc revision 6, 2026-11-24)<br><strong>Answers:</strong> §20 items 1-12 of the First Product Implementation Master Specification<br><strong>Companion:</strong> APEX-TA-001 Trust Architecture Proposal, revision 19 — a *proposal*, not an approved baseline</p>
+<blockquote class="callout">Revision 2 corrects a status error in revision 1, which marked the architecture gate G1 as CLOSED while §2 of the same document recorded that owner approval and independent acceptance were missing. G1 is <strong>BLOCKED — PENDING APPROVAL</strong>. No approval record exists for revision 19, and nothing in this package asserts or implies one. Implementation remains stopped at the architecture gate, as §2 of the specification requires.</blockquote>
+<p>This package returns the twelve design artefacts §20 asks for, in corrected form, after an independent review raised six design gaps and one status contradiction. It does not authorise implementation. Every claim carries a tag: <strong>[VERIFIED]</strong> (checked against the v0.4.0 tree on this host), <strong>[DESIGN]</strong> (specified here, not built), or <strong>[ASSUMPTION]</strong> (unverified and load-bearing).</p>
+<hr class="rule">
+<h2>0. Change summary — what the review changed</h2>
+<table>
+<colgroup>
+<col style="width:6.6%">
+<col style="width:38.300000000000004%">
+<col style="width:38.2%">
+<col style="width:16.9%">
+</colgroup>
+<thead><tr>
+<th>#</th>
+<th>Review finding</th>
+<th>Correction in revision 2</th>
+<th>Where</th>
+</tr></thead><tbody>
+<tr><td>1</td><td>G1 marked CLOSED while §2 said approval was missing</td><td>Gate table rewritten with unambiguous states: OPEN / BLOCKED / PENDING APPROVAL. G1 = BLOCKED, PENDING APPROVAL. A dedicated approval-record section states what evidence exists and what does not</td><td>§1.1, §1.4, §14.1</td></tr>
+<tr><td>2</td><td>Evidence-verification boundary between strategy generation and risk approval was vague</td><td>Verification moved to the point of use inside the gate's own frame; a sealed, non-substitutable handle type; a frame-token rule; a substitution-refusal path and threat P-T6</td><td>§3.2, §4.1, §4.4, §12.1</td></tr>
+<tr><td>3</td><td>Learning storage could impair risk decisions or lose audit evidence</td><td>Bounded learning write budgets, risk-transaction isolation rules, research-write failure handling, backup and recovery procedure, and audit authority when learning storage is unavailable</td><td>§5.5-§5.9</td></tr>
+<tr><td>4</td><td>Adapter capabilities were asserted, not verified</td><td>Capability requirements separated from exposed fields; explicit semantics-verification tests for snapshot consistency, commission and swap, deal completeness, comment fidelity, server time and session calendar, and missing or stale data</td><td>§6.7-§6.9</td></tr>
+<tr><td>5</td><td>Virtual execution assumed exact fills at SL and TP</td><td>Fill model defined: gap-through-stop, spread and slippage, favourable-gap treatment, same-bar ambiguity, no-tick handling, and a recorded fill-model version on every exit</td><td>§8</td></tr>
+<tr><td>6</td><td>Research had no protection against selection bias or overfitting</td><td>Trial registry, multiple-testing correction, sealed one-use holdout, minimum sample rules, regime-specific gates, parameter-sensitivity and plateau tests</td><td>§9</td></tr>
+<tr><td>7</td><td>Deliverable lacked change summary, gate update, diagram update, validation requirements, unresolved blockers</td><td>This document: §0, §1.1, §3.2, §4, §8, §9, §12, §14, §15</td><td>all</td></tr>
+</tbody></table>
+<p><strong>[DESIGN]</strong> What did <strong>not</strong> change, deliberately: the capital-protection invariants (0.5% per-trade cap, both 2.0% daily locks, one position, five trades per broker day, three-loss cooldown, 0.20 spread guard), <code>SHADOW_SIM</code>-only operation, APEX Magic 2002, the untouched baseline EA at Magic 1001, the read-only adapter boundary, and the rule that no strategy is deployed autonomously. No source file, test, schema or archive of v0.4.0 was modified to produce this revision.</p>
+<h3>0.1 Method and evidence base</h3>
+<p><strong>[VERIFIED]</strong> The readiness assessment rests on inspection of the v0.4.0 candidate on this host, not on its release notes:</p>
+<table>
+<colgroup>
+<col style="width:33.3%">
+<col style="width:66.7%">
+</colgroup>
+<thead><tr>
+<th>Checked</th>
+<th>Result</th>
+</tr></thead><tbody>
+<tr><td>Application source</td><td><code>app/</code> contains 6 modules: <code>risk_engine.py</code>, <code>db.py</code>, <code>models.py</code>, <code>config.py</code>, <code>symbol_validator.py</code>, <code>__init__.py</code></td></tr>
+<tr><td>Dependencies</td><td><code>requirements.txt</code> declares only <code>pytest&gt;=8.0.0</code>; no web framework, charting, PDF, MT5 binding or HTTP client exists</td></tr>
+<tr><td>Broker integration</td><td>absent — <code>ARCHITECTURE.md</code> and <code>FUNCTION_CALL_MAP.md</code> both state there is no MT5/XM adapter, network client or order-send route</td></tr>
+<tr><td>UI / dashboard</td><td>absent — no templates, static assets or web server in the tree</td></tr>
+<tr><td>Learning / strategy engine</td><td>absent — no indicator, signal, strategy or learning module</td></tr>
+<tr><td>Report export</td><td>absent — no CSV/JSON/PDF generator</td></tr>
+<tr><td>Test suite</td><td>4 test modules; result recorded in §1.5</td></tr>
+<tr><td>Schema</td><td><code>PRAGMA user_version = 8</code>; 8 migrations, all transactional</td></tr>
+<tr><td>Mode</td><td><code>SHADOW_SIM</code> only; <code>REAL</code> structurally rejected; APEX Magic 2002; baseline Magic 1001 untouched</td></tr>
+</tbody></table>
+<p><strong>[VERIFIED]</strong> What the foundation provides and the product must build on: the fail-closed risk gate with fixed limits, the single-slot reservation with monotonic states, the broker-date daily state with rollover archive, the signed deal-component reconciliation, and the chained HMAC audit log.</p>
+<p><strong>[VERIFIED]</strong> What the foundation does not provide is decisive: every input to the risk engine is a <strong>caller-supplied snapshot</strong> (<code>account_equity=</code>, <code>apex_positions=</code>, <code>commission_per_lot_rt=</code>, ...). The engine cannot authenticate any of it. That is the defect APEX-TA-001 addresses, and the reason the product cannot be built on the v0.4.0 calling convention. Review finding 2 is the same defect one layer up: even with sealed envelopes, a caller could hand the gate a *different* verified payload than the one the strategy reasoned over, unless verification and use are bound together (§4.4).</p>
+<h3>0.2 Where each §20 artefact lives</h3>
+<table>
+<colgroup>
+<col style="width:12.2%">
+<col style="width:70.2%">
+<col style="width:17.6%">
+</colgroup>
+<thead><tr>
+<th>§20 item</th>
+<th>Artefact</th>
+<th>Section</th>
+</tr></thead><tbody>
+<tr><td>1</td><td>Implementation-readiness assessment</td><td>§1</td></tr>
+<tr><td>2</td><td>Approved-architecture dependency status</td><td>§2</td></tr>
+<tr><td>3</td><td>Component architecture</td><td>§3</td></tr>
+<tr><td>4</td><td>Data-flow diagram</td><td>§4</td></tr>
+<tr><td>5</td><td>Database and learning design</td><td>§5</td></tr>
+<tr><td>6</td><td>Read-only XM adapter design</td><td>§6</td></tr>
+<tr><td>7</td><td>Strategy lifecycle design</td><td>§7</td></tr>
+<tr><td>8</td><td>Virtual execution realism (added by review)</td><td>§8</td></tr>
+<tr><td>9</td><td>Research robustness and validation gates (added by review)</td><td>§9</td></tr>
+<tr><td>10</td><td>Dashboard wireframe</td><td>§10</td></tr>
+<tr><td>11</td><td>Report export specification</td><td>§11</td></tr>
+<tr><td>12</td><td>Security and test plan</td><td>§12</td></tr>
+<tr><td>—</td><td>Stage estimates, blockers, decisions</td><td>§13, §14, §15</td></tr>
+</tbody></table>
+<hr class="rule">
+<h2>1. Implementation-readiness assessment</h2>
+<h3>1.1 Verdict and gate status</h3>
+<p><strong>Not ready to implement. No gate is open.</strong></p>
+<p>Status vocabulary is fixed for this document, because revision 1's use of "CLOSED" was read two ways: <strong>OPEN</strong> = the gate's requirement is satisfied and evidenced; <strong>BLOCKED</strong> = not satisfied, and the block is technical or factual; <strong>PENDING APPROVAL</strong> = not satisfied, and only a named human decision can satisfy it.</p>
+<table>
+<colgroup>
+<col style="width:15.8%">
+<col style="width:23.6%">
+<col style="width:13.6%">
+<col style="width:23.5%">
+<col style="width:23.5%">
+</colgroup>
+<thead><tr>
+<th>Gate</th>
+<th>Requirement</th>
+<th>State</th>
+<th>Evidence for the state</th>
+<th>Satisfied by</th>
+</tr></thead><tbody>
+<tr><td><strong>G1 — Architecture approval</strong></td><td>§2: "If the trust architecture is not approved, STOP implementation"</td><td><strong>BLOCKED — PENDING APPROVAL</strong></td><td>TA-001 revision 19 is a proposal. No owner signature, no date, no independent acceptance of findings 1-2, no recorded acceptance of conditions C-1...C-9 (§1.4)</td><td>Project owner, after independent review of revision 19</td></tr>
+<tr><td><strong>G2 — Broker access and evidence</strong></td><td>§5: real XM Demo bid/ask, candles, account and symbol metadata; §4: no mock data in the live demonstration</td><td><strong>BLOCKED</strong></td><td>No MT5 terminal, demo login or authorised read-only diagnostic is available to this host, and none is authorised. Symbol suffixes, contract and tick economics, commission and swap visibility are unverified</td><td>Project owner: provide terminal access and authorise a bounded read-only diagnostic</td></tr>
+<tr><td><strong>G3 — Product-layer build</strong></td><td>§4-§14: adapter, intelligence engine, virtual execution, learning store, research engine, validation pipeline, 12-section dashboard, exports</td><td><strong>BLOCKED</strong></td><td>Zero of it exists, in this tree or elsewhere. This is new construction, not an increment on v0.4.0</td><td>Engineering, after G1 and G2 are open</td></tr>
+</tbody></table>
+<p><strong>[DESIGN]</strong> Two consequences follow and are respected throughout this document. First, G1 is a stop, so this package designs the product and does not start it. Second, G2 is why a live-data demonstration cannot be scheduled at all — which is not a reason to substitute synthetic data, prohibited by §4 and §19 of the specification.</p>
+<p><strong>[DESIGN] Correction record.</strong> Revision 1 stated G1 as "CLOSED" in the gate table and, three paragraphs later, that approval was outstanding. Both sentences cannot be true. The gate table above replaces the earlier one; the earlier wording is not carried forward anywhere in revision 2. The substance of revision 1's readiness argument is unchanged: the design layer is reviewable, the build layer is blocked.</p>
+<h3>1.2 What would change the verdict</h3>
+<table>
+<colgroup>
+<col style="width:8.0%">
+<col style="width:46.0%">
+<col style="width:46.0%">
+</colgroup>
+<thead><tr>
+<th>Gate</th>
+<th>Opens when</th>
+<th>Record required</th>
+</tr></thead><tbody>
+<tr><td>G1</td><td>Owner accepts revision 19 as the implementation baseline, with C-1...C-9 adopted as stage gates, and an independent reviewer records that findings 1 and 2 are closed</td><td>Dated approval entry naming the document, revision, conditions accepted, approver, and reviewer</td></tr>
+<tr><td>G2</td><td>A bounded, logged, order-free diagnostic session runs against XM Demo</td><td>Capability matrix produced by the probe of §6.2, signed into the evidence store</td></tr>
+<tr><td>G3</td><td>Stages B-F are built and each stage's gate in §12.5 passes</td><td>Per-stage acceptance record naming the tests that passed</td></tr>
+</tbody></table>
+<p><strong>[DESIGN]</strong> None of these is satisfied by narrative. A claim of approval in a chat transcript is not an approval record; it becomes one only when written into the approval entry with a name and a date.</p>
+<h3>1.3 Approval status — the record as it stands</h3>
+<p><strong>[VERIFIED]</strong> This is what was actually examined, and what it showed:</p>
+<table>
+<colgroup>
+<col style="width:50.0%">
+<col style="width:50.0%">
+</colgroup>
+<thead><tr>
+<th>Evidence examined</th>
+<th>Result</th>
+</tr></thead><tbody>
+<tr><td>TA-001 revision 19, verdict paragraph</td><td>"sufficiently precise for a separate implementation-planning review, subject to C-1...C-9" — a scope statement for review, not an approval</td></tr>
+<tr><td>Owner signature, approval entry or dated sign-off in the document</td><td>none present</td></tr>
+<tr><td>Independent reviewer acceptance of findings 1 and 2</td><td>none recorded</td></tr>
+<tr><td>Repository artefacts (release notes, changelog, audit reports) naming an architecture approval</td><td>none</td></tr>
+<tr><td>Review commentary supplied in the project conversation</td><td>review <strong>input</strong> to revision 2; not an acceptance, not an approval, and not treated as either</td></tr>
+</tbody></table>
+<p><strong>[DESIGN]</strong> Accordingly: no approval of revision 19 exists. ChatGPT has not approved it, the project owner has not approved it, and this document does not assert otherwise. The independent review that produced this revision reviewed *this package*; it did not accept the trust architecture, and its comments are not a substitute for the record G1 requires. Any future statement that G1 is open must cite the approval entry, not a conversation.</p>
+<h3>1.4 Foundation health</h3>
+<p><strong>[VERIFIED]</strong> The v0.4.0 suite was run at the close of this assessment with <code>PYTHONDONTWRITEBYTECODE=1 python3 -m pytest -p no:cacheprovider -q</code>: <strong>247 passed</strong>, exit status 0. This matters narrowly: the capital-protection guarantees the product depends on are green today, so a regression introduced by Stage B-F is detectable against a known-good baseline. It says nothing about broker behaviour, because the suite is synthetic by construction.</p>
+<h3>1.5 Assessment summary</h3>
+<table>
+<colgroup>
+<col style="width:21.2%">
+<col style="width:34.7%">
+<col style="width:44.1%">
+</colgroup>
+<thead><tr>
+<th>Dimension</th>
+<th>Readiness</th>
+<th>Note</th>
+</tr></thead><tbody>
+<tr><td>Risk engine and limits</td><td><strong>Ready to reuse</strong></td><td>Implemented and tested; limits unchanged; must be re-fronted with verified evidence, not snapshots</td></tr>
+<tr><td>Evidence / trust boundary</td><td><strong>Design ready, unapproved, code absent</strong></td><td>Precise enough to plan against; blocked by G1</td></tr>
+<tr><td>Broker adapter</td><td><strong>Blocked (G2)</strong></td><td>Every capability is an assumption until probed</td></tr>
+<tr><td>Data model</td><td><strong>Design ready</strong></td><td>Schema 9 additive over 8; isolation rules now explicit (§5.5-§5.9)</td></tr>
+<tr><td>Virtual execution</td><td><strong>Design ready</strong></td><td>Fill realism defined in §8; no exact-fill assumption remains</td></tr>
+<tr><td>Research and validation</td><td><strong>Design ready</strong></td><td>Bias controls and holdout discipline defined in §9</td></tr>
+<tr><td>Dashboard and exports</td><td><strong>Design ready, stack undecided</strong></td><td>Requires D-3/D-4; no web stack installed on this host</td></tr>
+<tr><td>Test strategy</td><td><strong>Ready</strong></td><td>Extends the existing suite; §12.4 lists 34 cases including adversarial ones</td></tr>
+</tbody></table>
+<p><strong>[DESIGN]</strong> Readiness is asymmetric: the design layer is ready to be reviewed, the build layer is blocked, and a status report must not conflate them. Reading "design ready" as "start coding" would start work on an unapproved trust model against unavailable data.</p>
+<hr class="rule">
+<h2>2. Approved-architecture dependency status</h2>
+<h3>2.1 Which revision, and what "approved" would have to mean</h3>
+<p><strong>[VERIFIED]</strong> The latest trust-architecture document is revision 19, identifier APEX-TA-001; its heading and metadata carry the revision, while its panel title is stale and reads "v0.5.0-draft, Design Only".</p>
+<p><strong>[DESIGN]</strong> Approval requires, at minimum: (a) an independent reviewer recording that findings 1 and 2 are closed; (b) acceptance of conditions C-1...C-9 as binding stage gates; (c) an owner signature with a date. None exists (§1.3). Every dependency below is therefore <strong>provisional</strong>: this package plans against revision 19's text, not against an approved interface, and a change to any row invalidates the corresponding design section rather than being absorbed silently.</p>
+<h3>2.2 Dependency table</h3>
+<table>
+<colgroup>
+<col style="width:24.7%">
+<col style="width:34.6%">
+<col style="width:6.0%">
+<col style="width:34.7%">
+</colgroup>
+<thead><tr>
+<th>Product requirement (§)</th>
+<th>Architectural dependency</th>
+<th>Approved?</th>
+<th>Blocking effect</th>
+</tr></thead><tbody>
+<tr><td>§6 read-only adapter</td><td>Evidence envelopes, sealer, key enrolment (TA-001 §3.5, §4.1)</td><td>No</td><td>The adapter's output format is undefined until the envelope schema is approved</td></tr>
+<tr><td>§6 every signal through the risk gate</td><td>Point-of-use verification and the <code>evidence_id</code> API (TA-001 §3.4, §10.5)</td><td>No</td><td>Today's API takes snapshots; building on it encodes the defect</td></tr>
+<tr><td>§7 virtual position engine</td><td><code>VerifiedFacts</code>, bracket proof, three-valued <code>Money</code> (TA-001 §4.3, §10.4)</td><td>No</td><td>Cannot distinguish "zero commission" from "commission unknown"</td></tr>
+<tr><td>§9 rotation of a submitted claim</td><td>Reconciliation ladder L0/L1/L2, <code>ATTRIBUTION_AMBIGUOUS</code> (TA-001 §3.2.1, §9)</td><td>No</td><td>Virtual positions have no safe restart semantics</td></tr>
+<tr><td>§14 no restart clears a lock</td><td>Broker-date authority and lower-bound date model (TA-001 §5.3, §5.4)</td><td>No</td><td>Quiet-session rollover remains a deadlock by design</td></tr>
+<tr><td>§13 audit exports</td><td>Chained digests, key lifecycle, restore epoch (TA-001 §3.5.1, §12.5)</td><td>No</td><td>The export manifest cannot state what the chain proves</td></tr>
+</tbody></table>
+<p><strong>[DESIGN]</strong> Every row is the same finding: the product's correctness rests on the evidence boundary, and the evidence boundary is a proposal. Building on the v0.4.0 convention instead would be cheaper by roughly one stage and would produce a system whose risk decisions are only as trustworthy as its own caller — the failure the review rejected.</p>
+<h3>2.3 Consistency findings carried into this package</h3>
+<p><strong>[VERIFIED]</strong> Revision 19 passes its own cross-reference checks after the §7.2 correction: the reconciliation flow branches on comment fidelity and netting, and no stale bundle or three-date references remain outside passages narrating revision 1 as history.</p>
+<p><strong>[DESIGN]</strong> Three architectural facts constrain the product design:</p>
+<ol><li>Absence of a tag is evidence only at the fidelity level the capture supports — so the adapter reports <strong>comment fidelity per capture</strong>, and every decision record carries that value.</li><li>Dates are a <strong>lower bound</strong>, not an agreement among derivations — so the learning store records the broker date and the evidence that established it, never a reconciled "true" date.</li><li><code>RECONCILIATION_IMPOSSIBLE</code> and <code>ATTRIBUTION_AMBIGUOUS</code> are <strong>terminal</strong> — so the dashboard has a first-class manual-hold state, not a generic error banner.</li></ol>
+<h3>2.4 What the review changed about how this package treats approval</h3>
+<p><strong>[DESIGN]</strong> Three rules now apply to every section. No section may describe an unapproved interface as settled. Where a design choice depends on revision 19, the dependency is named inline (as in §4.4, §5.1, §6.2). And no stage may be declared complete on the strength of an approval that is not written down — the Stage A gate in §12.5 now requires the approval entry, not a statement that approval was discussed.</p>
+<hr class="rule">
+<h2>3. Component architecture</h2>
+<h3>3.1 Principle</h3>
+<p><strong>[DESIGN]</strong> The product is a ring of new subsystems around an unchanged core. The core — risk gate, reservation, daily state, accounting, audit — is reused as-is except for one surgical change: its inputs become verified-evidence handles instead of caller-supplied snapshots. Everything the specification adds sits outside that boundary and obtains data through it.</p>
+<h3>3.2 Process topology (revised)</h3>
+<p><strong>[DESIGN]</strong> Five processes, one database file, no order route. The verifier is not a separate process: verification happens <strong>inside</strong> the gate's own frame, because a rule that depends on an inter-process hand-off can be bypassed by the caller that performs the hand-off. The sealer remains a separate process so strategy code cannot mint evidence.</p>
+<pre class="code"><code>  MT5 terminal (XM Demo, read-only)
+  SymbolInfo* . CopyRates . CopyTick . AccountInfo* . PositionsTotal
+            |
+            |  local IPC (named pipe / file), never a broker order API
+            v
+  +---------------------+        seals envelopes
+  |  SEALER (own proc)  |------------------------------+
+  |  no strategy code   |                              |
+  +----------+----------+                              v
+             ^  returns evidence_id only     +----------------------+
+             |  (never a payload)            |  EVIDENCE STORE      |
+  +----------+-----------------------------  |  envelopes + chain   |
+  |  CORE PROCESS                            +----------+-----------+
+  |                                          |                     |
+  |  +------------------------------------+  |  read bytes by id   |
+  |  | GATE FRAME                         |&lt;-+  (gate only)        |
+  |  |  verify_and_bind(id) -&gt; handle      |                       |
+  |  |  strategy proposes from handle      |                       |
+  |  |  evaluate(proposal, handle)         |                       |
+  |  +------------------------------------+                       |
+  |  virtual executor . strategy runner                            |
+  |  learning WRITER (bounded budget)                              |
+  +----+---------------------------+-------------------------------+
+       |                           |
+       v                           v
+  +---------------------+   +---------------------+     +------------------+
+  |  LEARNING DB        |   |  API SERVICE        |     |  BACKUP JOB      |
+  |  SQLite WAL         |   |  read-only, loopback|     |  online backup   |
+  |  schema 9           |   +----------+----------+     |  + verify        |
+  +---------------------+              |                +------------------+
+                                       v
+                              +---------------------+
+                              |  DASHBOARD (browser)|
+                              +---------------------+</code></pre>
+<p><strong>[DESIGN]</strong> Four invariants are visible in the topology and must survive implementation review:</p>
+<ol><li>The dashboard has <strong>no write path</strong> to the core; it reads the API service, which reads the database. No route exists from a browser to a decision.</li><li>The sealer is a <strong>separate process from strategy code</strong>, so a strategy bug cannot mint evidence.</li><li>Verification happens <strong>inside the gate frame</strong>, so the bytes that were verified are the bytes that are used (§4.4). The strategy never holds a payload the gate would have to trust.</li><li>The learning writer and the backup job are <strong>side processes with bounded budgets</strong>; neither holds a lock the gate needs (§5.5).</li></ol>
+<h3>3.3 Module map</h3>
+<table>
+<colgroup>
+<col style="width:22.1%">
+<col style="width:35.8%">
+<col style="width:6.2%">
+<col style="width:35.9%">
+</colgroup>
+<thead><tr>
+<th>Package</th>
+<th>Purpose</th>
+<th>Stage</th>
+<th>Reuse?</th>
+</tr></thead><tbody>
+<tr><td><code>app/config.py</code>, <code>app/models.py</code></td><td>Limits, typed proposals, deal components</td><td>existing</td><td><strong>reuse, unmodified</strong></td></tr>
+<tr><td><code>app/risk_engine.py</code></td><td>Risk gate</td><td>existing</td><td><strong>reuse</strong>; signature becomes <code>evaluate_risk_proposal(proposal, *, db_path, evidence_id)</code></td></tr>
+<tr><td><code>app/db.py</code></td><td>State, reservations, accounting, audit</td><td>existing</td><td><strong>reuse</strong>; schema 9 adds evidence, learning, trial and backup tables</td></tr>
+<tr><td><code>app/symbol_validator.py</code></td><td>Symbol identity and economics</td><td>existing</td><td><strong>reuse</strong>; fed from probed metadata, never constants</td></tr>
+<tr><td><code>app/evidence/</code></td><td>Envelope types, sealer client, point-of-use verifier, handle type, key registry</td><td>new</td><td>—</td></tr>
+<tr><td><code>app/broker/</code></td><td>Read-only adapter: capability probe, symbol discovery, capture windows, semantic probes</td><td>new</td><td>—</td></tr>
+<tr><td><code>app/market/</code></td><td>Tick cache, M1/M5/M15 aggregation, session calendar, freshness</td><td>new</td><td>—</td></tr>
+<tr><td><code>app/indicators/</code></td><td>EMA20/50, VWAP, ATR, volume, structure, regime classifier</td><td>new</td><td>—</td></tr>
+<tr><td><code>app/strategy/</code></td><td>Strategy registry, rules, versioning, reproducibility harness</td><td>new</td><td>—</td></tr>
+<tr><td><code>app/sim/</code></td><td>Virtual positions, fill model, gap handling, excursions, net P&amp;L</td><td>new</td><td>—</td></tr>
+<tr><td><code>app/learn/</code></td><td>Memory writers and query surfaces (A-E), bounded write queue</td><td>new</td><td>—</td></tr>
+<tr><td><code>app/research/</code></td><td>Candidate generation, trial registry, backtest, OOS, walk-forward, holdout vault</td><td>new</td><td>—</td></tr>
+<tr><td><code>app/reports/</code></td><td>CSV/JSON/PDF emitters, package builder, SHA-256 manifest</td><td>new</td><td>—</td></tr>
+<tr><td><code>app/api/</code></td><td>Loopback read-only HTTP API for the dashboard</td><td>new</td><td>—</td></tr>
+<tr><td><code>web/</code></td><td>Dashboard front end (stack: decision D-3)</td><td>new</td><td>—</td></tr>
+</tbody></table>
+<p><strong>[DESIGN]</strong> Ten new packages, one modified interface, zero deleted modules. The baseline EA (Magic 1001) is not a package here: nothing in this tree links to <code>gold-agent</code>, and Stage B must not create such a link.</p>
+<h3>3.4 What is deliberately absent</h3>
+<p><strong>[DESIGN]</strong> No <code>OrderSend</code>, <code>OrderModify</code>, <code>OrderClose</code>, pending-order call, <code>WebRequest</code> route, MQL5 include or socket to the trade server. Stage B's acceptance test is a static proof (§12.3), not a promise: a grep over the adapter package for the forbidden call names must return nothing, and the adapter's only write target is the local envelope file.</p>
+<hr class="rule">
+<h2>4. Data-flow diagram</h2>
+<h3>4.1 The decision path</h3>
+<p><strong>[DESIGN]</strong> One pass, from tick to audit row. The review's finding 2 is addressed at steps 5-7, where verification and use are a single frame rather than two hops.</p>
+<pre class="code"><code> (1) MT5 terminal
+      |  SymbolInfoTick, CopyRates(M1), AccountInfo, positions
+      v
+ (2) ADAPTER  - polls on schedule; two reads per capture (stability)
+      |        - tags each order/position/deal with intent tag where supported
+      |        - attests: broker_ts, offset, seq, comment_fidelity, canary
+      v
+ (3) SEALER   - validates capture -&gt; builds envelope -&gt; Ed25519 sign
+      |        - appends to chain, writes to evidence store
+      v
+ (4) STORE    - evidence_id returned to the core; payload never returned
+      |
+      v
+ (5) GATE FRAME (single function, single connection, no re-entry)
+      |  handle = verify_and_bind(evidence_id)
+      |     reads bytes itself, by id, from the store
+      |     checks: signature, digest, chain, seq, key window, freshness,
+      |             capture stability, comment fidelity
+      |     mints opaque VerifiedEvidence(handle) with a frame token
+      v
+ (6) STRATEGY - reads facts FROM THE HANDLE (read-only views)
+      |        - indicators -&gt; signal -&gt; proposal (BUY/SELL/WAIT)
+      |        - proposal carries strategy id+version, regime, confidence
+      v
+ (7) RISK GATE- evaluate_risk_proposal(proposal, db_path, handle)
+      |        - asserts handle.frame == current frame, digest unchanged
+      |        - limits, geometry, sizing, reservation
+      |        - a second id, a rebuilt payload or a stale handle -&gt; REFUSE
+      v
+ (8) SIM      - virtual entry at observed ask (buy) / bid (sell)
+      |        - SL/TP lifecycle with gap-through-stop rules (§8)
+      |        - excursions, signed P&amp;L components
+      v
+ (9) LEARN    - queued, bounded writes (§5.5); never inside the gate transaction
+      |
+      v
+ (10) AUDIT   - chained event per decision, rejection, transition, refusal
+      |
+      v
+ (11) API     - read-only projections: positions, P&amp;L, health, research
+      |
+      v
+ (12) DASHBOARD + EXPORTS</code></pre>
+<p><strong>[DESIGN]</strong> Steps 5-7 are one uninterruptible unit of work. Nothing between them may perform I/O that could yield the frame, because a yield is an opportunity to swap a handle. The concrete rule set is §4.4.</p>
+<h3>4.2 The research path (separate from the decision path)</h3>
+<p><strong>[DESIGN]</strong> Research must never share a control path with live decisions; a candidate that stalls or crashes must not stall the engine.</p>
+<pre class="code"><code> stored market data (immutable, versioned)      trial registry (every attempt)
+        |                                              ^
+        v                                              |
+ candidate generator -&gt; hypothesis + rules + params ---+  (frozen, hashed,
+        |                                                  counted for §9.2)
+        v
+ backtest -&gt; OOS -&gt; walk-forward -&gt; holdout (single use) -&gt; shadow validation
+        |                                   |
+        |  each stage writes a result row    v
+        |                            promotion queue (human only)
+        v
+ strategy memory (approved | rejected | under research | quarantined)
+        |
+        v
+ Strategy Laboratory view</code></pre>
+<p><strong>[DESIGN]</strong> Arrows are one-directional by construction: research <strong>reads</strong> the market store and <strong>writes</strong> strategy memory and the trial registry. It cannot write a reservation, an order intent or a risk decision. Promotion changes a status string only a human can set.</p>
+<h3>4.3 Failure paths</h3>
+<p><strong>[DESIGN]</strong> Every arrow in §4.1 has a defined failure state, and none of them is "carry on":</p>
+<table>
+<colgroup>
+<col style="width:30.8%">
+<col style="width:36.3%">
+<col style="width:32.9%">
+</colgroup>
+<thead><tr>
+<th>Failure</th>
+<th>Effect</th>
+<th>Visible as</th>
+</tr></thead><tbody>
+<tr><td>Adapter cannot reach terminal</td><td>no new capture; <code>EVIDENCE_UNAVAILABLE</code></td><td>connection status red, last-update age climbing</td></tr>
+<tr><td>Capture unstable (two reads differ)</td><td>retry once after 250 ms, then refuse</td><td>data-quality warning</td></tr>
+<tr><td>Envelope verification fails</td><td>decision refused, slot untouched, audit event</td><td>reason code on the decision row</td></tr>
+<tr><td>Handle substituted or stale</td><td><code>EVIDENCE_SUBSTITUTION_REFUSED</code>, decision refused</td><td>audit event, security counter incremented</td></tr>
+<tr><td>Fidelity <code>NONE</code> on a symbol with two intents</td><td><code>ATTRIBUTION_AMBIGUOUS</code>, manual hold</td><td><strong>manual hold</strong> card, not an error toast</td></tr>
+<tr><td>L2 preconditions unmet</td><td><code>RECONCILIATION_IMPOSSIBLE</code>, manual hold</td><td>same</td></tr>
+<tr><td>Broker date unverifiable</td><td><code>DATE_UNVERIFIED</code>, entries refused</td><td>date banner with the evidence id</td></tr>
+<tr><td>Learning write fails or exceeds budget</td><td>decision stands; memory gap recorded and queued for backfill from audit</td><td>system health: learning lag</td></tr>
+<tr><td>Backup job fails</td><td>risk unaffected; health amber; last good backup age shown</td><td>backup card</td></tr>
+<tr><td>Research write fails</td><td>candidate stays at its current state; no promotion path; retry queue</td><td>Laboratory: "write pending"</td></tr>
+</tbody></table>
+<p><strong>[DESIGN]</strong> Learning is mandatory for the product, but a learning-store outage must not become an execution outage or an approval without an audit trail. The decision path degrades to "decide and record the gap"; memory is backfilled from the audit log, which is the authoritative record (§5.9).</p>
+<h3>4.4 The verification boundary, as enforceable rules</h3>
+<p><strong>[DESIGN]</strong> This is the correction for review finding 2. Six rules, each testable (§12.4, cases 23-26):</p>
+<table>
+<colgroup>
+<col style="width:29.7%">
+<col style="width:35.2%">
+<col style="width:35.1%">
+</colgroup>
+<thead><tr>
+<th>Rule</th>
+<th>Statement</th>
+<th>Enforcement</th>
+</tr></thead><tbody>
+<tr><td><strong>R1 — No payload crosses the boundary</strong></td><td>The only thing a caller may pass about evidence is an <code>evidence_id</code>. There is no API that accepts an envelope, a facts object, a dict or a price snapshot</td><td>Signature audit of the public surface: no parameter type other than <code>str</code> id, <code>Proposal</code>, <code>db_path</code></td></tr>
+<tr><td><strong>R2 — The gate fetches its own bytes</strong></td><td>The verifier reads the envelope from the store by id inside the gate's frame. It does not accept bytes from the caller, and it does not accept a pre-verified object</td><td>Code-level: <code>verify_and_bind</code> takes an id and a connection, nothing else</td></tr>
+<tr><td><strong>R3 — Verification is at the point of use</strong></td><td>Verification happens in the same frame as the decision that consumes it. A handle minted in another frame, another process or another request is refused</td><td>Frame token: process-local, monotonically increasing, compared at use</td></tr>
+<tr><td><strong>R4 — The handle is immutable and opaque</strong></td><td><code>VerifiedEvidence</code> is frozen; it exposes read-only projections (equity, positions, quotes, fidelity) and a digest, and no setter, no <code>__dict__</code> mutation path and no copy-with-changes constructor</td><td>Frozen dataclass with <code>__setattr__</code> blocked; equality compares digest</td></tr>
+<tr><td><strong>R5 — Strategy code cannot supply facts</strong></td><td>A strategy receives the handle, reads from it, and returns a proposal. The proposal carries no market or account numbers; the gate re-reads them from the handle</td><td>Proposal schema has no price/equity/position fields</td></tr>
+<tr><td><strong>R6 — Substitution is a security event</strong></td><td>Any attempt to use a stale, foreign or mismatched handle is refused <strong>and</strong> audited, with a counter visible on the dashboard</td><td><code>EVIDENCE_SUBSTITUTION_REFUSED</code> audit row, non-zero counter</td></tr>
+</tbody></table>
+<p><strong>[DESIGN]</strong> The practical effect: the defect where "strategy verified evidence at time T, gate approved at T+n with different facts" is structurally impossible, not merely discouraged. The residual risk is that the verifier itself is wrong, which is what the signature, chain and freshness checks address, and what P-T1 in §12.1 records as accepted risk.</p>
+<hr class="rule">
+<h2>5. Database and learning-memory design</h2>
+<h3>5.1 Where it lives</h3>
+<p><strong>[DESIGN]</strong> One SQLite database continues to hold risk state, reservations, accounting, audit and learning tables (schema 8 to 9, additive). Learning tables live in the same file because §8 requires every learning record to be traceable to its observation and strategy version, and cross-file joins cannot be enforced by a database. Isolation is achieved with connections, budgets and transactions (§5.5-§5.6), not by splitting the file.</p>
+<pre class="code"><code> schema 9 = schema 8
+          + evidence_records, evidence_chain, evidence_keys        (TA-001 §10.7)
+          + observations, candles, indicators                      (market memory)
+          + signals, signal_outcomes                               (signal memory)
+          + virtual_positions, virtual_fills, virtual_exits         (trade memory)
+          + mistakes                                               (mistake memory)
+          + strategies, strategy_versions, strategy_datasets,
+            backtests, validations, promotions, trial_registry,
+            holdout_access                                        (strategy memory, §9)
+          + data_quality_events, system_health, write_budget_log,
+            backup_runs                                           (§5.5, §5.8)</code></pre>
+<p><strong>[DESIGN]</strong> The migration is additive and versioned like the previous eight: <code>PRAGMA user_version</code> stays the only ledger, DDL runs inside <code>BEGIN IMMEDIATE</code>, and a v0.4.0 binary reading this database must still work (TA-001 §12.4 records the <code>SELECT *</code> caveat that makes this testable rather than assumed).</p>
+<h3>5.2 Memory A-E mapped to tables</h3>
+<table>
+<colgroup>
+<col style="width:8.8%">
+<col style="width:30.4%">
+<col style="width:30.4%">
+<col style="width:30.4%">
+</colgroup>
+<thead><tr>
+<th>§8 memory</th>
+<th>Table(s)</th>
+<th>Key fields</th>
+<th>Traceability</th>
+</tr></thead><tbody>
+<tr><td><strong>A. Market</strong></td><td><code>observations</code>, <code>candles</code>, <code>indicators</code></td><td>symbol, broker_ts, bid/ask, spread, OHLC, timeframe, indicator set, <code>evidence_id</code></td><td>every row names the envelope it came from</td></tr>
+<tr><td><strong>B. Signal</strong></td><td><code>signals</code>, <code>signal_outcomes</code></td><td>signal id, strategy version, side, regime, confidence, entry/SL/TP, indicator snapshot</td><td>outcome in accepted / rejected / missed / invalidated / expired</td></tr>
+<tr><td><strong>C. Trade</strong></td><td><code>virtual_positions</code>, <code>virtual_fills</code>, <code>virtual_exits</code></td><td>position id, lineage to signal, entry/exit prices, fill model, gross and signed components, MFE/MAE, duration, exit reason</td><td>net reconciles <code>gross + components</code> exactly, or stays NULL</td></tr>
+<tr><td><strong>D. Mistake</strong></td><td><code>mistakes</code></td><td>class (false breakout, late entry, wide stop, failed reversal, poor regime, repeat loss), severity, evidence refs</td><td>derived, never hand-entered; names the trades that justify it</td></tr>
+<tr><td><strong>E. Strategy</strong></td><td><code>strategies</code>, <code>strategy_versions</code>, <code>backtests</code>, <code>validations</code>, <code>trial_registry</code>, <code>holdout_access</code></td><td>name, version, hypothesis, rules (canonical JSON), params, assets, regimes, dataset refs, metrics, verdicts, trial counts</td><td>version is immutable; a change creates a new version</td></tr>
+</tbody></table>
+<p><strong>[DESIGN]</strong> Four integrity rules make the memory trustworthy rather than merely persistent:</p>
+<ol><li><strong>Stored, not recomputed.</strong> <code>signals</code> stores the indicator values that produced the decision, so a signal can be reproduced and a mismatch is a defect, not a matter of opinion.</li><li><strong>Immutable versions.</strong> <code>strategy_versions</code> is insert-only (trigger-enforced, like the audit log). Re-tuning writes a new row.</li><li><strong>No orphan learning.</strong> Every learning row carries a foreign key to an evidence id, a signal id or a strategy version. An insight that cannot name its sample is not permitted to render (§11.3 of the specification).</li><li><strong>No synthetic rows.</strong> Production memory accepts only records derived from sealed captures; test data lives in a separate database file created by the test fixture and is visibly named (D-5).</li></ol>
+<h3>5.3 Retention and volume</h3>
+<p><strong>[DESIGN]</strong> At the initial universe — three symbols, M1 candles, one capture per ~5 s — growth is dominated by ticks, not decisions: roughly 1.6 M M1 rows per symbol per year. The design stores:</p>
+<ul><li>candles permanently, per symbol and timeframe;</li><li>ticks for a rolling 30 days, plus every tick touching a decision or an SL/TP event, permanently;</li><li>observations for 30 days, then daily aggregates;</li><li>decisions, trades, mistakes, strategies, trial-registry rows and holdout access permanently, never pruned.</li></ul>
+<p><strong>[ASSUMPTION]</strong> Sizes and rates are capacity-planning estimates, not measurements; Stage B must measure them before they appear in a release note.</p>
+<h3>5.4 Restart and recovery semantics</h3>
+<p><strong>[DESIGN]</strong> No restart may clear a lock, a reservation or a pending reconciliation (§14). The mechanism is inherited: <code>reconcile_on_restart</code> already refuses to clear a dispatched claim without broker-confirmed absence, and virtual positions are recovered from <code>virtual_positions</code> plus the last verified brace of evidence. A virtual position whose exit cannot be proven from stored evidence is marked <code>RECONCILIATION_IMPOSSIBLE</code> and held — never closed at an estimated price.</p>
+<h3>5.5 Bounded learning write workloads</h3>
+<p><strong>[DESIGN]</strong> Review finding 3. Learning writes are scheduled, capped and cancellable. Nothing in the learning path may run unbounded inside a request that also holds the risk gate's connection.</p>
+<table>
+<colgroup>
+<col style="width:20.0%">
+<col style="width:26.599999999999998%">
+<col style="width:26.7%">
+<col style="width:26.7%">
+</colgroup>
+<thead><tr>
+<th>Workload</th>
+<th>Bound (proposed)</th>
+<th>Mechanism</th>
+<th>On breach</th>
+</tr></thead><tbody>
+<tr><td>Decision-time memory write</td><td>1 row per event, &lt;= 2 ms, no more than 3 statements</td><td>single prepared insert on the writer's own connection, <code>busy_timeout=50 ms</code>, no retry loop</td><td>write deferred to queue, <code>write_budget_log</code> entry, decision unaffected</td></tr>
+<tr><td>Batch derivation (mistakes, aggregates)</td><td>&lt;= 2 000 rows or 250 ms per transaction, whichever first</td><td>chunked loop with an explicit commit per chunk</td><td>chunk boundary recorded; resumes at the same watermark</td></tr>
+<tr><td>Backfill from audit</td><td>&lt;= 5 000 rows per run, 5 runs/hour</td><td>rate-limited job, idempotent by <code>(audit_seq, memory_table)</code></td><td>next run continues; lag surfaced in health</td></tr>
+<tr><td>Research writes</td><td>own connection, <code>&lt;= 1</code> writer, dry-run mode for re-runs</td><td>research authorizer permits writes only to research tables</td><td>research write fails; live path unaffected</td></tr>
+<tr><td>Vacuum / reindex</td><td>maintenance window only, refuses while a reservation is open</td><td>pre-check + advisory lock</td><td>deferred</td></tr>
+</tbody></table>
+<p><strong>[ASSUMPTION]</strong> The millisecond and row figures are engineering budgets to be calibrated in Stage D against measured write latency; they are not measurements. The design requirement they encode — that no learning write may block a decision — is normative regardless of the numbers chosen.</p>
+<h3>5.6 Risk transaction isolation</h3>
+<p><strong>[DESIGN]</strong> The gate's transaction and every learning transaction are isolated by construction:</p>
+<table>
+<colgroup>
+<col style="width:42.9%">
+<col style="width:57.1%">
+</colgroup>
+<thead><tr>
+<th>Rule</th>
+<th>Implementation</th>
+</tr></thead><tbody>
+<tr><td>Separate connections</td><td>The gate opens its own connection per decision; the learning writer, research and backup each hold their own. No shared handle, no shared cursor</td></tr>
+<tr><td>WAL and a short busy timeout</td><td><code>journal_mode=WAL</code>, gate <code>busy_timeout=5000 ms</code>, writers <code>50 ms</code> so a writer yields immediately rather than making the gate wait</td></tr>
+<tr><td>Risk writes first</td><td><code>BEGIN IMMEDIATE</code> in the gate reserves the write lock; learning transactions use deferred write and back off</td></tr>
+<tr><td>No learning write inside the gate frame</td><td>The gate emits an event; the writer consumes it after the decision commits. Verified by a test that asserts zero learning statements in the gate's trace</td></tr>
+<tr><td>Read-your-decision</td><td>The gate's own reads never depend on uncommitted learning rows; projections join learning tables only in the API service</td></tr>
+<tr><td>Authorizer separation</td><td>The research process installs a SQLite authorizer denying write on risk tables. A bug in research cannot corrupt a reservation</td></tr>
+<tr><td>Cancellation</td><td>A learning transaction exceeding its budget is rolled back and retried, not left open</td></tr>
+</tbody></table>
+<p><strong>[DESIGN]</strong> Consequence: a learning storm, a research backfill or a backup cannot delay a decision by more than one <code>busy_timeout</code>, and the gate's failure mode under contention is a refusal with a reason code — never a timeout that leaves a slot half-reserved.</p>
+<h3>5.7 Research-write failure handling</h3>
+<p><strong>[DESIGN]</strong> The research path writes strategy memory, validation results, the trial registry and holdout access. When those writes fail:</p>
+<ol><li>The candidate's state is unchanged — a failed write never advances a state.</li><li>The result is retained in memory with its digest and retried from a durable queue; the queue is a table, so a crash does not lose the attempt.</li><li>Promotion requires a persisted validation row and a human approval row; a candidate whose write failed is <strong>not promotable</strong>, because the record it would promote against does not exist.</li><li>A repeated failure marks the research pipeline degraded in System Health and blocks new candidate generation until the queue drains, so the registry count used for multiple-testing correction (§9.2) stays accurate. A trial that is not recorded is a trial that did not happen — which is precisely the bias the registry exists to prevent.</li><li>Live decisions are unaffected in every case: research shares no lock, no connection and no transaction with the gate.</li></ol>
+<h3>5.8 Backup and recovery</h3>
+<p><strong>[DESIGN]</strong> The audit chain is the authoritative record, so backup has one non-negotiable property: it must be provable, and a restore must be visible in the audit log.</p>
+<table>
+<colgroup>
+<col style="width:32.5%">
+<col style="width:67.5%">
+</colgroup>
+<thead><tr>
+<th>Concern</th>
+<th>Design</th>
+</tr></thead><tbody>
+<tr><td>Method</td><td>SQLite online backup API to a timestamped file, never a file copy of a live WAL database</td></tr>
+<tr><td>Frequency</td><td>every 15 minutes plus once per broker-day rollover (proposed); every backup triggers a rollover backup</td></tr>
+<tr><td>Verification</td><td>each backup is opened and checked: <code>PRAGMA integrity_check</code>, <code>user_version</code> equals expected, audit chain verifies to the last row, row counts within tolerance of the source</td></tr>
+<tr><td>Manifest</td><td><code>backup_manifest.json</code> beside the file: sha256, size, schema version, first/last audit seq, chain head digest, engine contract version</td></tr>
+<tr><td>Retention</td><td>48 hourly, 14 daily, 8 weekly, then the rollover set only</td></tr>
+<tr><td>Destination</td><td>separate volume or host; a backup on the same failing disk is not a backup (D-11)</td></tr>
+<tr><td>Restore</td><td>restore into a <strong>new</strong> file, verify chain and schema, then promote with a <code>RESTORE_EPOCH</code> audit row naming the backup manifest digest, who restored and why. Reservations active at backup time are recovered as <code>RECONCILIATION_IMPOSSIBLE</code> and held</td></tr>
+<tr><td>Restore drill</td><td>one rehearsal per stage, recorded, including a restore from a deliberately corrupted source</td></tr>
+<tr><td>What a restore cannot fix</td><td>anything after the last backup. The gap is stated in the restore record; it is never silently padded</td></tr>
+</tbody></table>
+<p><strong>[DESIGN]</strong> A backup that has never been restored is a hypothesis. Stage F's gate requires a recorded drill (§12.5).</p>
+<h3>5.9 Audit authority when learning storage is unavailable</h3>
+<p><strong>[DESIGN]</strong> When learning storage is unwritable, locked or corrupt:</p>
+<table>
+<colgroup>
+<col style="width:41.6%">
+<col style="width:58.4%">
+</colgroup>
+<thead><tr>
+<th>Question</th>
+<th>Answer</th>
+</tr></thead><tbody>
+<tr><td>Does the risk engine stop?</td><td>No. Decisions continue on the audit log and risk tables; they are the protected path</td></tr>
+<tr><td>Where is the truth?</td><td>The chained audit log. Learning memory is a *derived* projection of it, always rebuildable</td></tr>
+<tr><td>What is lost?</td><td>Nothing permanent: the gap is a lag, recorded as <code>learning_lag_start</code> in <code>system_health</code></td></tr>
+<tr><td>How is it recovered?</td><td>Backfill job replays audit rows into memory tables, idempotent by <code>(audit_seq, table)</code>; the audit log is never pruned, so replay is complete</td></tr>
+<tr><td>What if the audit log is unavailable?</td><td>Then the engine <strong>does</strong> fail closed: no decision without an auditable record. This asymmetry is deliberate — memory can be rebuilt, an unattributable decision cannot be defended</td></tr>
+<tr><td>What does the dashboard show?</td><td>System Health: learning "degraded since HH:MM, N events queued"; Learning Memory: "projection stale, showing records to &lt;seq&gt;" rather than a silently short list</td></tr>
+<tr><td>What does an export do?</td><td>Records the lag window in <code>LIMITATIONS.txt</code>; an export taken during a learning outage states which memory tables are incomplete</td></tr>
+</tbody></table>
+<p><strong>[DESIGN]</strong> That last row is the point of the whole section: a reviewer must never be able to mistake a gap for an absence of activity.</p>
+<hr class="rule">
+<h2>6. XM Demo read-only adapter design</h2>
+<h3>6.1 Boundary of the adapter</h3>
+<p><strong>[DESIGN]</strong> The adapter is one package, <code>app/broker/</code>, with one public verb: <code>capture(kind, **window) -&gt; evidence_id</code>. It has no configuration naming a trade function, and its credential handling is limited to what the terminal already holds — it never receives or stores an account password.</p>
+<p>Allowed, exhaustively:</p>
+<table>
+<colgroup>
+<col style="width:22.8%">
+<col style="width:65.8%">
+<col style="width:11.4%">
+</colgroup>
+<thead><tr>
+<th>Purpose</th>
+<th>Terminal capability</th>
+<th>Kind</th>
+</tr></thead><tbody>
+<tr><td>Quotes</td><td><code>SymbolInfoTick</code> (bid, ask, last, volume, ms)</td><td>tick</td></tr>
+<tr><td>Completed candles</td><td><code>CopyRates</code> with count/shift, close-time honoured</td><td>candle</td></tr>
+<tr><td>History</td><td><code>CopyRates</code> over a bounded range</td><td>candle</td></tr>
+<tr><td>Symbols</td><td><code>SymbolsTotal(false)</code>, <code>SymbolInfoString/Integer/Double</code></td><td>spec</td></tr>
+<tr><td>Account</td><td><code>AccountInfoDouble/Integer/String</code></td><td>account</td></tr>
+<tr><td>Positions</td><td><code>PositionsTotal</code>, <code>PositionGetTicket/...</code></td><td>positions</td></tr>
+<tr><td>Orders and history</td><td><code>OrdersTotal</code>, <code>HistoryDealsTotal</code> in a window</td><td>deals</td></tr>
+<tr><td>Session data</td><td>symbol session quotes where the broker exposes them</td><td>calendar</td></tr>
+<tr><td>Server time</td><td><code>TimeTradeServer</code>, <code>TimeGMT</code>, <code>TimeCurrent</code></td><td>clock</td></tr>
+</tbody></table>
+<p><strong>[DESIGN]</strong> Forbidden, enforced by a static check rather than convention (§12.3): <code>OrderSend</code>, <code>OrderSendAsync</code>, <code>OrderModify</code>, <code>OrderClose</code>, <code>OrderCloseBy</code>, <code>OrderDelete</code>, pending placement of any kind, <code>WebRequest</code>, <code>SendMail</code>, <code>SendFTP</code>, and any EA, script or service launched on the terminal's trade context.</p>
+<h3>6.2 Capability probe — before any data, a refusal test</h3>
+<p><strong>[ASSUMPTION]</strong> Broker and terminal behaviour is unknown until probed. <strong>[DESIGN]</strong> The probe must *prove* each capability and report a matrix rather than assume one:</p>
+<table>
+<colgroup>
+<col style="width:25.2%">
+<col style="width:37.4%">
+<col style="width:37.4%">
+</colgroup>
+<thead><tr>
+<th>Probe</th>
+<th>Passes only if</th>
+<th>If it fails</th>
+</tr></thead><tbody>
+<tr><td>Terminal reachable, logged in, demo</td><td>account number and <code>trade_mode</code> returned; <code>ACCOUNT_TRADE_MODE_DEMO</code></td><td>Stage B stops; no capture</td></tr>
+<tr><td>Symbol discovery</td><td>exact symbol resolves for the requested base, no suffix guess</td><td>symbol recorded unavailable, never substituted</td></tr>
+<tr><td>Two-read stability</td><td>identical bids/asks across 250 ms</td><td>capture refused as unstable, retried once</td></tr>
+<tr><td>Comment fidelity</td><td>a probe object round-trips its comment intact</td><td>fidelity downgraded to L2 or NONE, recorded per capture</td></tr>
+<tr><td>Commission visibility</td><td><code>position.commission</code> present, or an account-level schedule exists</td><td>recorded Unknown, never 0</td></tr>
+<tr><td>Swap visibility</td><td>swap fields present and non-sentinel, or a schedule exists</td><td>recorded Unknown, never 0</td></tr>
+<tr><td>Deal history depth</td><td>requested lookback fully returned, with a continuation or truncation signal</td><td>lookback shortened to the proven depth and stated</td></tr>
+<tr><td>Server time</td><td><code>TimeTradeServer</code> and <code>TimeGMT</code> both available and consistent within a second</td><td>date model degrades to lower-bound-only and says so</td></tr>
+<tr><td>Session data</td><td>weekly sessions retrievable for each symbol</td><td>calendar evidence unavailable; rollover falls back to the boundary rule</td></tr>
+<tr><td>Account mode</td><td>hedging vs netting identified</td><td>ambiguous netting forces <code>ATTRIBUTION_AMBIGUOUS</code> on multi-intent positions</td></tr>
+</tbody></table>
+<p><strong>[DESIGN]</strong> The matrix is written to <code>data_quality_events</code> at every start and rendered verbatim in System Health. This is how "if a required broker capability is unavailable, document the exact limitation" (§19) becomes a data artefact rather than a footnote.</p>
+<h3>6.3 Symbol discovery, not symbol guessing</h3>
+<p><strong>[DESIGN]</strong> No literal <code>"XAUUSD"</code> appears in the adapter. Discovery is: enumerate all symbols (not only Market Watch); read <code>SYMBOL_DESCRIPTION</code>, <code>SYMBOL_CURRENCY_BASE/PROFIT/MARGIN</code>, <code>SYMBOL_TRADE_CONTRACT_SIZE</code>, <code>SYMBOL_TRADE_TICK_SIZE/VALUE</code>, <code>SYMBOL_VOLUME_MIN/STEP/MAX</code>, <code>SYMBOL_TRADE_STOPS_LEVEL</code>, <code>SYMBOL_TRADE_MODE</code>; match candidates to an asset by base-currency and description rules, recording every candidate and the reason for the pick; refuse when two candidates are equally plausible; persist the selection with its envelope id so it is auditable and revisitable when the broker renames suffixes.</p>
+<p><strong>[ASSUMPTION]</strong> XM's demo server may expose gold as <code>XAUUSD</code>, <code>XAUUSD.</code>, <code>XAUUSDm</code> or otherwise, and may or may not carry BTC/ETH on the account's instrument set. The design handles every outcome; it does not predict which occurs. A symbol the broker does not list is reported unsupported, never simulated.</p>
+<h3>6.4 Capture semantics</h3>
+<p><strong>[DESIGN]</strong> A capture is a *window*, not a snapshot, because the broker has no transaction across calls: <code>request_broker_ts</code> before the first read and <code>response_broker_ts</code> after the last; a second read of the same surfaces 250 ms later, compared by digest; totals cross-checked against list length (<code>positions_total == len(positions)</code>); the server/UTC offset recorded for the date model; the whole window sealed as one envelope, so a partially-read state cannot be mistaken for a coherent one. Incoherence is a first-class outcome: a capture that fails any check is refused, not averaged, and the decision that wanted it is refused too.</p>
+<h3>6.5 Freshness and degradation</h3>
+<table>
+<colgroup>
+<col style="width:20.3%">
+<col style="width:29.1%">
+<col style="width:50.6%">
+</colgroup>
+<thead><tr>
+<th>Data</th>
+<th>Fresh limit (inherited)</th>
+<th>Degraded behaviour</th>
+</tr></thead><tbody>
+<tr><td>XAU tick</td><td>20 s</td><td>no new decisions on XAU</td></tr>
+<tr><td>BTC/ETH tick</td><td>15 s</td><td>no new decisions on that symbol</td></tr>
+<tr><td>Completed M1 bar</td><td>90 s</td><td>regime classification withheld</td></tr>
+<tr><td>Account snapshot</td><td>capture window</td><td>entries refused if older than the window</td></tr>
+<tr><td>Positions</td><td>capture window</td><td>reconciliation held, not guessed</td></tr>
+</tbody></table>
+<p><strong>[VERIFIED]</strong> The first three limits already exist as protected constants in <code>app/config.py</code> and are enforced by the current gate; the adapter does not redefine them.</p>
+<h3>6.6 What the adapter deliberately cannot do</h3>
+<p><strong>[DESIGN]</strong> It cannot report a fill it did not observe, infer a commission it was not given, reconstruct a missed tick, or prove its own host is uncompromised. Those limits are restated in the report package's limitations file rather than smoothed over in the UI.</p>
+<h3>6.7 Exposed field versus verified semantics</h3>
+<p><strong>[DESIGN]</strong> Review finding 4. An API that returns a field is not a broker that guarantees its meaning. The adapter therefore records, per field, whether the field was merely <strong>exposed</strong> or its <strong>semantics verified</strong>, and the difference propagates into every decision and export.</p>
+<table>
+<colgroup>
+<col style="width:20.4%">
+<col style="width:23.7%">
+<col style="width:27.9%">
+<col style="width:28.0%">
+</colgroup>
+<thead><tr>
+<th>Field</th>
+<th>Exposed by</th>
+<th>Semantics verified by</th>
+<th>If unverified, the product does</th>
+</tr></thead><tbody>
+<tr><td>bid / ask</td><td><code>SymbolInfoTick</code></td><td>two-read stability, spread sign, monotonic tick time, cross-check against <code>SymbolInfoDouble(SYMBOL_BID/ASK)</code></td><td>refuses captures that fail stability; never uses a single read</td></tr>
+<tr><td>spread</td><td>derived ask-bid</td><td>compare with <code>SYMBOL_SPREAD</code> in points and with the guard constant</td><td>uses the derived value, records both, refuses when they disagree beyond one point</td></tr>
+<tr><td>contract size, tick value, volume step</td><td><code>SymbolInfoDouble/Integer</code></td><td>unit test against a known-instrument sanity range and a stated consistency identity (tick value x tick size relation), recorded as a probe result</td><td>refuses to size a position: no sizing without verified economics</td></tr>
+<tr><td>commission</td><td><code>position.commission</code>, deal <code>commission</code></td><td>a controlled round-trip cannot be performed read-only, so semantics are <strong>verified only if the broker reports a non-zero value on a historical deal of known type</strong>; otherwise Unknown</td><td>stores NULL, sizes with the conservative estimate, and marks the trade's net <code>component unknown</code></td></tr>
+<tr><td>swap</td><td><code>position.swap</code>, deal <code>swap</code></td><td>overnight boundary observation on a known position, or a published schedule captured as evidence</td><td>stores NULL where unknown; accrual never invented</td></tr>
+<tr><td>deal history</td><td><code>HistoryDealsTotal</code> / <code>HistoryDealGetTicket</code></td><td>completeness test: request N days, assert count equals the server's reported total for the window and that a sentinel deal from a later window is absent</td><td>shortens the lookback to the proven depth, records the truncation</td></tr>
+<tr><td>order/position comment</td><td><code>position.comment</code>, deal <code>comment</code></td><td>round-trip probe with a distinctive tag; measure truncation length and character set</td><td>downgrades fidelity to L2/NONE and reduces what absence is allowed to prove</td></tr>
+<tr><td>server time</td><td><code>TimeTradeServer</code>, <code>TimeGMT</code></td><td>offset measured repeatedly over a session; drift beyond a bound is a failure</td><td>date model degrades to lower-bound-only, entries refused where the date is an input</td></tr>
+<tr><td>session calendar</td><td><code>SYMBOL_SESSION_*</code> / weekly sessions</td><td>compare declared sessions against observed tick gaps for a week</td><td>rollover falls back to the boundary rule; the gap is recorded</td></tr>
+<tr><td>account mode</td><td><code>ACCOUNT_MARGIN_MODE</code></td><td>multi-intent probe is not possible read-only; inferred from position structure</td><td>netting or unknown forces <code>ATTRIBUTION_AMBIGUOUS</code> on multi-intent positions</td></tr>
+</tbody></table>
+<p><strong>[DESIGN]</strong> The rule that follows: <strong>no verified semantics, no dependent capability.</strong> Sizing without verified contract economics is refused; net P&amp;L without known components is NULL; attribution without verified comment fidelity is <code>ATTRIBUTION_AMBIGUOUS</code>. Each refusal is a designed outcome, not an error.</p>
+<h3>6.8 Adapter verification tests (review finding 4)</h3>
+<p><strong>[DESIGN]</strong> Six groups, mapped to the test numbers in §12.4. They run in Stage B against a live demo session, and again, in reduced form, against recorded envelopes as regression tests.</p>
+<table>
+<colgroup>
+<col style="width:39.4%">
+<col style="width:50.0%">
+<col style="width:10.6%">
+</colgroup>
+<thead><tr>
+<th>Group</th>
+<th>What is asserted</th>
+<th>Test</th>
+</tr></thead><tbody>
+<tr><td>Account and position snapshot consistency</td><td><code>positions_total</code> equals the list length; each position's symbol resolves; sum of position volumes agrees with the reported account margin direction; two captures inside 250 ms produce identical digests or a registered difference; a position appearing between reads fails the capture</td><td>7, 25</td></tr>
+<tr><td>Commission and swap semantics</td><td>known-value deal yields the same commission twice; absence yields NULL not 0; swap accrues only at the broker's rollover; a schedule, if published, is captured as evidence and matched against observed accrual</td><td>15, 27</td></tr>
+<tr><td>Historical deal completeness</td><td>a window's returned deals equal the server's count; truncation is detected and recorded; duplicates by deal id are rejected; a deal outside the window is never included</td><td>9, 28</td></tr>
+<tr><td>Comment fidelity</td><td>a probe tag round-trips; truncation length is measured; fidelity level is recorded per capture; decisions that rely on absence refuse to do so below the stated level</td><td>29</td></tr>
+<tr><td>Server time and session calendar</td><td>offset measured and stable within bound; declared sessions match observed gaps; a session boundary crossing during a capture marks it incoherent</td><td>30</td></tr>
+<tr><td>Missing or stale data</td><td>every freshness limit enforced per symbol and per data kind; missing field refuses rather than defaulting; a stale capture cannot produce an approval</td><td>1, 2, 6, 26</td></tr>
+</tbody></table>
+<h3>6.9 What remains unverified until G2 opens</h3>
+<p><strong>[ASSUMPTION]</strong> Nothing in §6.7 is verified today, because no terminal is available. The column "semantics verified by" describes the probe that will decide the question, not a result. Until the probe runs, every economics-dependent path stays refused by design, and the capability matrix reads <code>not proven</code>.</p>
+<hr class="rule">
+<h2>7. Strategy lifecycle design</h2>
+<h3>7.1 States</h3>
+<p><strong>[DESIGN]</strong> Seven states, matching §10 of the specification, with one addition the specification implies but does not name: <code>QUARANTINED</code>, for a live strategy whose evidence or performance has invalidated its approval.</p>
+<pre class="code"><code>  RESEARCH --&gt; BACKTEST --&gt; OUT_OF_SAMPLE --&gt; WALK_FORWARD --&gt; HOLDOUT
+      |            |              |                |             |
+      | fail       | fail         | fail           | fail        | fail
+      v            v              v                v             v
+  REJECTED &lt;-------+--------------+----------------+-------------+
+      ^
+      |                                          +------------+
+      +------------------------------------------| SHADOW     |
+                                                 | VALIDATION |
+                                                 +-----+------+
+                                                       | pass
+                                                 +-----v------+
+                                                 |   HUMAN    |  (only a person moves this)
+                                                 |  APPROVAL  |
+                                                 +-----+------+
+                                                       | approved
+                                                 +-----v------+
+                                                 |  APPROVED  |--&gt; QUARANTINED
+                                                 +------------+   (evidence or performance
+                                                                   regression)</code></pre>
+<p><strong>[DESIGN]</strong> A failed candidate is never deleted and never silently retried under the same version: it returns to <code>REJECTED</code> with its reason, and any change produces a new version (§7.3). Only <code>HUMAN_APPROVAL</code> requires a person, and nothing promotes to trading — <code>APPROVED</code> means "eligible to be selected by the shadow engine", not "deployed".</p>
+<h3>7.2 Gates and what each must prove</h3>
+<table>
+<colgroup>
+<col style="width:14.0%">
+<col style="width:43.0%">
+<col style="width:43.0%">
+</colgroup>
+<thead><tr>
+<th>Gate</th>
+<th>Proves</th>
+<th>Refuses when</th>
+</tr></thead><tbody>
+<tr><td>Backtest</td><td>the rule set executes without look-ahead over the training window</td><td>any bar index uses data at or after its own close</td></tr>
+<tr><td>Out-of-sample</td><td>the edge survives unseen data</td><td>OOS expectancy &lt;= 0 or sample below threshold</td></tr>
+<tr><td>Walk-forward</td><td>the edge survives re-optimisation</td><td>median fold negative, or parameter drift unbounded</td></tr>
+<tr><td>Holdout</td><td>the edge survives data no one has tuned against (§9.3)</td><td>holdout already used for this candidate family, or sample below threshold</td></tr>
+<tr><td>Shadow validation</td><td>the strategy behaves the same on <strong>live</strong> XM data as in backtest</td><td>live signal rate, win rate or drawdown deviates beyond tolerance</td></tr>
+<tr><td>Human approval</td><td>judgement, not arithmetic</td><td>no named approver, no date, no version hash</td></tr>
+<tr><td>Quarantine</td><td>a live strategy has stopped matching its approval</td><td>rolling drawdown beyond the approved envelope</td></tr>
+</tbody></table>
+<h3>7.3 Versioning and reproducibility</h3>
+<p><strong>[DESIGN]</strong> A strategy version is a frozen tuple:</p>
+<pre class="code"><code>version_hash = sha256(
+    canonical_json(rules)      # entry/exit/SL/TP logic, as an expression tree
+  || canonical_json(params)    # every tuned value, including defaults
+  || indicator_set_hash        # indicator definitions and parameters
+  || dataset_id                # immutable dataset reference (symbols, range, timeframes)
+  || engine_contract_version   # semantic version of evaluation semantics
+  || fill_model_version        # §8, because fill assumptions change every result
+)</code></pre>
+<p>Rules that follow:</p>
+<ol><li>Any change to rules, parameters, indicator definitions, dataset or fill model produces a <strong>new</strong> <code>version_hash</code>; editing a stored version is a schema-level impossibility (insert-only trigger).</li><li>A backtest names the exact hash, dataset and engine contract, so two people can rerun it and compare digests, not prose.</li><li>An ML component may propose a new version, never mutate one. Its proposal enters at <code>RESEARCH</code> with the same gates, and its hypothesis must be stated in words (§9.1 of the specification).</li><li>Live decisions record the hash they used, so a regression is attributable to a version rather than to "the system".</li></ol>
+<p><strong>[DESIGN]</strong> <code>engine_contract_version</code> and <code>fill_model_version</code> are included because a change to indicator semantics or fill assumptions silently changes every result; without them, two identical hashes could produce different numbers and the reproducibility claim would be false.</p>
+<h3>7.4 Anti-look-ahead and leakage controls</h3>
+<table>
+<colgroup>
+<col style="width:31.6%">
+<col style="width:68.4%">
+</colgroup>
+<thead><tr>
+<th>Control</th>
+<th>Mechanism</th>
+</tr></thead><tbody>
+<tr><td>No future bars</td><td>the evaluator receives a cursor; bars at or after it are unreadable (assertion, not convention)</td></tr>
+<tr><td>Point-in-time indicators</td><td>computed per bar close, cached by <code>(symbol, timeframe, bar_ts, indicator_hash)</code></td></tr>
+<tr><td>Chronological splits</td><td>split by timestamp, never random; the boundary is stored with the dataset</td></tr>
+<tr><td>Embargo</td><td>a gap of at least the longest holding period, so a trade cannot span the boundary</td></tr>
+<tr><td>Regime labels</td><td>labelled from data available at label time only; a revision creates a new dataset id</td></tr>
+<tr><td>Survivorship</td><td>all discovered symbols retained, including ones later dropped from the universe</td></tr>
+<tr><td>Holdout isolation</td><td>holdout rows are unreadable by the tuning process; access is a logged, single-use event (§9.3)</td></tr>
+</tbody></table>
+<hr class="rule">
+<h2>8. Virtual execution realism</h2>
+<p><strong>[DESIGN]</strong> Review finding 5. Revision 1 said "virtual entry at observed bid/ask" and "SL/TP lifecycle" without saying what happens when price jumps past a level. That omission would have produced optimistic journals, and optimistically wrong learning. This section fixes the fill model. It applies to <code>SHADOW_SIM</code> only; nothing here implies an order route.</p>
+<h3>8.1 Price basis</h3>
+<table>
+<colgroup>
+<col style="width:18.4%">
+<col style="width:45.6%">
+<col style="width:36.0%">
+</colgroup>
+<thead><tr>
+<th>Event</th>
+<th>Price used</th>
+<th>Never</th>
+</tr></thead><tbody>
+<tr><td>Buy entry</td><td>observed ask at the capturing tick</td><td>mid-price, or a price between bid and ask</td></tr>
+<tr><td>Sell entry</td><td>observed bid at the capturing tick</td><td>mid-price</td></tr>
+<tr><td>Long exit (SL or TP)</td><td>observed bid</td><td>ask, or the SL/TP level by default</td></tr>
+<tr><td>Short exit (SL or TP)</td><td>observed ask</td><td>bid</td></tr>
+<tr><td>Spread</td><td>the captured spread for that tick, floored at the guard constant</td><td>a fixed nominal spread</td></tr>
+<tr><td>Slippage</td><td>modelled deviation applied to stop exits (§8.2), recorded per trade</td><td>zero by assumption</td></tr>
+</tbody></table>
+<h3>8.2 Gap-through-stop behaviour</h3>
+<p><strong>[DESIGN]</strong> A stop is a trigger, not a price guarantee. The fill model:</p>
+<table>
+<colgroup>
+<col style="width:40.0%">
+<col style="width:40.0%">
+<col style="width:20.0%">
+</colgroup>
+<thead><tr>
+<th>Situation</th>
+<th>Fill price</th>
+<th>Flag recorded</th>
+</tr></thead><tbody>
+<tr><td>Price trades through the stop within the tick stream, no gap</td><td>stop level (plus modelled slippage)</td><td><code>normal_stop</code></td></tr>
+<tr><td>First observed price after the stop is beyond it (gap)</td><td><strong>that observed price</strong> — worse for the position</td><td><code>gap_through_stop</code></td></tr>
+<tr><td>Gap larger than a configured multiple of ATR</td><td>observed price, and the trade is flagged for review</td><td><code>gap_through_stop_extreme</code></td></tr>
+<tr><td>No observation for longer than the no-tick threshold</td><td>position stays open and marked; exit price is the first observed price on return</td><td><code>no_tick_gap</code></td></tr>
+<tr><td>Disconnection across the stop</td><td>same as no-tick; never a synthesised fill</td><td><code>reconnect_gap</code></td></tr>
+</tbody></table>
+<p><strong>[DESIGN]</strong> The rule in one sentence: for a stop, the fill is the <strong>first executable observed price at or beyond the stop</strong>, never the stop itself when the market skipped it.</p>
+<h3>8.3 Take-profit behaviour and favourable gaps</h3>
+<table>
+<colgroup>
+<col style="width:42.9%">
+<col style="width:43.7%">
+<col style="width:13.4%">
+</colgroup>
+<thead><tr>
+<th>Situation</th>
+<th>Fill price</th>
+<th>Flag</th>
+</tr></thead><tbody>
+<tr><td>Price trades at or through TP</td><td>TP level</td><td><code>normal_tp</code></td></tr>
+<tr><td>Price gaps beyond TP (favourable)</td><td>TP level — the credit is <strong>not</strong> taken beyond the level</td><td><code>favourable_gap</code></td></tr>
+<tr><td>TP level inside the spread at the moment of trigger</td><td>TP level only if the bid/ask actually reached it; otherwise no fill</td><td><code>no_fill</code></td></tr>
+</tbody></table>
+<p><strong>[DESIGN]</strong> Favourable gaps are deliberately not credited in full. A limit order may fill at the level or better, but assuming the better price on every gap is an unearned edge, and it would bias every validation statistic upward. The conservative choice is recorded, not hidden.</p>
+<h3>8.4 Same-bar and same-tick ambiguity</h3>
+<p><strong>[DESIGN]</strong> When both SL and TP are touched within one bar or between two captures:</p>
+<ol><li>If ticks are available with timestamps, the earlier tick decides; if both occur in the same tick's price range, the <strong>stop is assumed first</strong>.</li><li>If only candles are available, the stop is assumed first, and the trade is flagged <code>intrabar_ambiguity</code>.</li><li>The assumption is part of <code>fill_model_version</code>, so a change to it changes every affected <code>version_hash</code>.</li></ol>
+<h3>8.5 Costs and P&amp;L composition</h3>
+<p><strong>[DESIGN]</strong> <code>net = gross + commission + swap + fees + slippage</code>. Each component is three-valued: known, unknown, or not applicable. Unknown stays NULL — never 0 — and a trade with an unknown component shows <code>net (component unknown)</code> in the journal and in exports, with the known subtotal labelled as such. Sizing uses a conservative commission estimate from evidence where the actual is unknown, and the estimate is stored on the trade so a later correction does not silently change history.</p>
+<h3>8.6 What every virtual exit must record</h3>
+<table>
+<colgroup>
+<col style="width:50.5%">
+<col style="width:49.5%">
+</colgroup>
+<thead><tr>
+<th>Field</th>
+<th>Why</th>
+</tr></thead><tbody>
+<tr><td><code>fill_model_version</code></td><td>results are only comparable within one model</td></tr>
+<tr><td><code>trigger_price</code>, <code>fill_price</code>, <code>deviation</code></td><td>makes the gap visible in the journal and in exports</td></tr>
+<tr><td><code>flags</code> (gap, extreme, no-tick, ambiguity, favourable)</td><td>lets analysis exclude or stratify them</td></tr>
+<tr><td><code>evidence_id</code> of the exit capture</td><td>the exit is attributable, not asserted</td></tr>
+<tr><td><code>components</code> with NULLs where unknown</td><td>prevents a fabricated net</td></tr>
+</tbody></table>
+<h3>8.7 What is still not modelled, and is stated as such</h3>
+<p><strong>[DESIGN]</strong> Queue position, partial fills, requotes, broker-side stop hunting, liquidity holes inside a single tick, and execution latency are outside the model. The journal never claims to be a broker fill; the report package's <code>LIMITATIONS.txt</code> states that virtual results are upper bounds on executability, and Stage E's validation applies the conservative flags rather than averaging them away.</p>
+<hr class="rule">
+<h2>9. Strategy research robustness</h2>
+<p><strong>[DESIGN]</strong> Review finding 6. Revision 1's pipeline had gates but no defence against the two failure modes that actually kill research programmes: <strong>selection bias</strong> (many candidates tried, the best one reported) and <strong>holdout contamination</strong> (the "unseen" data was seen). Both are now structural.</p>
+<h3>9.1 The trial registry</h3>
+<p><strong>[DESIGN]</strong> Every candidate attempt is recorded in <code>trial_registry</code> at creation, before a result exists: hypothesis, rules hash, parameter set, dataset id, parent trial if derived, timestamp. Abandoned and crashed trials stay in the registry with a status. Derived searches (grids, stochastic search, ML sweeps) register one row per *configuration evaluated*, not one per family.</p>
+<p>This gives the correction in §9.2 its denominator. A pipeline that cannot state how many things it tried cannot correct for trying them.</p>
+<h3>9.2 Multiple-testing and selection-bias controls</h3>
+<table>
+<colgroup>
+<col style="width:24.1%">
+<col style="width:37.9%">
+<col style="width:38.0%">
+</colgroup>
+<thead><tr>
+<th>Control</th>
+<th>Rule</th>
+<th>Refuses when</th>
+</tr></thead><tbody>
+<tr><td>Trial count disclosed</td><td>every validation report states N = trials in the family</td><td>N missing, or N smaller than the registry count</td></tr>
+<tr><td>Deflated significance</td><td>the reported Sharpe is deflated for N and for track length; the deflated value, not the raw one, is gated</td><td>deflated Sharpe below the owner-set hurdle</td></tr>
+<tr><td>Family-wise correction</td><td>when selecting the best of N, the acceptance threshold tightens with N (Bonferroni-Holm across the family)</td><td>best-of-N accepted at the single-test threshold</td></tr>
+<tr><td>Selection on OOS is disqualifying</td><td>choosing among candidates by OOS performance consumes OOS; the chosen candidate must then pass walk-forward and holdout</td><td>OOS used for ranking becomes the evidence for acceptance</td></tr>
+<tr><td>Every rejection recorded</td><td>rejected candidates stay visible with reasons</td><td>a rejection disappears from the Laboratory</td></tr>
+<tr><td>Re-run disclosure</td><td>a re-run with changed code or data counts as a new trial</td><td>re-runs are merged into one registry row</td></tr>
+</tbody></table>
+<p><strong>[DESIGN]</strong> The registry is the control, not the statistic. A deflated Sharpe computed from an under-reported N is worse than no correction, because it looks rigorous.</p>
+<h3>9.3 Untouched final holdout</h3>
+<p><strong>[DESIGN]</strong> A holdout is sealed by construction, not by discipline:</p>
+<ol><li>The holdout window is fixed <strong>before</strong> any candidate is written, chosen by calendar position, and its dataset id is recorded with a sealed row count and checksum.</li><li>The tuning process has no read path to those rows: the dataset loader refuses a range that intersects the holdout, and the research authorizer denies <code>SELECT</code> on holdout partitions.</li><li>Access is a logged event in <code>holdout_access</code>: who, when, candidate version hash, purpose. A second access for the same candidate family requires a new family id and a written justification.</li><li>The holdout is evaluated <strong>once</strong> per candidate family, after walk-forward, and its result is final. A failure is a rejection, not a prompt to re-tune.</li><li>Shadow validation follows holdout, not the reverse — live data must not become the tuning set by accident.</li></ol>
+<p><strong>[ASSUMPTION]</strong> Whether enough history exists for a holdout that is both untouched and long enough to be statistically meaningful is unknown until the dataset is assembled (B-10). If it does not, the honest outcome is a smaller universe or a later start date, not a shorter holdout.</p>
+<h3>9.4 Minimum trade samples</h3>
+<table>
+<colgroup>
+<col style="width:25.5%">
+<col style="width:27.3%">
+<col style="width:47.199999999999996%">
+</colgroup>
+<thead><tr>
+<th>Requirement</th>
+<th>Proposed minimum</th>
+<th>Rationale</th>
+</tr></thead><tbody>
+<tr><td>Trades in backtest</td><td>200</td><td>below this, expectancy confidence intervals span zero for realistic edges</td></tr>
+<tr><td>Trades in out-of-sample</td><td>60</td><td>enough for a directional read, not enough to tune on</td></tr>
+<tr><td>Trades per walk-forward fold</td><td>30</td><td>below this the fold measures noise</td></tr>
+<tr><td>Walk-forward folds</td><td>5</td><td>fewer folds cannot distinguish a stable edge from a lucky one</td></tr>
+<tr><td>Trades per regime reported</td><td>30</td><td>a regime claim with fewer is labelled indicative only</td></tr>
+<tr><td>Shadow-validation trades</td><td>40, or 4 weeks of live signals</td><td>whichever comes first, recorded either way</td></tr>
+</tbody></table>
+<p><strong>[DESIGN]</strong> These are defaults, and D-6 assigns the final numbers to the owner. The design rule is that they are <strong>stated before results are seen</strong> and stored with the candidate, so a threshold cannot be lowered after a near miss.</p>
+<h3>9.5 Regime-specific robustness</h3>
+<p><strong>[DESIGN]</strong> A single aggregate statistic hides the case that matters: a strategy profitable in trend and ruinous in range, with a positive total. The pipeline therefore computes, per regime and per symbol: trade count, expectancy, win rate, profit factor, max drawdown, and the worst rolling window. Gates are:</p>
+<ol><li><strong>Worst-regime gate:</strong> the worst regime must not be catastrophic — expectancy above the owner-set floor, or the strategy must declare and honour a regime filter.</li><li><strong>Degradation ratio:</strong> regime-best to regime-worst expectancy ratio bounded; a strategy that only works in one regime must say so and be evaluated with that filter in place.</li><li><strong>Regime coverage:</strong> a strategy declaring N regimes must show the minimum sample in each, or the claim is downgraded to "unproven in regime X".</li><li><strong>Regime drift:</strong> the regime classifier version is part of the dataset id; a classifier change re-runs the analysis rather than reinterpreting old labels.</li></ol>
+<h3>9.6 Parameter sensitivity</h3>
+<table>
+<colgroup>
+<col style="width:15.4%">
+<col style="width:42.3%">
+<col style="width:42.3%">
+</colgroup>
+<thead><tr>
+<th>Test</th>
+<th>Method</th>
+<th>Refuses when</th>
+</tr></thead><tbody>
+<tr><td>Neighbourhood probe</td><td>perturb each numeric parameter by ±10% and ±20%, evaluate the full grid</td><td>median neighbourhood expectancy &lt;= 0</td></tr>
+<tr><td>Plateau requirement</td><td>the chosen point must sit on a plateau, not a spike: neighbourhood performance within a stated fraction of the chosen point</td><td>the point is an isolated maximum: neighbours collapse</td></tr>
+<tr><td>Cliff detection</td><td>a step change in performance across a small parameter change</td><td>any neighbour loses more than the stated fraction of expectancy</td></tr>
+<tr><td>Fold stability</td><td>chosen parameters compared across walk-forward folds</td><td>parameters jump between folds beyond the drift bound</td></tr>
+<tr><td>Dimension count</td><td>number of tuned parameters counted and disclosed</td><td>more tuned parameters than the sample can support (rule of thumb: &gt;= 20 trades per tuned parameter)</td></tr>
+</tbody></table>
+<p><strong>[DESIGN]</strong> Sensitivity analysis is the cheapest defence against a curve-fit and the one most often skipped, because a plateau is less exciting than a spike. It is a gate here, not a report.</p>
+<h3>9.7 What research still cannot promise</h3>
+<p><strong>[DESIGN]</strong> It cannot promise the edge persists after approval; that is what quarantine is for. It cannot promise the broker's future spread and slippage resemble the historical ones; §8's conservative fills bound the optimism but do not eliminate it. And it cannot make a small sample large — it can only refuse to call it evidence.</p>
+<hr class="rule">
+<h2>10. Dashboard wireframe</h2>
+<h3>10.1 Shell</h3>
+<p><strong>[DESIGN]</strong> Desktop-first, one persistent rail, one status bar that never lies. Wireframe, not visual design. Review finding 3 and 5 surface here: learning lag, backup age, fill model and the hold queue are first-class, not hidden in a settings page.</p>
+<pre class="code"><code> APEX-1M . SHADOW_SIM . demo 51234567 . no order route
+ schema 9 . last audit 13:41:02 . fill model FM-1.0
+ ----------------------------------------------------------------------------
+ NAV                 MARKET         XAU 2412.55/2412.73  sp 0.18   2.1s
+ Overview            (3 symbols)    BTC 61240.0/61240.8  sp 0.80   2.4s
+ Live Market                        ETH  3010.10/3010.44 sp 0.34   1.9s
+ Account
+ APEX Intelligence   EVIDENCE       capture ev_01J9F...   verified
+ Virtual Positions                  comments L1 . clock offset +0.4s
+ Trade Journal       DATE           2026-11-24 broker . verified ev_01J9G...
+ Learning Memory     RISK DAY       daily 0.31/0.50 %   loss 0.00/2.00 %
+ Strategy Lab                       trades 2/5  streak 0/3  cooldown none
+ Risk Monitor        SLOT           empty . 1 of 1 available
+ Reports             LEARNING       lag 0 s . queue 0 . projection current
+ System Health       BACKUP         last good 13:30 . verified . 11 min ago
+ Audit History
+                     SIGNAL         XAUUSD BUY . trend-follow v3.2.1
+                                    regime trend . confidence 0.71
+                                    approved -&gt; virtual pos_7f3 . no order sent
+                     OPEN           pos_7f3 long 0.02 @ 2412.73
+                                    SL 2408.10  TP 2419.40  uPL +0.42 %
+                     FILL MODEL     stops fill at first price beyond level
+                                    TP credited at level only
+                     WARN           none
+
+                     HOLD QUEUE (0)
+                     empty -- ATTRIBUTION_AMBIGUOUS and
+                     RECONCILIATION_IMPOSSIBLE appear here, never as a toast</code></pre>
+<p><strong>[DESIGN]</strong> Four rules the layout encodes:</p>
+<ol><li><strong>Data age is in the header, not a settings page.</strong> Prices without their age invite a stale quote to be read as live.</li><li><strong>The broker date carries its evidence id.</strong> The date is a risk input; the visible handle is what makes it auditable from the screen.</li><li><strong>"No order sent" sits next to the approval.</strong> The most likely misreading of this product is that an approval places a trade.</li><li><strong>Degradation is visible where it happens.</strong> Learning lag, backup age and fill model are on the first screen, because they change how the numbers above them should be read.</li></ol>
+<h3>10.2 The twelve sections</h3>
+<table>
+<colgroup>
+<col style="width:6.6%">
+<col style="width:16.9%">
+<col style="width:38.300000000000004%">
+<col style="width:38.2%">
+</colgroup>
+<thead><tr>
+<th>#</th>
+<th>Section</th>
+<th>Primary content</th>
+<th>Explicit empty/refusal state</th>
+</tr></thead><tbody>
+<tr><td>1</td><td><strong>Overview</strong></td><td>connection, freshness, three symbols, regime, latest signal, approval, open position, daily P&amp;L, drawdown, streak, cooldown, learning lag, backup age</td><td>"no verified data" replaces every number, never a dash</td></tr>
+<tr><td>2</td><td><strong>Live Market Monitor</strong></td><td>bid/ask/spread per symbol, tick age, M1 chart with EMA20/50, VWAP, ATR band, session and time-to-close</td><td>chart hidden if bar incomplete; spread shown with its capture age</td></tr>
+<tr><td>3</td><td><strong>Account Monitor</strong></td><td>balance, equity, free/used margin, currency, margin mode, trade mode, floating P&amp;L, snapshots as captured</td><td>field shows <code>unknown</code> where the broker does not expose it (commission, swap)</td></tr>
+<tr><td>4</td><td><strong>APEX Intelligence</strong></td><td>per-symbol signal, regime, confidence and its components, supporting indicators, reason for WAIT or rejection</td><td>"no signal — reason" is a valid, non-error state</td></tr>
+<tr><td>5</td><td><strong>Virtual Positions</strong></td><td>id, symbol, side, volume, entry, SL/TP, excursions, assumed fill price and flags, unrealised net, lineage to signal</td><td><code>manual_hold</code> card for held positions; gap flags shown on the row</td></tr>
+<tr><td>6</td><td><strong>Trade Journal</strong></td><td>chronological trades, gross and each signed component, net or <code>component unknown</code>, exit reason, fill flags, MFE/MAE, regime at entry and exit</td><td>unknown component never rendered as zero</td></tr>
+<tr><td>7</td><td><strong>Learning Memory</strong></td><td>memory counts A-E, recent mistakes by class, regime performance, data-quality events, projection staleness</td><td>"insufficient sample" instead of a percentage; "projection stale to seq N"</td></tr>
+<tr><td>8</td><td><strong>Strategy Laboratory</strong></td><td>candidate funnel, trial count per family, comparison table, validation detail, holdout status, hypotheses</td><td>rejected candidates remain visible with reasons; "holdout used" shown as consumed</td></tr>
+<tr><td>9</td><td><strong>Risk Monitor</strong></td><td>the seven limits as meters against caps, consumption, cooldown timer, lock state</td><td>lock shown as locked with the date that owns it</td></tr>
+<tr><td>10</td><td><strong>Reports</strong></td><td>export list, filters, package builder, manifest digest, last package verification</td><td>package refuses to build if a required section is empty</td></tr>
+<tr><td>11</td><td><strong>System Health</strong></td><td>connection, freshness, capture stability, storage integrity, learning queue and lag, write-budget breaches, backup status and last verified restore, capability matrix (§6.2)</td><td>unprobed capability shown as <code>not proven</code>, not green</td></tr>
+<tr><td>12</td><td><strong>Audit History</strong></td><td>chained events: decisions, rejections, transitions, substitution refusals, releases, key events, restore epochs, holdout access</td><td>chain-verification result shown, including "tail unanchored"</td></tr>
+</tbody></table>
+<p><strong>[DESIGN]</strong> Every section is fed by the read-only API. No section has a control that changes state; the only writes in the product are made by the core, from verified evidence.</p>
+<hr class="rule">
+<h2>11. Report export specification</h2>
+<h3>11.1 Format contract</h3>
+<table>
+<colgroup>
+<col style="width:8.4%">
+<col style="width:43.0%">
+<col style="width:48.6%">
+</colgroup>
+<thead><tr>
+<th>Format</th>
+<th>Use</th>
+<th>Guarantees</th>
+</tr></thead><tbody>
+<tr><td><strong>CSV</strong></td><td>analysis in spreadsheets; one file per dataset</td><td>UTF-8, RFC 4180, header row, ISO-8601 UTC timestamps, no locale formatting, no merged cells</td></tr>
+<tr><td><strong>JSON</strong></td><td>machine review, reproducibility</td><td>versioned schema, stable key order, explicit <code>null</code> for unknown (never 0), strings where precision matters</td></tr>
+<tr><td><strong>PDF</strong></td><td>human and independent review</td><td>rendered from stored data only, every table carries its row count and query window, unknown values printed as <code>unknown</code></td></tr>
+</tbody></table>
+<p><strong>[DESIGN]</strong> CSV and JSON are generated from the same query objects as the PDF, so a discrepancy is a bug rather than two implementations drifting.</p>
+<h3>11.2 The fourteen exports</h3>
+<table>
+<colgroup>
+<col style="width:8.0%">
+<col style="width:24.8%">
+<col style="width:21.2%">
+<col style="width:46.0%">
+</colgroup>
+<thead><tr>
+<th>#</th>
+<th>Export</th>
+<th>Grain</th>
+<th>Key columns</th>
+</tr></thead><tbody>
+<tr><td>1</td><td>Market data and M1 candles</td><td>symbol x timeframe x bar</td><td>ts, o/h/l/c, tick_volume, spread, complete flag, evidence id</td></tr>
+<tr><td>2</td><td>Indicators and signals</td><td>signal</td><td>ts, symbol, strategy, version hash, side, regime, indicator set, confidence and components</td></tr>
+<tr><td>3</td><td>Risk decisions</td><td>decision</td><td>proposal id, verdict, reason code, limit consumed, reservation id, evidence id</td></tr>
+<tr><td>4</td><td>Virtual trade journal</td><td>virtual trade</td><td>ids, trigger and fill price, deviation, fill flags, gross, commission, swap, fees, slippage, net or <code>component unknown</code>, exit reason</td></tr>
+<tr><td>5</td><td>Virtual position history</td><td>position</td><td>state timeline, SL/TP events, MFE/MAE, held reasons, fill-model version</td></tr>
+<tr><td>6</td><td>Account snapshots</td><td>capture</td><td>balance, equity, margin, free margin, floating P&amp;L, mode, capture window</td></tr>
+<tr><td>7</td><td>Drawdown and performance</td><td>broker day</td><td>day-start equity, realised, floating, peak, drawdown %, lock events</td></tr>
+<tr><td>8</td><td>Learning history</td><td>memory record</td><td>class, subject, evidence refs, sample size, first/last seen, projection seq</td></tr>
+<tr><td>9</td><td>Strategy candidates</td><td>candidate</td><td>hypothesis, rules hash, params, assets, regimes, state, rejection reason, trial family</td></tr>
+<tr><td>10</td><td>Strategy comparison</td><td>strategy version</td><td>trades, win rate, net, expectancy, profit factor, max DD, avg R:R, per regime</td></tr>
+<tr><td>11</td><td>Validation results</td><td>run</td><td>dataset id, split boundaries, folds, per-fold metrics, deflated Sharpe, N trials, holdout result, engine contract and fill-model versions</td></tr>
+<tr><td>12</td><td>Data-quality events</td><td>event</td><td>kind, symbol, detail, window, resolution, verified-vs-exposed status</td></tr>
+<tr><td>13</td><td>Connection and system errors</td><td>event</td><td>component, error class, first/last occurrence, count, resolution</td></tr>
+<tr><td>14</td><td>Complete audit events</td><td>audit row</td><td>seq, event, intent, payload digest, signature, prev signature</td></tr>
+</tbody></table>
+<h3>11.3 Consolidated review package</h3>
+<p><strong>[DESIGN]</strong> One action produces a directory, then a single archive:</p>
+<pre class="code"><code>review-package-&lt;date&gt;-&lt;seq&gt;/
+  MANIFEST.sha256          # every file below, plus sizes and counts
+  README.txt               # how to read the package, what it does NOT prove
+  00-identity.json         # project version, engine contract, schema, mode, magic
+  01-environment.json      # broker server, account currency, terminal build,
+                           # capability matrix, fill model
+  02-market/               # candles, ticks-of-record, observations (bounded)
+  03-strategies/           # configs, version hashes, hypotheses
+  04-signals/              # signal history with indicator snapshots
+  05-risk/                 # decisions, rejections, reason codes
+  06-trades/               # journal, position history, components, fill flags
+  07-learning/             # insights with sample sizes and evidence refs
+  08-validation/           # backtest, OOS, walk-forward, holdout result
+  09-trials/               # trial registry, holdout access log
+  10-system/               # data quality, errors, health, backup and restore log
+  11-audit/                # audit export + chain verification result
+  LIMITATIONS.txt          # known gaps, unproven capabilities, sample sizes,
+                           # learning lag window, virtual-fill caveats</code></pre>
+<p><strong>[DESIGN]</strong> Package rules:</p>
+<ol><li><strong>Manifest first.</strong> <code>MANIFEST.sha256</code> covers every file; the builder rejects the archive if any file is missing from it.</li><li><strong>Identity before data.</strong> A reviewer can tell which build, schema, fill model and mode produced the numbers without reading a table.</li><li><strong>Limitations travel with the data.</strong> <code>LIMITATIONS.txt</code> is generated from the same capability matrix the health panel shows.</li><li><strong>Filters recorded.</strong> The package stores the date range, symbol set, strategy filter and — where relevant — the learning lag window.</li><li><strong>Refuses to build when empty.</strong> A package missing market data, trades or audit records is not produced; an empty section would read as "nothing happened" rather than "nothing was captured".</li><li><strong>Trials travel with validations.</strong> A validation result without its trial registry entry is not exportable, so a reader cannot see a deflated statistic without the count that deflated it.</li></ol>
+<h3>11.4 Sensitive-data exclusion</h3>
+<p><strong>[DESIGN]</strong> Excluded by construction: passwords, tokens, private keys, session cookies, account holder identity, address, email, phone, and any field not on an allowlist. The exporter writes <strong>named columns</strong>, so a new sensitive column added later cannot leak by default.</p>
+<p><strong>[DESIGN]</strong> Two further redactions: the account login is reduced to a stable hash plus the last three digits in PDF output, and the broker server name is retained (needed to interpret the data) while the account holder's name is never stored.</p>
+<hr class="rule">
+<h2>12. Security and test plan</h2>
+<h3>12.1 Threats the product adds</h3>
+<p><strong>[DESIGN]</strong> Nine threats, three of them added by this review.</p>
+<table>
+<colgroup>
+<col style="width:5.6%">
+<col style="width:32.3%">
+<col style="width:29.8%">
+<col style="width:32.3%">
+</colgroup>
+<thead><tr>
+<th>ID</th>
+<th>Threat</th>
+<th>Why it is new</th>
+<th>Control</th>
+</tr></thead><tbody>
+<tr><td>P-T1</td><td>Dashboard or API becomes a write path</td><td>a browser-reachable service beside a risk gate</td><td>loopback-only, read-only API, no mutating verb, CSRF and Origin checks, token-auth refused on non-loopback bind</td></tr>
+<tr><td>P-T2</td><td>Research path perturbs live decisions</td><td>two workloads, one database</td><td>separate process and connection, authorizer denies writes to risk tables and reads of holdout</td></tr>
+<tr><td>P-T3</td><td>ML silently redefines a strategy</td><td>§9 forbids it</td><td>versions insert-only; proposal enters at <code>RESEARCH</code>; hash covers rules, params, indicators, dataset, fill model</td></tr>
+<tr><td>P-T4</td><td>Export leaks a secret</td><td>the package is meant to be shared</td><td>column allowlist; token-shaped-string scan before archiving</td></tr>
+<tr><td>P-T5</td><td>"Learning" launders a data-quality bug into a permanent belief</td><td>memory is durable and self-reinforcing</td><td>every insight carries sample size and evidence refs; <code>NONE</code>-fidelity captures excluded; a bad capture can be marked and its derived rows excluded by query</td></tr>
+<tr><td><strong>P-T6</strong></td><td><strong>Evidence substitution between verification and use</strong></td><td><strong>verification and decision were separate hops</strong></td><td><strong>R1-R6 of §4.4; refusals audited and counted; test 23-25</strong></td></tr>
+<tr><td><strong>P-T7</strong></td><td><strong>Learning or research write starves the risk gate</strong></td><td><strong>shared file, unbounded writers</strong></td><td><strong>bounded budgets, separate connections, short writer timeout, no learning write inside the gate frame; test 31</strong></td></tr>
+<tr><td><strong>P-T8</strong></td><td><strong>Research bias: p-hacking, best-of-N, holdout reuse</strong></td><td><strong>statistical rather than code-level</strong></td><td><strong>trial registry, deflated Sharpe, sealed holdout with access log, minimum samples, sensitivity gates; tests 32-34</strong></td></tr>
+<tr><td><strong>P-T9</strong></td><td><strong>Optimistic virtual fills inflate every metric</strong></td><td><strong>simulator is the measuring instrument</strong></td><td><strong>gap-through-stop, favourable-gap conservatism, same-bar stop-first, flags recorded and stratified; test 14</strong></td></tr>
+</tbody></table>
+<h3>12.2 Inherited guarantees that must not regress</h3>
+<p><strong>[VERIFIED]</strong> These exist in v0.4.0 and are green today (247 tests). Each must remain covered after the interface change:</p>
+<ul><li>0.5% per-trade cap including spread, slippage and estimated costs; both 2.0% daily locks; one position; five trades per broker day; three-loss cooldown; 0.20 spread guard; mandatory SL/TP on the tick grid; minimum-volume rejection.</li><li>Monotonic reservation states; dispatched claims never released by time; evidence-gated release.</li><li>Broker-date rollover with weekend-only unauthorised gaps, day-start denominator bands, lossless archive.</li><li>Deal-component reconciliation <code>net = gross + commission + swap + fees + slippage</code>, with NULL for unknown.</li><li>Chained HMAC audit with update/delete triggers.</li></ul>
+<p><strong>[DESIGN]</strong> The one intentional behaviour change is the input boundary: snapshots become verified handles. Risk semantics must be provably identical afterwards — the existing suite is the oracle, and an adapter satisfies the same cases through sealed envelopes.</p>
+<h3>12.3 Static and structural proofs</h3>
+<table>
+<colgroup>
+<col style="width:16.6%">
+<col style="width:23.400000000000002%">
+<col style="width:5.4%">
+<col style="width:4.9%">
+<col style="width:6.7%">
+<col style="width:5.4%">
+<col style="width:4.9%">
+<col style="width:23.3%">
+<col style="width:9.4%">
+</colgroup>
+<thead><tr>
+<th>Proof</th>
+<th>Method</th>
+<th>Stage</th>
+</tr></thead><tbody>
+<tr><td>No order route</td><td>grep for `OrderSend\</td><td>OrderModify\</td><td>OrderClose\</td><td>OrderSendAsync\</td><td>OrderDelete\</td><td>WebRequest\</td><td>SendFTP`; must return nothing outside fixtures asserting absence</td><td>B, re-run every stage</td></tr>
+<tr><td>No synthetic data in production paths</td><td>no <code>random</code>, no <code>faker</code>, no constant price table outside <code>tests/</code>; a test asserts the adapter imports neither</td><td>B</td></tr>
+<tr><td>No hardcoded economics</td><td>no numeric contract size, tick value or volume step literal in <code>app/</code>; all from evidence</td><td>B</td></tr>
+<tr><td>No caller-supplied snapshot</td><td>no public function accepts equity, positions or costs as parameters</td><td>C</td></tr>
+<tr><td>No payload parameter</td><td>the evidence API accepts ids only; <code>verify_and_bind</code> takes <code>(evidence_id, conn)</code> and nothing else</td><td>C</td></tr>
+<tr><td>No learning write in the gate trace</td><td>statement-level trace assertion: zero learning statements inside the gate frame</td><td>D</td></tr>
+<tr><td>Loopback only</td><td>API binds <code>127.0.0.1</code>; binding <code>0.0.0.0</code> raises at start</td><td>F</td></tr>
+<tr><td>Export redaction</td><td>scan each generated file for key/token patterns and account identifiers</td><td>F</td></tr>
+</tbody></table>
+<h3>12.4 Test plan — thirty-four required cases</h3>
+<p><strong>[DESIGN]</strong> Rows 1-22 carry over from revision 1 with sharpened pass conditions; 23-34 are the review's additions.</p>
+<table>
+<colgroup>
+<col style="width:7.6%">
+<col style="width:35.6%">
+<col style="width:12.7%">
+<col style="width:44.1%">
+</colgroup>
+<thead><tr>
+<th>#</th>
+<th>Required test</th>
+<th>Level</th>
+<th>Passes only if</th>
+</tr></thead><tbody>
+<tr><td>1</td><td>Missing broker connection</td><td>integration</td><td>capture fails, no decision, no lock cleared, health red</td></tr>
+<tr><td>2</td><td>Stale ticks</td><td>unit</td><td>freshness enforced per symbol; no approval</td></tr>
+<tr><td>3</td><td>Missing candles</td><td>unit</td><td>regime withheld, WAIT, reason code recorded</td></tr>
+<tr><td>4</td><td>Spread spikes</td><td>unit</td><td>guard at 0.20 rejects; boundary tested both sides</td></tr>
+<tr><td>5</td><td>Invalid symbol specs</td><td>unit</td><td>validator rejects; discovery refuses ambiguous matches</td></tr>
+<tr><td>6</td><td>Incomplete account snapshots</td><td>unit</td><td>missing field refuses, never defaults to 0</td></tr>
+<tr><td>7</td><td>Position snapshot inconsistencies</td><td>unit</td><td>totals vs list mismatch refuses the capture</td></tr>
+<tr><td>8</td><td>Duplicate market observations</td><td>unit</td><td>idempotent insert by (symbol, ts, digest)</td></tr>
+<tr><td>9</td><td>Duplicate trade outcomes</td><td>unit</td><td>unique deal id; second write rejected, not ignored</td></tr>
+<tr><td>10</td><td>Restart recovery</td><td>integration</td><td>lock, reservation and hold survive; no silent clear</td></tr>
+<tr><td>11</td><td>Daily lock persistence</td><td>unit</td><td>same-date update cannot reset; rollover archives</td></tr>
+<tr><td>12</td><td>Consecutive-loss cooldown</td><td>unit</td><td>streak survives rollover; 30 min on broker time</td></tr>
+<tr><td>13</td><td>Max open position</td><td>unit</td><td>second concurrent intent refused</td></tr>
+<tr><td>14</td><td>Virtual SL and TP, including gaps</td><td>unit</td><td>stop fills at first observed price beyond level; TP credited at level only; both-touched bar assumes stop first; flags recorded</td></tr>
+<tr><td>15</td><td>Commission and swap accounting</td><td>unit</td><td><code>net = gross + components</code>; unknown stays NULL and renders as unknown</td></tr>
+<tr><td>16</td><td>Learning DB recovery</td><td>integration</td><td>memory reloads; corrupt index detected, not trusted</td></tr>
+<tr><td>17</td><td>Strategy version reproducibility</td><td>unit</td><td>same inputs produce same hash and identical result digest, including fill model</td></tr>
+<tr><td>18</td><td>Look-ahead detection</td><td>unit</td><td>a deliberately leaky candidate is rejected by the harness</td></tr>
+<tr><td>19</td><td>Data leakage detection</td><td>unit</td><td>embargo and chronological split enforced; violation fails</td></tr>
+<tr><td>20</td><td>Failed walk-forward</td><td>unit</td><td>candidate lands in <code>REJECTED</code> with a reason and a fold table</td></tr>
+<tr><td>21</td><td>Malformed report exports</td><td>integration</td><td>missing section refuses the package; malformed CSV row rejected</td></tr>
+<tr><td>22</td><td>Sensitive-data exclusion</td><td>integration</td><td>a planted test token never appears in any output</td></tr>
+<tr><td><strong>23</strong></td><td><strong>Evidence substitution refused</strong></td><td><strong>unit</strong></td><td><strong>a second id, a rebuilt payload, a mutated handle attribute or a stale frame token all raise <code>EVIDENCE_SUBSTITUTION_REFUSED</code>, audit the event and leave the slot untouched</strong></td></tr>
+<tr><td><strong>24</strong></td><td><strong>Handle immutability</strong></td><td><strong>unit</strong></td><td>frozen handle cannot be altered; equality is digest-based; no copy-with-changes constructor exists</td></tr>
+<tr><td><strong>25</strong></td><td><strong>Snapshot consistency under movement</strong></td><td><strong>integration</strong></td><td>a position opened between the two reads fails the capture; the decision is refused rather than using the first read</td></tr>
+<tr><td><strong>26</strong></td><td><strong>Deal completeness and truncation</strong></td><td><strong>integration</strong></td><td>requested window equals server count; truncation detected and recorded; no out-of-window deal included</td></tr>
+<tr><td><strong>27</strong></td><td><strong>Commission and swap semantics probe</strong></td><td><strong>integration</strong></td><td>known-value deal repeats its commission; absence yields NULL; swap accrues only at rollover</td></tr>
+<tr><td><strong>28</strong></td><td><strong>Comment fidelity probe</strong></td><td><strong>integration</strong></td><td>probe tag round-trips; truncation measured; absence below the stated fidelity cannot support an <code>ABSENT</code> conclusion</td></tr>
+<tr><td><strong>29</strong></td><td><strong>Clock and session calendar</strong></td><td><strong>integration</strong></td><td>offset stable within bound; declared sessions match observed gaps; a session boundary inside a capture marks it incoherent</td></tr>
+<tr><td><strong>30</strong></td><td><strong>Malformed broker response</strong></td><td><strong>unit</strong></td><td>a missing intent field refuses the capture; no default substituted; reason code recorded</td></tr>
+<tr><td><strong>31</strong></td><td><strong>Learning write starvation</strong></td><td><strong>integration</strong></td><td>under a saturated learning queue the gate's decision latency stays within its bound; no learning statement appears in the gate trace; queue drains by backfill</td></tr>
+<tr><td><strong>32</strong></td><td><strong>Trial registry completeness</strong></td><td><strong>unit</strong></td><td>a candidate that fails, is abandoned or is re-run still appears; N in the report equals the registry count</td></tr>
+<tr><td><strong>33</strong></td><td><strong>Holdout reuse refused</strong></td><td><strong>unit</strong></td><td>a second holdout evaluation for the same family is refused without a new family id and a justification; access logged</td></tr>
+<tr><td><strong>34</strong></td><td><strong>Multiple-testing and sensitivity gates</strong></td><td><strong>unit</strong></td><td>best-of-20 candidate with a raw-significant, deflated-insignificant result is rejected; an isolated parameter spike is rejected while a plateau passes</td></tr>
+</tbody></table>
+<p><strong>[DESIGN]</strong> Six are deliberately adversarial: 18, 19, 23, 33 and 34 construct the failure they are meant to catch, and 14 asserts the *pessimistic* fill. A validation pipeline that has never rejected a leaking, over-fitted or substituted case has been used, not tested.</p>
+<h3>12.5 Gates per stage</h3>
+<table>
+<colgroup>
+<col style="width:14.8%">
+<col style="width:85.2%">
+</colgroup>
+<thead><tr>
+<th>Stage</th>
+<th>May not be declared complete without</th>
+</tr></thead><tbody>
+<tr><td>A</td><td>approval entry for G1 written and dated (D-1), decisions D-2...D-8 and D-11...D-14 recorded, this package accepted</td></tr>
+<tr><td>B</td><td>capability matrix produced, semantics probe results recorded (§6.7), adapter static proofs pass, tests 1-9, 25-30 green, no synthetic path</td></tr>
+<tr><td>C</td><td>risk suite still green through verified handles, tests 10-15, 23, 24, 31 green, evidence-substitution counter at zero in the soak run</td></tr>
+<tr><td>D</td><td>memory A-E populated from real captures, test 16 green, bounded-budget calibration recorded, P-T5 exclusion implemented</td></tr>
+<tr><td>E</td><td>tests 17-20, 32-34 green including deliberate rejections, trial registry complete, holdout access log clean, no promotion path without a human</td></tr>
+<tr><td>F</td><td>tests 21, 22 green, package builds and verifies, restart demonstrated, backup <strong>restore drill</strong> recorded (§5.8)</td></tr>
+</tbody></table>
+<hr class="rule">
+<h2>13. Stage-by-stage implementation estimate</h2>
+<p><strong>[ASSUMPTION]</strong> Engineering estimates, not commitments. They assume one senior engineer, the existing suite as regression oracle, G2 open at Stage B's start, and reviews in parallel rather than serial. They exclude review latency, broker-side waiting and rework, historically the dominant schedule risk here. Revision 2 raises the earlier total because realism, isolation and statistical controls are now gates rather than intentions.</p>
+<table>
+<colgroup>
+<col style="width:6.8%">
+<col style="width:39.4%">
+<col style="width:14.4%">
+<col style="width:39.4%">
+</colgroup>
+<thead><tr>
+<th>Stage</th>
+<th>Scope</th>
+<th>Estimate (eng-days)</th>
+<th>Chief risk</th>
+</tr></thead><tbody>
+<tr><td><strong>A</strong></td><td>approval package, interface changes, design (this document)</td><td>5-7</td><td>approval is external; rework follows findings</td></tr>
+<tr><td><strong>B</strong></td><td>read-only adapter, capability probe, semantics probes, symbol discovery, capture windows, market store, data quality</td><td>10-14</td><td>every capability unproven until probed (§6.2)</td></tr>
+<tr><td><strong>C</strong></td><td>indicators, regime, signals, verified-evidence gate, virtual executor with fill model, journal</td><td>15-20</td><td>risk semantics must survive the interface change exactly</td></tr>
+<tr><td><strong>D</strong></td><td>learning schema, memory A-E, bounded write budgets, mistakes, backfill, backup and restore drill</td><td>10-14</td><td>isolation bugs appear only under load; classification quality is empirical</td></tr>
+<tr><td><strong>E</strong></td><td>candidate generation, trial registry, backtest, OOS, walk-forward, holdout vault, sensitivity, shadow validation</td><td>18-25</td><td>bias controls are subtle and easy to fake</td></tr>
+<tr><td><strong>F</strong></td><td>dashboard, API, 14 exports, package builder, health, recovery</td><td>16-22</td><td>UI scope creep; PDF layout is thankless work</td></tr>
+<tr><td>-</td><td><strong>Total build (B-F)</strong></td><td><strong>69-95</strong></td><td></td></tr>
+</tbody></table>
+<p><strong>[DESIGN]</strong> Sequencing: B before C (no evidence, no decisions); D after C (memory needs real decisions); E parallel with D once B's dataset is stable; F last but not idle — the API contract can be written in C and stubbed read-only from the start. Stage E is where the product either has an edge or does not, and no amount of engineering time changes that answer — only the honesty of the measurement.</p>
+<hr class="rule">
+<h2>14. Blockers and decisions requiring project-owner approval</h2>
+<h3>14.1 Blockers</h3>
+<table>
+<colgroup>
+<col style="width:7.2%">
+<col style="width:41.6%">
+<col style="width:9.6%">
+<col style="width:41.6%">
+</colgroup>
+<thead><tr>
+<th>ID</th>
+<th>Blocker</th>
+<th>Type</th>
+<th>Unblocks when</th>
+</tr></thead><tbody>
+<tr><td><strong>B-1</strong></td><td>Trust architecture not approved; G1 BLOCKED, PENDING APPROVAL</td><td>approval</td><td>owner + independent reviewer record acceptance of findings 1-2 and conditions C-1...C-9, with a date</td></tr>
+<tr><td><strong>B-2</strong></td><td>No MT5 terminal, demo login or authorised diagnostic on this host</td><td>access</td><td>owner provides terminal access and authorises a bounded read-only diagnostic</td></tr>
+<tr><td><strong>B-3</strong></td><td>XM symbol names, suffixes, contract and tick economics unverified</td><td>fact</td><td>read-only diagnostic (blocked by B-2)</td></tr>
+<tr><td><strong>B-4</strong></td><td>Commission and swap visibility per position unverified</td><td>fact</td><td>same; design treats absence as unknown, never zero</td></tr>
+<tr><td><strong>B-5</strong></td><td>BTC/ETH availability on the demo instrument set unknown</td><td>fact</td><td>same; unlisted symbols reported unsupported, never simulated</td></tr>
+<tr><td><strong>B-6</strong></td><td>Hedging vs netting on the account unknown</td><td>fact</td><td>same; netting forces <code>ATTRIBUTION_AMBIGUOUS</code> by design</td></tr>
+<tr><td><strong>B-7</strong></td><td>No web/dashboard stack installed; requirement is a dependency decision</td><td>decision</td><td>D-3</td></tr>
+<tr><td><strong>B-8</strong></td><td>Phase 2.3 items 2, 3, 5, 6, 7, 8 remain open in the existing tree</td><td>pre-existing</td><td>each has its own verification path; none is closed by this design</td></tr>
+<tr><td><strong>B-9</strong></td><td>Deal-history depth and comment-fidelity level unmeasured</td><td>fact</td><td>semantics probes (§6.7)</td></tr>
+<tr><td><strong>B-10</strong></td><td>Whether enough untouched history exists for a meaningful holdout is unknown</td><td>fact</td><td>dataset assembly in Stage B; if not, a smaller universe or later start (D-13)</td></tr>
+<tr><td><strong>B-11</strong></td><td>No backup destination outside the working disk is chosen</td><td>decision</td><td>D-11; a backup on the same disk is not a backup</td></tr>
+<tr><td><strong>B-12</strong></td><td>Validation thresholds (samples, deflated hurdle, sensitivity bands) unset</td><td>decision</td><td>D-13, owner-owned by design</td></tr>
+</tbody></table>
+<p><strong>[DESIGN]</strong> B-1 through B-6 and B-9 through B-10 concentrate into two actions: an approval judgement (B-1) and one authorised diagnostic session (B-2). The project is not waiting on many things; it is waiting on two.</p>
+<h3>14.2 Decisions</h3>
+<table>
+<colgroup>
+<col style="width:5.5%">
+<col style="width:31.5%">
+<col style="width:31.5%">
+<col style="width:31.5%">
+</colgroup>
+<thead><tr>
+<th>ID</th>
+<th>Decision</th>
+<th>Recommendation</th>
+<th>Cost of the alternative</th>
+</tr></thead><tbody>
+<tr><td><strong>D-1</strong></td><td>Approve TA-001 revision 19 as the implementation baseline</td><td>Approve with C-1...C-9 as stage gates, not aspirations, and write the approval entry</td><td>building on the snapshot API re-creates the defect the review rejected</td></tr>
+<tr><td><strong>D-2</strong></td><td>Authorise a read-only XM diagnostic session</td><td>Yes — bounded, logged, no order route</td><td>Stage B cannot start; every broker fact stays an assumption</td></tr>
+<tr><td><strong>D-3</strong></td><td>Dashboard stack</td><td>Server-rendered Python templates + HTMX over a loopback JSON API; no Node build chain</td><td>a SPA toolchain adds a build, a lockfile and a second runtime to a one-dependency project</td></tr>
+<tr><td><strong>D-4</strong></td><td>PDF generation</td><td>A pure-Python writer fed from the same query objects</td><td>a browser-render dependency complicates deployment for one file format</td></tr>
+<tr><td><strong>D-5</strong></td><td>Learning data scope at v0.5.0</td><td>Real captures only; no synthetic rows in memory</td><td>seeded demo memory makes every insight untrustworthy</td></tr>
+<tr><td><strong>D-6</strong></td><td>Validation thresholds (min trades, folds, drawdown envelope)</td><td>Owner sets them; defaults proposed in §9.4</td><td>thresholds set by the engineer who wants a candidate to pass are not thresholds</td></tr>
+<tr><td><strong>D-7</strong></td><td>Strategy approval authority</td><td>Owner only, named and dated per version</td><td>delegated approval contradicts §10 and §17</td></tr>
+<tr><td><strong>D-8</strong></td><td>Retention of ticks</td><td>30-day rolling plus decision-adjacent forever (§5.3)</td><td>unlimited retention grows the store without aiding review</td></tr>
+<tr><td><strong>D-9</strong></td><td>Whether a review package is shared outside the team</td><td>Owner decides per package</td><td>sharing is a disclosure decision, not an engineering one</td></tr>
+<tr><td><strong>D-10</strong></td><td>Stage gate reviews</td><td>One independent review per stage, before the next begins</td><td>batching hides which change caused a regression</td></tr>
+<tr><td><strong>D-11</strong></td><td>Backup destination and retention</td><td>Separate volume or host, 48 hourly / 14 daily / 8 weekly</td><td>same-disk backup fails exactly when needed</td></tr>
+<tr><td><strong>D-12</strong></td><td>Fill-model conservatism</td><td>Stop-first on same-bar ambiguity; TP credited at level only; favourable gaps not credited</td><td>optimistic fills bias every metric upward and are invisible afterwards</td></tr>
+<tr><td><strong>D-13</strong></td><td>Holdout and sample policy</td><td>Holdout fraction fixed before candidates; if history is insufficient, shrink the universe rather than the holdout</td><td>a short holdout is a test set in name only</td></tr>
+<tr><td><strong>D-14</strong></td><td>Who may consume a holdout</td><td>Named owner or delegate, one access per candidate family, logged</td><td>open access makes the holdout part of the training set</td></tr>
+</tbody></table>
+<h3>14.3 What this package does not claim</h3>
+<p><strong>[DESIGN]</strong> It does not claim that any component is built, that any test in §12.4 exists, that the broker offers any particular instrument or semantics, that the pipeline will find a profitable strategy, or that revision 19 is approved. It claims that the design is complete enough to review, that the review's six findings are addressed by design, and that the gate states in §1.1 are accurate.</p>
+<hr class="rule">
+<h2>15. Unresolved blockers and next action</h2>
+<h3>15.1 Standing summary</h3>
+<table>
+<colgroup>
+<col style="width:9.9%">
+<col style="width:33.0%">
+<col style="width:57.1%">
+</colgroup>
+<thead><tr>
+<th>Gate</th>
+<th>State</th>
+<th>What is missing</th>
+</tr></thead><tbody>
+<tr><td>G1</td><td><strong>BLOCKED — PENDING APPROVAL</strong></td><td>Dated owner approval of revision 19 with C-1...C-9, plus independent acceptance of findings 1-2. No ChatGPT or owner approval exists and none is implied</td></tr>
+<tr><td>G2</td><td><strong>BLOCKED</strong></td><td>Terminal, demo login, authorised read-only diagnostic; without it §6.7 semantics stay <code>not proven</code></td></tr>
+<tr><td>G3</td><td><strong>BLOCKED</strong></td><td>All product code; 69-95 engineering days, sequenced B-F</td></tr>
+</tbody></table>
+<h3>15.2 Named unresolved risks, carried forward</h3>
+<ol><li>Broker semantics may prove unverifiable (commission, swap, deal depth, comment fidelity), which would force permanent <code>unknown</code> values in the journal and a narrower set of admissible strategies.</li><li>Holdout history may be insufficient for a statistically meaningful untouched set (B-10), which changes the initial universe rather than the standard.</li><li>Fill-model conservatism reduces apparent edge; a strategy that passes may still not survive real execution, and quarantine is the only mitigation.</li><li>Backup and restore exist as design; until a drill is recorded (Stage F), disaster recovery is unproven.</li><li>Revision 19 is unapproved design; any change to its evidence interface invalidates §3.2, §4.4, §5.1 and §6.2 together, not separately.</li></ol>
+<h3>15.3 If the owner approves</h3>
+<p><strong>[DESIGN]</strong> The next action is not code. It is: (1) write the G1 approval entry citing revision 19, the conditions accepted, the approver and the date; (2) authorise D-2 and schedule the diagnostic; (3) confirm D-3, D-4, D-11 and D-13 so Stage F and the research gates have fixed thresholds; (4) name the Stage A reviewers and the Stage B acceptance witness. Stage B's first commit would then be the capability probe — a refusal test, before any data collection.</p>
+<p><strong>Final principle, restated as a constraint on this design:</strong> APEX learns continuously, researches autonomously, validates rigorously, and deploys only with human approval — and in this package "deploys" still means nothing more than "becomes eligible for shadow selection".</p>
+<h3>15.4 Revision history</h3>
+<table>
+<colgroup>
+<col style="width:12.7%">
+<col style="width:14.1%">
+<col style="width:73.2%">
+</colgroup>
+<thead><tr>
+<th>Revision</th>
+<th>Date</th>
+<th>Change</th>
+</tr></thead><tbody>
+<tr><td>1</td><td>2026-11-24</td><td>First Stage A package: 12 artefacts, G1 mis-stated as CLOSED</td></tr>
+<tr><td>2</td><td>2026-11-24</td><td>Independent-review corrections: G1 status corrected; verification boundary tightened to point of use; learning isolation, backup and audit authority defined; adapter semantics verification added; virtual fill realism defined; research bias controls and holdout discipline added; estimates and blockers updated</td></tr>
+</tbody></table>
+</body></html>

@@ -1,0 +1,33 @@
+APEX-1M REVISION 4.3 — REVIEW LIMITATIONS
+
+APPLICATION BASELINE
+- v0.4.0 Offline Release Candidate; SHADOW_SIM only.
+- Project directory name contains v0.3.0 as historical packaging provenance.
+- No broker adapter, XM/MT5 connection, order routing, strategy engine, virtual execution engine, research engine, dashboard, or export builder is implemented in this tree.
+- Current application uses one SQLite database (schema version 8). The proposed core.db/evidence.db/learning.db topology is design only.
+
+TRUST AND CAPITAL PROTECTION
+- Current v0.4.0 risk API accepts caller-supplied broker date, equity, floating P&L, positions, account mode, denominators and cost inputs.
+- A non-empty reconciliation_reference does not authenticate or bind broker evidence. Do not treat it as a release authorization.
+- Local HMAC signatures protect locally stored bytes but do not prove broker origin. Audit tail anchoring, key custody and hostile local-owner resistance are unverified.
+- Broker-date monotonicity, snapshot coherence, account/position/deal completeness, account identity, exact costs, and actual drawdown semantics are unverified.
+- No broker or target-host evidence was collected. No implementation authorization is given.
+
+SIMULATION AND RESEARCH
+- All cost examples in the arithmetic audit are invented fixtures and are not XM contract specifications.
+- Virtual execution behavior is specified but not implemented or validated against fills. Queue position, partial fills, requotes, liquidity holes and broker execution latency cannot be inferred from these documents.
+- Sparse or missing ticks cannot prove stop/target ordering; required future policy is stop-first with AMBIGUITY_STOP_FIRST and DATA_GAP markers.
+- No market dataset, strategy trial corpus, holdout, statistical allowance sample, or independent out-of-sample result is included.
+- Empirical quantiles are not absolute maxima and do not guarantee future cost coverage.
+
+INFRASTRUCTURE AND SECURITY
+- Three-database writer identity/ACL enforcement and target-host SQLite/WAL/flush behavior are unverified.
+- Backup and restore protocol has not been implemented or drilled. No backup generation is evidence of recoverability.
+- Linux RSS is not measured by this macOS verification. External SAST, dependency audit and independent key-custody review are incomplete.
+- Existing CI workflow configuration is not evidence of a successful CI run in this audit.
+- No Revision 4.3 PDF was generated or visually validated; older PDFs belong to historical revisions.
+
+GATES
+- G1: BLOCKED.
+- Phase 2.3: NOT AUTHORIZED.
+- No production, broker-ready, demo-ready, deployment or implementation-approved claim is made.

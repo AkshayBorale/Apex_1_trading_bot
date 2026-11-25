@@ -1,0 +1,37 @@
+<!-- HISTORICAL: Historical security scan report; no external SAST completion is claimed by Revision 4.3. -->
+
+# Security Scan Report — 0.4.0
+
+## Automated checks
+
+- `python tools/static_audit.py`: parses all `app/*.py`; rejects broker/network/order-routing/ML imports and
+  dangerous calls; verifies migration helper call sites are confined to `_run_migrations`.
+- Python `compileall` over application, test and tool source.
+- `rg` scan for `OrderSend`, `order_send`, `WebRequest`, MT5/network clients, prohibited ML imports and
+  vacuous assertions.
+- Versioned GitHub Actions workflow runs pytest, `compileall` and the static boundary scan on Python
+  3.12/Linux. `requirements-ci.txt` pins pytest 8.4.2; the static scanner uses only the standard library.
+
+## Results and limits
+
+The application has no order-routing, network client, MT5/XM integration, or optional ML import. SQLite
+migration DDL is confined to versioned migration execution; runtime APIs only verify the schema version.
+Audit records link to intent IDs and new signatures chain to the previous signature; UPDATE/DELETE triggers
+reject ordinary mutation, and `verify_audit_log()` detects signature/chain changes.
+
+v0.4.0 hardening relevant to the confirmed audit findings:
+
+- No approval can be produced without an explicit `db_path`, so a risk decision always has an audit
+  destination; the audit writer resolves positional and keyword calls through the real call signature.
+- Day-start drawdown denominators are bounded against observed equity, so an implausible or tampered
+  denominator fails closed rather than masking a breach.
+- Broker-date rollover jumps that skip a trading weekday are rejected; authorized gaps and every rollover
+  archive the outgoing day, so no daily risk/lock history is silently discarded.
+- Dispatched position reservations are released only with a named reconciliation reference, recorded as an
+  audited `RESERVATION_RECONCILED` event; no timeout can free a dispatched claim.
+- Restart reconciliation now uses the hardened connection factory with foreign keys enforced.
+
+Ruff, mypy, Bandit, pip-audit and external SAST are not installed in this environment and were not run. The
+static scan is not a substitute for those tools. SQLite triggers and a local HMAC key cannot defend against a
+privileged local operator; the chain head is not externally anchored. Broker snapshot authenticity and
+component accounting are unverified. No network/broker/VPS access occurred.
