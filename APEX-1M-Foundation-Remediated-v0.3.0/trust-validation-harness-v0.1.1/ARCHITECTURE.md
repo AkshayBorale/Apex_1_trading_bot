@@ -1,0 +1,5 @@
+# Architecture
+
+The package uses immutable structured records, explicit evidence classes, and a deterministic decision enum. Completeness requires account/server/stream identity, bounded requested and returned ranges, a full ordered page set, page sequence continuity, a completion marker, and final sequence. Reservation reconciliation derives absence from complete order/deal/position streams and replay state. Rollover consumes typed evidence and an allowed-transition calendar. Ownership classifies Magic 2002 as APEX and all other magic values as foreign: hedging does not block solely for foreign positions; netting blocks foreign exposure on the target symbol. PnL derives floating and realized values from position/deal records and uniquely identified cost components.
+
+The synthetic sequence store writes JSON atomically in a temporary test directory and reloads it after constructing a new store instance. It is intentionally not production storage. The isolation verifier independently compares protected and historical SHA-256 inventories, optionally checks Git scope, and never restores a file.

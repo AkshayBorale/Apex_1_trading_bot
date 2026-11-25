@@ -1,0 +1,20 @@
+{
+  "git_scope": {
+    "status": "PASS",
+    "unexpected": []
+  },
+  "git_status": "AVAILABLE",
+  "historical": {
+    "checked": 57,
+    "mismatches": [],
+    "status": "PASS"
+  },
+  "note": "Git status is supplementary. Hash checks run independently and no file is restored. In ZIP/no-Git use, hashes verify protected contents; Git-only path-scope detection is unavailable.",
+  "protected": {
+    "checked": 196,
+    "mismatches": [],
+    "status": "PASS"
+  },
+  "restored_files": [],
+  "status": "PASS"
+}

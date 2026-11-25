@@ -1,0 +1,104 @@
+{
+  "isolation": {
+    "git_scope": {
+      "status": "PASS",
+      "unexpected": []
+    },
+    "git_status": "AVAILABLE",
+    "historical": {
+      "checked": 57,
+      "mismatches": [],
+      "status": "PASS"
+    },
+    "note": "Git status is supplementary. Hash checks run independently and no file is restored. In ZIP/no-Git use, hashes verify protected contents; Git-only path-scope detection is unavailable.",
+    "protected": {
+      "checked": 196,
+      "mismatches": [],
+      "status": "PASS"
+    },
+    "restored_files": [],
+    "status": "PASS"
+  },
+  "overall_status": "PASS",
+  "package": "trust-validation-harness-v0.1.1",
+  "scope": "offline synthetic harness only",
+  "steps": [
+    {
+      "command": "/Applications/Xcode.app/Contents/Developer/usr/bin/python3 -m pytest -p no:cacheprovider --junitxml=/Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/trust-validation-harness-v0.1.1/reports/pytest-results.xml /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/trust-validation-harness-v0.1.1/tests",
+      "counts": {
+        "collected_scenario_ids": [
+          "B15",
+          "B33",
+          "C02",
+          "COST01",
+          "COST02",
+          "COST03",
+          "COST04",
+          "D04",
+          "E08",
+          "H12",
+          "HED01",
+          "HED02",
+          "HED03",
+          "HED04",
+          "HED05",
+          "NET01",
+          "NET02",
+          "NET03",
+          "SEQ01",
+          "SEQ02",
+          "SEQ03",
+          "SEQ04",
+          "SEQ05"
+        ],
+        "errors": 0,
+        "failed": 0,
+        "not_collected": 0,
+        "passed": 32,
+        "skipped": 0,
+        "total": 32,
+        "xfail": 0,
+        "xpass": 0
+      },
+      "exit_code": 0,
+      "label": "harness_tests",
+      "stderr": "",
+      "stdout": "============================= test session starts ==============================\nplatform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0\nrootdir: /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0\nplugins: anyio-4.12.1\ncollected 32 items\n\ntrust-validation-harness-v0.1.1/tests/test_scenarios.py ................ [ 50%]\n................                                                         [100%]\n\n- generated xml file: /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/trust-validation-harness-v0.1.1/reports/pytest-results.xml -\n============================== 32 passed in 0.04s ==============================\n"
+    },
+    {
+      "command": "/Applications/Xcode.app/Contents/Developer/usr/bin/python3 -m pytest -p no:cacheprovider -q --ignore=GPT_INDEPENDENT_REVIEW_PACKAGE --ignore=trust-validation-harness-v0.1.1 --ignore=trust-validation-harness-v0.1.0",
+      "exit_code": 0,
+      "label": "existing_application_tests",
+      "stderr": "",
+      "stdout": "........................................................................ [ 29%]\n........................................................................ [ 58%]\n........................................................................ [ 87%]\n...............................                                          [100%]\n247 passed in 1.46s\n"
+    },
+    {
+      "command": "/Applications/Xcode.app/Contents/Developer/usr/bin/python3 trust-validation-harness-v0.1.1/tools/static_audit.py",
+      "exit_code": 0,
+      "label": "harness_static_audit",
+      "stderr": "",
+      "stdout": "{\n  \"status\": \"PASS\",\n  \"checked_files\": 14,\n  \"violations\": []\n}\n"
+    },
+    {
+      "command": "/Applications/Xcode.app/Contents/Developer/usr/bin/python3 tools/static_audit.py",
+      "exit_code": 0,
+      "label": "static_audit",
+      "stderr": "",
+      "stdout": "STATIC AUDIT: PASS (6 app modules parsed; offline boundary and migration call graph clean)\n"
+    },
+    {
+      "command": "/Applications/Xcode.app/Contents/Developer/usr/bin/python3 tools/revision43_documentation_audit.py",
+      "exit_code": 0,
+      "label": "documentation_audit",
+      "stderr": "",
+      "stdout": "PASS | Revision 4.3 deliverables exist | all present\nPASS | All three current source parts declare Revision 4.3 | part1/part2/part3\nPASS | Current ETH inputs use corrected dimensional tick value | corrected value present; old value appears only as withdrawn discrepancy\nPASS | Current ETH total and conservative rounding are explicit | exact total and upward-cent value found\nPASS | One master blocker register has unique B-1 through B-26 | 26 rows; unique=26\nPASS | Gate remains blocked and Phase 2.3 unauthorized | master register states both boundaries\nPASS | Prior 64 future tests and new addendum remain explicitly unexecuted | prior=64; addendum=33; no test execution asserted\nPASS | Decimal arithmetic audit passes | 3 deterministic Decimal fixture functions passed\nPASS | Legacy blocker filename redirects to the master register | redirect contains no competing blocker table\nPASS | Current limitations artifact names unverified trust and gate boundaries | limitations note present\nPASS | Revision 4.3 rendered HTML exists and contains corrected result | deliverables/stage-a/APEX-PD-001-StageA-rev4.3.html\nPASS | Package SHA-256 manifest verifies | 112 entries; errors=[]\nRESULT: PASS \u2014 12/12 checks passed\n"
+    },
+    {
+      "command": "/Applications/Xcode.app/Contents/Developer/usr/bin/python3 tools/documentation_arithmetic_audit.py",
+      "exit_code": 0,
+      "label": "arithmetic_audit",
+      "stderr": "",
+      "stdout": "XAUUSD\n  tick_path=6\n  contract_path=6.00\n  commission=0.0100\n  widening=0.0400\n  slippage=0.0600\n  total=6.1100\n  ceiling=6.11\nBTC\n  tick_path=2.00\n  contract_path=2.00\n  commission=0.122480\n  swap_btc=0.000024\n  swap_usd=1.469760\n  widening=0.0010\n  slippage=0.0020\n  total=3.595240\n  ceiling=3.60\nETH\n  corrected_tick_value=0.01\n  tick_path_eur=1.00\n  contract_path_eur=1.00\n  historical_wrong_tick_path_eur=0.100\n  price_risk_usd=1.0800\n  commission=0.45\n  swap=0.36\n  fees=0.05\n  widening_eur=0.0340\n  widening_usd=0.036720\n  slippage_eur=0.0450\n  slippage_usd=0.048600\n  total=2.025320\n  ceiling=2.03\nPASS: 3 Decimal fixtures; dual price-risk paths agree; conservative cent ceilings verified\n"
+    }
+  ]
+}

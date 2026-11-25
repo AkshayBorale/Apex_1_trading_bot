@@ -1,0 +1,45 @@
+{
+  "baseline_source": "untouched v0.1.1 code copied into the new v0.1.2 directory before any validator edits",
+  "command": "python3 -m pytest -p no:cacheprovider --junitxml=trust-validation-harness-v0.1.2/reports/pre-fix-reproduction.xml trust-validation-harness-v0.1.2/tests/reproduction/test_v011_defect_reproduction.py -q",
+  "data_declaration": "SYNTHETIC TEST DATA \u2014 NOT BROKER EVIDENCE",
+  "exit_code": 0,
+  "findings": [
+    {
+      "id": "TVH-121",
+      "reproduction": "Two calls with the same reservation, capture, and original state both returned ACCEPT_FOR_SYNTHETIC_TEST.",
+      "result": "REPRODUCED"
+    },
+    {
+      "id": "TVH-122",
+      "reproduction": "Completeness records for a foreign account, foreign server, and unknown stream returned accepted; ownership accepted foreign completeness.",
+      "result": "REPRODUCED"
+    },
+    {
+      "exception_types": [
+        "TypeError",
+        "AttributeError"
+      ],
+      "id": "TVH-123",
+      "reproduction": "Mixed page sequence raised TypeError; missing account/page timestamp raised AttributeError. Tests caught and recorded those exact exception classes.",
+      "result": "REPRODUCED"
+    },
+    {
+      "id": "TVH-124",
+      "reproduction": "Fresh account plus otherwise valid completeness accepted stale position and stale deal evidence in drawdown.",
+      "result": "REPRODUCED"
+    }
+  ],
+  "test_cases": [
+    "test_TVH121_same_capture_and_original_state_are_accepted_twice",
+    "test_TVH122_foreign_account_server_and_unknown_stream_completeness_accepted",
+    "test_TVH122_ownership_consumer_accepts_foreign_completeness",
+    "test_TVH123_mixed_page_sequence_raises_type_error",
+    "test_TVH123_missing_account_timestamp_raises_attribute_error",
+    "test_TVH123_missing_page_timestamp_raises_attribute_error",
+    "test_TVH124_stale_position_evidence_is_accepted_by_drawdown",
+    "test_TVH124_stale_deal_evidence_is_accepted_by_drawdown"
+  ],
+  "tests_collected": 8,
+  "tests_passed": 8,
+  "version": "v0.1.2"
+}

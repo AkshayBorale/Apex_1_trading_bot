@@ -1,0 +1,217 @@
+# Baseline Inventory — Trust Validation Harness v0.1.0
+
+**Phase 0 record — created before harness source or tests.**
+
+- Project: APEX-1M; working tree directory is named `APEX-1M-Foundation-Remediated-v0.3.0`.
+- Application baseline: v0.4.0; documentation baseline: Revision 4.3.
+- Trust Boundary Design: v1.0.0; all eight required documents were present and read.
+- Gate status: G1 BLOCKED; Phase 2.3 NOT AUTHORIZED; execution SHADOW_SIM ONLY.
+- Initial Git status: `clean`; 196 tracked files.
+- Reported Revision 4.3 verification: 247 tests passed; static offline boundary audit PASS; documentation audit 12/12; arithmetic audit 3 Decimal fixtures. These are prior recorded results, not yet rerun in this harness task.
+- Required sources checked: `MASTER_AUDIT_FINDINGS.md`, `MASTER_BLOCKER_REGISTER.md`, `FUTURE_ARCHITECTURE_TEST_MATRIX.md`, `app/risk_engine.py`, `app/symbol_validator.py`, `app/config.py`, `app/db.py`, `app/models.py`, current tests, and `tools/static_audit.py`.
+- Existing source confirms caller-supplied trust-critical data, string-only reservation reference release, caller-supplied broker date, same-currency-only sizing, and tick/contract maximum selection. These are baseline limitations, not harness guarantees.
+- No `.mq4`, `.mq5`, `.mqh`, XM bridge, gold-agent implementation, or Magic Number configuration file was found by filename search in tracked paths.
+- No baseline application, test, audit, configuration, database, release, EA, or integration file was modified during Phase 0.
+
+## Tracked-file SHA-256 baseline
+
+Hashes below cover every tracked file at the start of Phase 0. Files outside the new harness directory are treated as protected for isolation comparison.
+
+| Path | SHA-256 |
+|---|---|
+| `.DS_Store` | `d65165279105ca6773180500688df4bdc69a2c7b771752f0a46ef120b7fd8ec3` |
+| `.github/workflows/offline-quality.yml` | `6f978aa3a9d81e05f04824e06d2bc9b803ed16df997abe3f98a7a5a9a7441746` |
+| `ARCHITECTURE.md` | `0dee5eddfe4e992d6b6f791118dd444e27f3f0a0b07517da3304da791e04978e` |
+| `AUDIT_REPORT.md` | `c5ae8b197f352f7ef3706feec657435dafc062079fb7a84214f6e840492590e7` |
+| `BASELINE_SHA256_VERIFICATION.txt` | `9472df29ad5cbe9810a2471625acadecafa78d26c92a8d1be14f593f1de1d106` |
+| `CAPITAL_PROTECTION.md` | `e5e8bb6a4e1535a7c80c9125b12d24dfd22495bb9a54590e485566e7d78b4b03` |
+| `CHANGELOG.md` | `2240936e5880c154d8d65b6db43e4a473880be1d50fc8168aa621dcc0e675335` |
+| `CLAUDE_HANDOVER_CHECKPOINT.md` | `9c14880c3831c07753a7691be2f22ce583112d1478c845ce0bd46e206d284d98` |
+| `CODEX_INITIAL_AUDIT.md` | `1f3734042f7c582877d234858e3503a6b4a35aba7b2ddfeb7a9437b27b869aa8` |
+| `CODEX_REMEDIATION_REPORT.md` | `e5bfdfe1b6cd53fe35dd7a681a9c611b9afa2ea44289fad37938b7a7c917c3d1` |
+| `COMPILE_OUTPUT.txt` | `5e833bae3127a2b489f98599a90416e2d7115a8f110599b8f0f735a31cd998b0` |
+| `DATABASE_SCHEMA.md` | `82b6df0962f4850097e23d6097fd4a98fa9ab056f017949cffb9d998bb3a231f` |
+| `DELIVERABLE_A_HANDOVER_ASSESSMENT.md` | `e8e7cd7290780056cd4e00e8f6539596fc56d50224f14351269559b01d842672` |
+| `DELIVERABLE_D_INDEPENDENT_REVIEW_PACKAGE.md` | `0d38e8c674aa846f83fc03bc08274d7a631800edf355c4296e37bf8339b0e3bf` |
+| `DOCUMENTATION_ARITHMETIC_AUDIT.md` | `383e6ad96d49d22e532a3140fecd48a5682d78f36a2ec2e8a47f3ff05da8e5f6` |
+| `DOCUMENTATION_ARITHMETIC_OUTPUT.txt` | `85ff33ed594bfa2f79f6fca27f1294ed3098a0a3422ab1a6250d2e16663da9a5` |
+| `DOCUMENTATION_AUDIT_OUTPUT.txt` | `e26080c1548bb1d6f352612e820815536049b2da96ec5e06d799b6b5a93780bd` |
+| `DOCUMENTATION_VERIFICATION_REPORT.md` | `87fb7fa9550cce30f82eb39d03b9560a70051fcbb02b1fcaad87d79c054e6e13` |
+| `FIVE_FINDING_TRACEABILITY.md` | `66ff2ca04f40778f22252de2ad51f3a8ee98a20ffdd25510bb3c19655e0463e1` |
+| `FUNCTION_CALL_MAP.md` | `d168cc20e128a7d1197362b62483a123ac766589ced4eecbbdccfb33323ee489` |
+| `FUTURE_ARCHITECTURE_TEST_MATRIX.md` | `1bd1b1126805e43293b09bfe9f63c35e85f03a7894e8a77b032806bcb352149c` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/A_review_summary/DOCUMENTATION_ARITHMETIC_AUDIT.md` | `383e6ad96d49d22e532a3140fecd48a5682d78f36a2ec2e8a47f3ff05da8e5f6` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/A_review_summary/DOCUMENTATION_VERIFICATION_REPORT.md` | `87fb7fa9550cce30f82eb39d03b9560a70051fcbb02b1fcaad87d79c054e6e13` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/A_review_summary/FIVE_FINDING_TRACEABILITY.md` | `66ff2ca04f40778f22252de2ad51f3a8ee98a20ffdd25510bb3c19655e0463e1` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/A_review_summary/MASTER_AUDIT_FINDINGS.md` | `043627b0f2615a92f8942329fcee753c46ba0f13447d3488ae7e1c9582293f49` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/A_review_summary/MASTER_REMEDIATION_REPORT.md` | `ad7cc2dc2cb66e2f39c6c82b31fd0b23bed95bfd6b35d99ff6e7adbf4bfc0378` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/A_review_summary/MASTER_REQUIREMENTS_TRACEABILITY.md` | `0dc834458dc03aef5c48c60a3439b536a905ef39dc61fac09427c5c16a42c03e` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/A_review_summary/PROJECT_INVENTORY.md` | `65514adf9fd2ad838590f9b183ea27bb6230146df506627392a3170cbf6c8944` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/A_review_summary/REVIEWER_INSTRUCTIONS_REVISION_4.3.md` | `225e6c9f0aa6cd1c7c8d6389587a0655ee1bd16f1793cbda2670c337bc599626` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/A_review_summary/REVIEW_DECISIONS_REQUIRED.md` | `1af7c011ba4773a65b225ae53d498831f24589d89dee2b35494ef38cbdb07569` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/A_review_summary/REVISION_4.3_FINAL_HANDOVER_REPORT.md` | `2a147e6e91a78ad0f409a57e5a0761025a7d70dddea1e5090e3ced45bf6a4b57` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/B_source_documents/ARCHITECTURE.md` | `0dee5eddfe4e992d6b6f791118dd444e27f3f0a0b07517da3304da791e04978e` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/B_source_documents/CAPITAL_PROTECTION.md` | `e5e8bb6a4e1535a7c80c9125b12d24dfd22495bb9a54590e485566e7d78b4b03` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/B_source_documents/CHANGELOG.md` | `2240936e5880c154d8d65b6db43e4a473880be1d50fc8168aa621dcc0e675335` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/B_source_documents/DATABASE_SCHEMA.md` | `82b6df0962f4850097e23d6097fd4a98fa9ab056f017949cffb9d998bb3a231f` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/B_source_documents/FUNCTION_CALL_MAP.md` | `d168cc20e128a7d1197362b62483a123ac766589ced4eecbbdccfb33323ee489` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/B_source_documents/LIMITATIONS.txt` | `3f69a93393bef3b1ef98985517a83a640973f4d01b8d242cab79321eba81ef80` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/B_source_documents/MASTER_BLOCKER_REGISTER.md` | `f861225bb53ac10da8996e355bbbfabc88554818bc0b02c3382575c1a4302ae6` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/B_source_documents/PHASE_2_3_BLOCKERS.md` | `d7ac89bc45f574e90504efd35c9d9f6f2d62b316ffbfea9a0a67b4d995a998b8` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/B_source_documents/RELEASE_NOTES.md` | `e24d0815b1ca3b596adabaa6939367d8b175c49117c240f90e8f8619ba87a26e` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/B_source_documents/part1.md` | `3ca2ab1c91dc1ab16521da04cf041ff860ec761c1d7ef7e2b64ac9be9962eb90` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/B_source_documents/part2.md` | `255b4399deb75674a021a0e2114589ff8db3b5a3140c46926b5225a936157498` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/B_source_documents/part3.md` | `4962fec3848a698a95a5df93c43843770350e96400960a70f0a72d6ad99fe842` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/C_code_test_evidence/BASELINE_SHA256_VERIFICATION.txt` | `9472df29ad5cbe9810a2471625acadecafa78d26c92a8d1be14f593f1de1d106` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/C_code_test_evidence/COMPILE_OUTPUT.txt` | `5e833bae3127a2b489f98599a90416e2d7115a8f110599b8f0f735a31cd998b0` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/C_code_test_evidence/DOCUMENTATION_ARITHMETIC_OUTPUT.txt` | `85ff33ed594bfa2f79f6fca27f1294ed3098a0a3422ab1a6250d2e16663da9a5` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/C_code_test_evidence/STATIC_AUDIT_OUTPUT.txt` | `b44ece472f24d37fa575d15c7a54259b33d1f52f01a70c53fa550b0d1dac20c5` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/C_code_test_evidence/TEST_OUTPUT.txt` | `c2394b75720bd5c899af1585700aeb3eb70c2f8ce50bb7889434744744a1ec7e` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/C_code_test_evidence/TEST_REPORT.md` | `afeda234cb5f5e20580f937a2972161cb91de8fa55e2af06a41ad5cc695ce66c` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/C_code_test_evidence/app/__init__.py` | `936f9d2d06e8002a3dbbe4a0fe39307c674d7e6fa5ea7d497be91ed524bc9bd0` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/C_code_test_evidence/app/config.py` | `9aaa7aaa48e49374da8ff152e30b426750674f29ae350745165d8464c359ff1f` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/C_code_test_evidence/app/db.py` | `dd736483106f3efbd511a4e89bf26927dea39f163be4aa42e2cbf3fbd3d6bd7c` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/C_code_test_evidence/app/models.py` | `c52d062805c0acafea68aa659bafc114a1c6801fc7f17b307be06405d8f5c9d2` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/C_code_test_evidence/app/risk_engine.py` | `990d240df07f0e84743d391f4f7437ceaac735639a323dde5e135b67ebf3b550` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/C_code_test_evidence/app/symbol_validator.py` | `2b04d70f384fe1be6dfc81360b3f06260aabc8219282f59300084a78f0d71089` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/C_code_test_evidence/requirements-ci.txt` | `bf4dc0555928a3facf67b3370001388d4b65e69a071c339f8b201310bde4486a` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/C_code_test_evidence/requirements.txt` | `35da9587ddcdf2f12064f3acbf4ea353246673441e3dc5f4f0af92968ed2248a` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/C_code_test_evidence/tests/test_apex_remediation_regressions.py` | `064dcf0c0c6493078c9c08f6ac1bdd7d18d5b80555fdcde148ac78f56a314bb7` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/C_code_test_evidence/tests/test_capital_protection_patch.py` | `4ac94740d6023840a1ab97962c74dd41eb58184151f9f40ec58b4aef96e18c9e` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/C_code_test_evidence/tests/test_risk_and_idempotency.py` | `f7b39398a4a5546b5e673a9cbfbf43a5ee47c352ded388de508cc7db628db741` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/C_code_test_evidence/tests/test_v040_remediation_regressions.py` | `70e82ca1e6e3d72b603ff7d527acbb307e038323761290c41aac8c8a782e518d` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/C_code_test_evidence/tools/documentation_arithmetic_audit.py` | `6311bff8de8233d335dd31ab3830238fb6ab5ff0f22efc499c73706942930b2a` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/C_code_test_evidence/tools/revision43_documentation_audit.py` | `a9e37f05ecf70b414d883f8906ea98f4deaf3993a1e717f20a4f7c2699fc672a` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/C_code_test_evidence/tools/static_audit.py` | `52e19eced3f9a3a934eeec471606da236e02449ff65846125a312cfa7a8248ff` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/D_verification/APEX-PD-001-StageA-rev4.3.html` | `db345fc882671f3e19ed98d140721d842d143c6a987c4a46b742eb7cbb216e41` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/D_verification/COMPILE_OUTPUT.txt` | `5e833bae3127a2b489f98599a90416e2d7115a8f110599b8f0f735a31cd998b0` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/D_verification/DOCUMENTATION_ARITHMETIC_OUTPUT.txt` | `85ff33ed594bfa2f79f6fca27f1294ed3098a0a3422ab1a6250d2e16663da9a5` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/D_verification/DOCUMENTATION_AUDIT_OUTPUT.txt` | `77bcadca303479a402e10d4e32fae2de0026fb28910d0ac8fceadef5794af97d` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/D_verification/DOCUMENTATION_VERIFICATION_REPORT.md` | `1405c26485b374fb3c0828d1b4e2f57abd0d0f8907fbf24b35332b2458d754e8` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/D_verification/HTML_BUILD_OUTPUT.txt` | `729189fb7bffb82f15b05c98d3a796d2875f877d7b0a133a620b1125eda58b4d` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/D_verification/HTML_VERIFICATION_OUTPUT.txt` | `e343258de2d3258a25e661cb63db95e5a0d6effe09a03af46bcfb2e5fc0227e2` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/D_verification/STATIC_AUDIT_OUTPUT.txt` | `b44ece472f24d37fa575d15c7a54259b33d1f52f01a70c53fa550b0d1dac20c5` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/D_verification/TEST_OUTPUT.txt` | `c2394b75720bd5c899af1585700aeb3eb70c2f8ce50bb7889434744744a1ec7e` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/D_verification/build.py` | `8cd21b5a94e67a5bf7dca02ff757427299c8347d88fe8b22f8f6b010f229b410` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/D_verification/documentation_arithmetic_audit.py` | `6311bff8de8233d335dd31ab3830238fb6ab5ff0f22efc499c73706942930b2a` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/D_verification/documentation_audit.py` | `b91b8f4f017c59f214ebe3f970edc014927afe7c71db646d130c3e9addf8911f` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/D_verification/revision43_documentation_audit.py` | `a9e37f05ecf70b414d883f8906ea98f4deaf3993a1e717f20a4f7c2699fc672a` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/E_reviewer_instructions/FUTURE_ARCHITECTURE_TEST_MATRIX.md` | `1bd1b1126805e43293b09bfe9f63c35e85f03a7894e8a77b032806bcb352149c` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/E_reviewer_instructions/MASTER_AUDIT_FUTURE_TEST_MATRIX_ADDENDUM.md` | `4962e0e7ecb13b6eb83b9bc19080f5d7f5a980394586542e92cc45f86adb2d22` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/E_reviewer_instructions/REVIEWER_INSTRUCTIONS_REVISION_4.3.md` | `225e6c9f0aa6cd1c7c8d6389587a0655ee1bd16f1793cbda2670c337bc599626` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/GPT_REVIEW_MANIFEST.md` | `f7b3eefc5b06f15bbfb42bc287f2d631866e3e501678aa4d1908f8fa8e8c94fe` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/APEX-PD-001-StageA-rev2.html` | `a82fbec159ce6f8a8e77364032758a7a136023ef77a4993c55a583c7b3465645` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/APEX-PD-001-StageA-rev2.pdf` | `04e88b3a8a36cab21a0f83195045298d69e2195af7dc6466cec300ebabcc1a8d` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/APEX-PD-001-StageA-rev3.html` | `b6f5bde9440077177120fd20cf1634a5f3c7a013e017a5c17849ed41d9782bdf` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/APEX-PD-001-StageA-rev3.pdf` | `778871580f2e95f97e8e834484fae92a2f3b7d3d62039569401056ff6282b8e4` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/APEX-PD-001-StageA-rev4.1.html` | `b6f5bde9440077177120fd20cf1634a5f3c7a013e017a5c17849ed41d9782bdf` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/APEX-PD-001-StageA-rev4.2.html` | `c1ac649be3f7c081f9ded7fbc703b9bb5ca4da4882ff1d13a611793f1c921c76` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/AUDIT_REPORT.md` | `c5ae8b197f352f7ef3706feec657435dafc062079fb7a84214f6e840492590e7` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/C_CODE_TEST_EVIDENCE_SHA256SUMS_rev4.1.txt` | `92501edca0af1db4136896547b08a3f526776827fab82ecbe0ef7bea74d9f28d` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/DELIVERABLE_A_HANDOVER_ASSESSMENT.md` | `e8e7cd7290780056cd4e00e8f6539596fc56d50224f14351269559b01d842672` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/DELIVERABLE_D_INDEPENDENT_REVIEW_PACKAGE.md` | `0d38e8c674aa846f83fc03bc08274d7a631800edf355c4296e37bf8339b0e3bf` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/README.md` | `d3056d86649c75607b3aed41320ecf55659fda859bda246878a603b4d688574f` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/REMEDIATION_REPORT_V040.md` | `dded07ff690664fddbe324a99e209164b97011c4620d19b1f5964039813a892f` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/REVISION_4.1_FINAL_HANDOVER_REPORT.md` | `677b08958f2ba34fff375de27e6aff506298f3ce241abcb9f692a7917c242d61` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/REVISION_4_2_FINAL_HANDOVER_REPORT.md` | `db0df0cbb8b530f72b1884a6635e862b8a4a8cce6ca8181557f3167c2c08577f` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/REVISION_4_2_INITIAL_AUDIT.md` | `3fdb4c5edc430197fa99ea734245e323146577b0aaf9cad8b6c178d6d6ad7a3a` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/SECURITY_SCAN_REPORT.md` | `bd4f362c433d4c453a0c170acbf0271eeb52aa298e059ac33afb53dc597049d5` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/TEST_REPORT.md` | `afeda234cb5f5e20580f937a2972161cb91de8fa55e2af06a41ad5cc695ce66c` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/TEST_REPORT_rev4.1.md` | `9b119c43c54737abe5ca92274fd61c0148cbf55a371dc0810684b1f5db094229` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/A_review_summary/FIVE_FINDING_TRACEABILITY.md` | `6716af739dada149c023ce347abb49d8ad809a7fd1a89ecc8a75cff11f3a3ede` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/A_review_summary/REVIEW_DECISIONS_REQUIRED.md` | `389b95dc7186863c705d3b7e9a83c53f1063a5b2d43c27f8afc3fa4b04cf42d7` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/A_review_summary/REVISION_4_2_FINAL_HANDOVER_REPORT.md` | `c39f443e5b3329c50b5145256c7283d8a4e7131213edf8164ff4221339d6aae7` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/A_review_summary/REVISION_4_2_INITIAL_AUDIT.md` | `3fdb4c5edc430197fa99ea734245e323146577b0aaf9cad8b6c178d6d6ad7a3a` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/B_source_documents/ARCHITECTURE.md` | `cfee71ba58e6c495b03dbf59525f87c210d88617871fa9735494e05a27a7eef8` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/B_source_documents/CAPITAL_PROTECTION.md` | `2eba56dc109d0e2c73d64e3f48b51cf45c6bbefcba53b6a829c62330abe28bee` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/B_source_documents/DATABASE_SCHEMA.md` | `39a8334e7f52a4e20d1beeb4e06fc7b83219d2a9295ea6779fad9a63a356c9ad` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/B_source_documents/PHASE_2_3_BLOCKERS.md` | `85978c62df9fc17b090ebe159846329b01e1ff2ab922b56580f5562963e85604` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/B_source_documents/part1.md` | `fc34cf67d13ced197e39500e0adba6cfe31031f1e6f8e42b7645dc2704f808ff` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/B_source_documents/part2.md` | `86d8cd5286bd7ebc1b22784ac4581cfdb1ff3fb447b5d4b572af3a34a817f8a4` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/B_source_documents/part3.md` | `a0534aef37e87b1dae9f04b875dbef9e773c3bd227c1c634fbd65c408e468f3e` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/C_code_test_evidence/TEST_OUTPUT.txt` | `4bc2fa51e93ad1478f642bf5cc5ce8dc8b037b262d97805c3289659490331a84` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/C_code_test_evidence/TEST_REPORT.md` | `b8dc267e4ad28bddf34869a0b9aa4b3b64f6d0c8a18350d54c2e14568bfce557` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/C_code_test_evidence/app/__init__.py` | `936f9d2d06e8002a3dbbe4a0fe39307c674d7e6fa5ea7d497be91ed524bc9bd0` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/C_code_test_evidence/app/config.py` | `9aaa7aaa48e49374da8ff152e30b426750674f29ae350745165d8464c359ff1f` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/C_code_test_evidence/app/db.py` | `dd736483106f3efbd511a4e89bf26927dea39f163be4aa42e2cbf3fbd3d6bd7c` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/C_code_test_evidence/app/models.py` | `c52d062805c0acafea68aa659bafc114a1c6801fc7f17b307be06405d8f5c9d2` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/C_code_test_evidence/app/risk_engine.py` | `990d240df07f0e84743d391f4f7437ceaac735639a323dde5e135b67ebf3b550` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/C_code_test_evidence/app/symbol_validator.py` | `2b04d70f384fe1be6dfc81360b3f06260aabc8219282f59300084a78f0d71089` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/C_code_test_evidence/requirements-ci.txt` | `bf4dc0555928a3facf67b3370001388d4b65e69a071c339f8b201310bde4486a` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/C_code_test_evidence/requirements.txt` | `35da9587ddcdf2f12064f3acbf4ea353246673441e3dc5f4f0af92968ed2248a` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/C_code_test_evidence/tests/test_apex_remediation_regressions.py` | `064dcf0c0c6493078c9c08f6ac1bdd7d18d5b80555fdcde148ac78f56a314bb7` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/C_code_test_evidence/tests/test_capital_protection_patch.py` | `4ac94740d6023840a1ab97962c74dd41eb58184151f9f40ec58b4aef96e18c9e` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/C_code_test_evidence/tests/test_risk_and_idempotency.py` | `f7b39398a4a5546b5e673a9cbfbf43a5ee47c352ded388de508cc7db628db741` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/C_code_test_evidence/tests/test_v040_remediation_regressions.py` | `70e82ca1e6e3d72b603ff7d527acbb307e038323761290c41aac8c8a782e518d` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/C_code_test_evidence/tools/documentation_audit.py` | `86a50f1ba6e85044d22e3ed65d24893de07dfc99a2f8b7b153470647b7f040fd` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/C_code_test_evidence/tools/static_audit.py` | `52e19eced3f9a3a934eeec471606da236e02449ff65846125a312cfa7a8248ff` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/D_verification/APEX-PD-001-StageA-rev4.2.html` | `c1ac649be3f7c081f9ded7fbc703b9bb5ca4da4882ff1d13a611793f1c921c76` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/D_verification/build.py` | `ec26ac8dc34f61f680d2a1c4a8932517136d8634772ba05fba06f80430159936` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/D_verification/documentation_audit.py` | `86a50f1ba6e85044d22e3ed65d24893de07dfc99a2f8b7b153470647b7f040fd` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/D_verification/documentation_audit.txt` | `c831e9269df9248c7b7d7c286b6f94f68cc472dc29bc80fa4b1f2e5327aa611a` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/D_verification/requirements-ci.txt` | `bf4dc0555928a3facf67b3370001388d4b65e69a071c339f8b201310bde4486a` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/D_verification/requirements.txt` | `35da9587ddcdf2f12064f3acbf4ea353246673441e3dc5f4f0af92968ed2248a` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/E_reviewer_instructions/FUTURE_ARCHITECTURE_TEST_MATRIX.md` | `98491799bc11c1f012aaf364b6fc5c166ce24d71e7818aca1930dcdc85765e0d` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/E_reviewer_instructions/REVIEWER_INSTRUCTIONS.md` | `ebdc2e65c4a87f312629a7770e286ae3a84efcbd45d9e1b8d6eb020082413d2b` |
+| `GPT_INDEPENDENT_REVIEW_PACKAGE/SHA256SUMS.txt` | `0c2083b3211ee9578043a9314d54acc3e51cc755dc0f239ad78fd2e93dbc4a72` |
+| `GPT_REVIEW_MANIFEST.md` | `ca72e5924948d3e8bd7e0fb2cf8bfabeae43e4c68e3739072cf41782a101082c` |
+| `HTML_BUILD_OUTPUT.txt` | `729189fb7bffb82f15b05c98d3a796d2875f877d7b0a133a620b1125eda58b4d` |
+| `HTML_VERIFICATION_OUTPUT.txt` | `e343258de2d3258a25e661cb63db95e5a0d6effe09a03af46bcfb2e5fc0227e2` |
+| `LIMITATIONS.txt` | `3f69a93393bef3b1ef98985517a83a640973f4d01b8d242cab79321eba81ef80` |
+| `MASTER_AUDIT_FINDINGS.md` | `043627b0f2615a92f8942329fcee753c46ba0f13447d3488ae7e1c9582293f49` |
+| `MASTER_AUDIT_FUTURE_TEST_MATRIX_ADDENDUM.md` | `4962e0e7ecb13b6eb83b9bc19080f5d7f5a980394586542e92cc45f86adb2d22` |
+| `MASTER_BLOCKER_REGISTER.md` | `f861225bb53ac10da8996e355bbbfabc88554818bc0b02c3382575c1a4302ae6` |
+| `MASTER_REMEDIATION_REPORT.md` | `ad7cc2dc2cb66e2f39c6c82b31fd0b23bed95bfd6b35d99ff6e7adbf4bfc0378` |
+| `MASTER_REQUIREMENTS_TRACEABILITY.md` | `0dc834458dc03aef5c48c60a3439b536a905ef39dc61fac09427c5c16a42c03e` |
+| `PHASE_2_3_BLOCKERS.md` | `d7ac89bc45f574e90504efd35c9d9f6f2d62b316ffbfea9a0a67b4d995a998b8` |
+| `PROJECT_INVENTORY.md` | `a8ec008c66377b1c8b97452aa9116d7fc109120f4e5ceb76cc7ec7fd43a23517` |
+| `RELEASE_NOTES.md` | `e24d0815b1ca3b596adabaa6939367d8b175c49117c240f90e8f8619ba87a26e` |
+| `REMEDIATION_REPORT_V040.md` | `dded07ff690664fddbe324a99e209164b97011c4620d19b1f5964039813a892f` |
+| `REVIEWER_INSTRUCTIONS_REVISION_4.3.md` | `225e6c9f0aa6cd1c7c8d6389587a0655ee1bd16f1793cbda2670c337bc599626` |
+| `REVIEW_DECISIONS_REQUIRED.md` | `1af7c011ba4773a65b225ae53d498831f24589d89dee2b35494ef38cbdb07569` |
+| `REVISION_4.1_FINAL_HANDOVER_REPORT.md` | `677b08958f2ba34fff375de27e6aff506298f3ce241abcb9f692a7917c242d61` |
+| `REVISION_4.3_FINAL_HANDOVER_REPORT.md` | `2a147e6e91a78ad0f409a57e5a0761025a7d70dddea1e5090e3ced45bf6a4b57` |
+| `REVISION_4_2_FINAL_HANDOVER_REPORT.md` | `db0df0cbb8b530f72b1884a6635e862b8a4a8cce6ca8181557f3167c2c08577f` |
+| `REVISION_4_2_INITIAL_AUDIT.md` | `3fdb4c5edc430197fa99ea734245e323146577b0aaf9cad8b6c178d6d6ad7a3a` |
+| `SECURITY_SCAN_REPORT.md` | `bd4f362c433d4c453a0c170acbf0271eeb52aa298e059ac33afb53dc597049d5` |
+| `SHA256SUMS.txt` | `1b1fd82633a173ffddafeb56454de3ae270d947fa212162b50aab43cc4cb6543` |
+| `STATIC_AUDIT_OUTPUT.txt` | `b44ece472f24d37fa575d15c7a54259b33d1f52f01a70c53fa550b0d1dac20c5` |
+| `TEST_OUTPUT.txt` | `c2394b75720bd5c899af1585700aeb3eb70c2f8ce50bb7889434744744a1ec7e` |
+| `TEST_REPORT.md` | `afeda234cb5f5e20580f937a2972161cb91de8fa55e2af06a41ad5cc695ce66c` |
+| `__init__.py` | `936f9d2d06e8002a3dbbe4a0fe39307c674d7e6fa5ea7d497be91ed524bc9bd0` |
+| `app/__init__.py` | `936f9d2d06e8002a3dbbe4a0fe39307c674d7e6fa5ea7d497be91ed524bc9bd0` |
+| `app/config.py` | `9aaa7aaa48e49374da8ff152e30b426750674f29ae350745165d8464c359ff1f` |
+| `app/db.py` | `dd736483106f3efbd511a4e89bf26927dea39f163be4aa42e2cbf3fbd3d6bd7c` |
+| `app/models.py` | `c52d062805c0acafea68aa659bafc114a1c6801fc7f17b307be06405d8f5c9d2` |
+| `app/risk_engine.py` | `990d240df07f0e84743d391f4f7437ceaac735639a323dde5e135b67ebf3b550` |
+| `app/symbol_validator.py` | `2b04d70f384fe1be6dfc81360b3f06260aabc8219282f59300084a78f0d71089` |
+| `deliverables/stage-a/APEX-PD-001-StageA-rev2.html` | `a82fbec159ce6f8a8e77364032758a7a136023ef77a4993c55a583c7b3465645` |
+| `deliverables/stage-a/APEX-PD-001-StageA-rev2.pdf` | `04e88b3a8a36cab21a0f83195045298d69e2195af7dc6466cec300ebabcc1a8d` |
+| `deliverables/stage-a/APEX-PD-001-StageA-rev3.html` | `b6f5bde9440077177120fd20cf1634a5f3c7a013e017a5c17849ed41d9782bdf` |
+| `deliverables/stage-a/APEX-PD-001-StageA-rev3.pdf` | `778871580f2e95f97e8e834484fae92a2f3b7d3d62039569401056ff6282b8e4` |
+| `deliverables/stage-a/APEX-PD-001-StageA-rev4.1.html` | `b6f5bde9440077177120fd20cf1634a5f3c7a013e017a5c17849ed41d9782bdf` |
+| `deliverables/stage-a/APEX-PD-001-StageA-rev4.2.html` | `c1ac649be3f7c081f9ded7fbc703b9bb5ca4da4882ff1d13a611793f1c921c76` |
+| `deliverables/stage-a/APEX-PD-001-StageA-rev4.3.html` | `db345fc882671f3e19ed98d140721d842d143c6a987c4a46b742eb7cbb216e41` |
+| `deliverables/stage-a/build.py` | `8cd21b5a94e67a5bf7dca02ff757427299c8347d88fe8b22f8f6b010f229b410` |
+| `deliverables/stage-a/src/part1.md` | `3ca2ab1c91dc1ab16521da04cf041ff860ec761c1d7ef7e2b64ac9be9962eb90` |
+| `deliverables/stage-a/src/part2.md` | `255b4399deb75674a021a0e2114589ff8db3b5a3140c46926b5225a936157498` |
+| `deliverables/stage-a/src/part3.md` | `4962fec3848a698a95a5df93c43843770350e96400960a70f0a72d6ad99fe842` |
+| `design/trust-boundary-review-v1.0.0/BROKER_EVIDENCE_FEASIBILITY.md` | `cf1e15e585a8b62c3b30fcf476b0bcba6b6f5e28f17117103d05375a0543a4f6` |
+| `design/trust-boundary-review-v1.0.0/CONTROL_REQUIREMENTS.md` | `7c1a4896de14923c4090205db097fe6a8824b8190b89390e57624e05d6f56804` |
+| `design/trust-boundary-review-v1.0.0/DESIGN_VERIFICATION_REPORT.md` | `dab71f471acc8a2bafebacf2b60db5d3ac9034e53f95497cbf99cc90a546ff27` |
+| `design/trust-boundary-review-v1.0.0/IMPLEMENTATION_SEQUENCE.md` | `cdd80b74326a3c8c703f17e1f793fad19955276b1457aae7a061591d6ca8bcea` |
+| `design/trust-boundary-review-v1.0.0/MA_FINDINGS_TRACEABILITY.md` | `52f8f8414cb9f1f9a059134289f4f703bfe02a819ffc1e0468ead9ee48b5c850` |
+| `design/trust-boundary-review-v1.0.0/OPEN_DECISIONS.md` | `ac4774086d66d28ecddc1977c7488da1de2882999f5f4085eaf8415ad8b5b73f` |
+| `design/trust-boundary-review-v1.0.0/THREAT_MODEL.md` | `7e7591bb3b285acc927fc01891a2e8ca818431e886628e9ee05f53641be2310b` |
+| `design/trust-boundary-review-v1.0.0/TRUST_BOUNDARY_DESIGN.md` | `38682a4b294ef1f9789ca70843eab4493ec2ea98cf6dcf6c15554b4467f708e1` |
+| `dist/APEX-1M-Foundation-Remediated-v0.4.0.zip` | `6392863851b915cc73d5a6e40fc878a92861114e98e2ec2db35ae424c1d592bd` |
+| `requirements-ci.txt` | `bf4dc0555928a3facf67b3370001388d4b65e69a071c339f8b201310bde4486a` |
+| `requirements.txt` | `35da9587ddcdf2f12064f3acbf4ea353246673441e3dc5f4f0af92968ed2248a` |
+| `tests/test_apex_remediation_regressions.py` | `064dcf0c0c6493078c9c08f6ac1bdd7d18d5b80555fdcde148ac78f56a314bb7` |
+| `tests/test_capital_protection_patch.py` | `4ac94740d6023840a1ab97962c74dd41eb58184151f9f40ec58b4aef96e18c9e` |
+| `tests/test_risk_and_idempotency.py` | `f7b39398a4a5546b5e673a9cbfbf43a5ee47c352ded388de508cc7db628db741` |
+| `tests/test_v040_remediation_regressions.py` | `70e82ca1e6e3d72b603ff7d527acbb307e038323761290c41aac8c8a782e518d` |
+| `tools/documentation_arithmetic_audit.py` | `6311bff8de8233d335dd31ab3830238fb6ab5ff0f22efc499c73706942930b2a` |
+| `tools/documentation_audit.py` | `b91b8f4f017c59f214ebe3f970edc014927afe7c71db646d130c3e9addf8911f` |
+| `tools/revision43_documentation_audit.py` | `a9e37f05ecf70b414d883f8906ea98f4deaf3993a1e717f20a4f7c2699fc672a` |
+| `tools/static_audit.py` | `52e19eced3f9a3a934eeec471606da236e02449ff65846125a312cfa7a8248ff` |

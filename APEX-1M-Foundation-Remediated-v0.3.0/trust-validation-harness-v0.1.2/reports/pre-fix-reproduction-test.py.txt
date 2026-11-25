@@ -1,0 +1,65 @@
+"""Phase 0 reproductions run against the untouched v0.1.2 copy of v0.1.1."""
+from dataclasses import replace
+from datetime import timedelta
+from decimal import Decimal as D
+import pytest
+from harness.models import *
+from harness import synthetic_factory as f
+from harness.reservation import reconcile
+from harness.completeness import validate_completeness
+from harness.ownership import classify_positions
+from harness.pnl import validate_drawdown
+from harness.freshness import validate_freshness
+
+
+def test_TVH121_same_capture_and_original_state_are_accepted_twice():
+    r=f.reservation(); c=f.empty_capture(r); state=ReconciliationState(r.account_id,r.server_id,0)
+    first=reconcile(r,c,state); second=reconcile(r,c,state)
+    assert first.accepted is True and second.accepted is True
+
+
+def test_TVH122_foreign_account_server_and_unknown_stream_completeness_accepted():
+    rec=f.complete_record("positions")
+    assert validate_completeness(replace(rec,account_id="SYNTH_ACCOUNT_002")).accepted
+    assert validate_completeness(replace(rec,server_id="SYNTH_SERVER_002")).accepted
+    assert validate_completeness(replace(rec,stream="unknown-stream")).accepted
+
+
+def test_TVH122_ownership_consumer_accepts_foreign_completeness():
+    cap=f.position_capture(())
+    foreign=replace(cap.completeness,account_id="SYNTH_ACCOUNT_002",server_id="SYNTH_SERVER_002",stream="deals")
+    cap=replace(cap,completeness=foreign)
+    result=classify_positions("HEDGING","XAUUSD",cap,cap.account_id,cap.server_id)
+    assert result.decision.accepted is True
+
+
+def test_TVH123_mixed_page_sequence_raises_type_error():
+    rec=f.complete_record("orders",pages=2)
+    pages=(rec.pages[0],replace(rec.pages[1],sequence="2"))
+    with pytest.raises(TypeError): validate_completeness(replace(rec,pages=pages))
+
+
+def test_TVH123_missing_account_timestamp_raises_attribute_error():
+    snap=f.account(timestamp=None)
+    with pytest.raises(AttributeError): validate_freshness((snap,),f.NOW)
+
+
+def test_TVH123_missing_page_timestamp_raises_attribute_error():
+    rec=f.complete_record("orders")
+    rec=replace(rec,pages=(replace(rec.pages[0],covered_start=None),))
+    with pytest.raises(AttributeError): validate_completeness(rec)
+
+
+def test_TVH124_stale_position_evidence_is_accepted_by_drawdown():
+    snap=f.account(floating_pnl=D("0")); state=DailyRiskState(snap.account_id,snap.server_id,snap.broker_date,D("10000"),D("10000"),False,0,0,None)
+    pos=replace(f.position(gross=D("0")),timestamp=f.NOW-timedelta(days=5))
+    cap=f.position_capture((pos,))
+    result,_,_=validate_drawdown(snap,state,(),cap,f.NOW)
+    assert result.accepted is True
+
+
+def test_TVH124_stale_deal_evidence_is_accepted_by_drawdown():
+    snap=f.account(); state=DailyRiskState(snap.account_id,snap.server_id,snap.broker_date,D("10000"),D("10000"),False,0,0,None)
+    deal=RealizedPnlEvidence("SYNTH_DEAL_001",snap.account_id,snap.server_id,2002,D("0"),(),f.NOW-timedelta(days=5),EvidenceClass.B_LOCAL)
+    result,_,_=validate_drawdown(snap,state,(deal,),f.position_capture(()),f.NOW)
+    assert result.accepted is True
