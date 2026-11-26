@@ -1,0 +1,13 @@
+PASS | Revision 4.3 deliverables exist | all present
+PASS | All three current source parts declare Revision 4.3 | part1/part2/part3
+PASS | Current ETH inputs use corrected dimensional tick value | corrected value present; old value appears only as withdrawn discrepancy
+PASS | Current ETH total and conservative rounding are explicit | exact total and upward-cent value found
+PASS | One master blocker register has unique B-1 through B-26 | 26 rows; unique=26
+PASS | Gate remains blocked and Phase 2.3 unauthorized | master register states both boundaries
+PASS | Prior 64 future tests and new addendum remain explicitly unexecuted | prior=64; addendum=33; no test execution asserted
+PASS | Decimal arithmetic audit passes | 3 deterministic Decimal fixture functions passed
+PASS | Legacy blocker filename redirects to the master register | redirect contains no competing blocker table
+PASS | Current limitations artifact names unverified trust and gate boundaries | limitations note present
+PASS | Revision 4.3 rendered HTML exists and contains corrected result | deliverables/stage-a/APEX-PD-001-StageA-rev4.3.html
+PASS | Package SHA-256 manifest verifies | 112 entries; errors=[]
+RESULT: PASS — 12/12 checks passed

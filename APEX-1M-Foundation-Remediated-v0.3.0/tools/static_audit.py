@@ -11,7 +11,7 @@ FORBIDDEN_MODULES = {
 }
 FORBIDDEN_CALLS = {"eval", "exec", "OrderSend", "order_send", "WebRequest", "system"}
 failures = []
-files = sorted(APP.glob("*.py"))
+files = sorted(APP.rglob("*.py"))
 for path in files:
     tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
     for node in ast.walk(tree):

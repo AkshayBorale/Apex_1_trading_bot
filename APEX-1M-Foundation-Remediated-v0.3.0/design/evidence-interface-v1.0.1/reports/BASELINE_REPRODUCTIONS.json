@@ -1,0 +1,19 @@
+{
+  "finding_reproductions": {
+    "R-01": "reproduced",
+    "R-02": "reproduced",
+    "R-03": "reproduced",
+    "R-04": "reproduced",
+    "R-05": "reproduced",
+    "R-06": "reproduced",
+    "command": "/Applications/Xcode.app/Contents/Developer/usr/bin/python3 -m pytest -p no:cacheprovider -q /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/design/evidence-interface-v1.0.1/reports/v100-baseline-2ckfe36n/v1.0.0/tests/test_v100_defect_probes.py",
+    "exit_code": 0,
+    "output": "......                                                                   [100%]\n6 passed in 0.62s\n"
+  },
+  "full_suite": {
+    "command": "/Applications/Xcode.app/Contents/Developer/usr/bin/python3 -m pytest -p no:cacheprovider -q /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/design/evidence-interface-v1.0.1/reports/v100-baseline-2ckfe36n/v1.0.0/tests",
+    "exit_code": 0,
+    "output": "........................................................................ [ 81%]\n................                                                         [100%]\n88 passed in 0.63s\n"
+  },
+  "v1_0_0_source_sha256": "43bd0ebe199b51062591f93bd05f2eaef38aec83d7d0ebc5ab7d81c175ad3ccb"
+}

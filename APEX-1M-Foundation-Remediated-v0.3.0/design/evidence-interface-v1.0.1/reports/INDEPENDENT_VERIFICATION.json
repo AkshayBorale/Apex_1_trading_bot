@@ -1,0 +1,150 @@
+{
+  "all_commands_exit_zero": true,
+  "runs": [
+    {
+      "command": "/Applications/Xcode.app/Contents/Developer/usr/bin/python3 -m pytest -p no:cacheprovider -q /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/design/evidence-interface-v1.0.0/tests/unit",
+      "duration_seconds": 0.206,
+      "exit_code": 0,
+      "name": "stage2_unit",
+      "output": ".....................................                                    [100%]\n37 passed in 0.07s\n",
+      "result": "37 passed"
+    },
+    {
+      "command": "/Applications/Xcode.app/Contents/Developer/usr/bin/python3 -m pytest -p no:cacheprovider -q /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/design/evidence-interface-v1.0.0/tests/security",
+      "duration_seconds": 0.192,
+      "exit_code": 0,
+      "name": "stage2_security",
+      "output": "............                                                             [100%]\n12 passed in 0.05s\n",
+      "result": "12 passed"
+    },
+    {
+      "command": "/Applications/Xcode.app/Contents/Developer/usr/bin/python3 -m pytest -p no:cacheprovider -q /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/design/evidence-interface-v1.0.0/tests/adversarial",
+      "duration_seconds": 0.204,
+      "exit_code": 0,
+      "name": "stage2_adversarial",
+      "output": ".........                                                                [100%]\n9 passed in 0.07s\n",
+      "result": "9 passed"
+    },
+    {
+      "command": "/Applications/Xcode.app/Contents/Developer/usr/bin/python3 -m pytest -p no:cacheprovider -q /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/design/evidence-interface-v1.0.0/tests/property",
+      "duration_seconds": 0.155,
+      "exit_code": 0,
+      "name": "stage2_property",
+      "output": "...                                                                      [100%]\n3 passed in 0.02s\n",
+      "result": "3 passed"
+    },
+    {
+      "command": "/Applications/Xcode.app/Contents/Developer/usr/bin/python3 -m pytest -p no:cacheprovider -q /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/design/evidence-interface-v1.0.0/tests/recovery",
+      "duration_seconds": 0.489,
+      "exit_code": 0,
+      "name": "stage2_recovery",
+      "output": ".................                                                        [100%]\n17 passed in 0.36s\n",
+      "result": "17 passed"
+    },
+    {
+      "command": "/Applications/Xcode.app/Contents/Developer/usr/bin/python3 -m pytest -p no:cacheprovider -q /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/design/evidence-interface-v1.0.0/tests/integration",
+      "duration_seconds": 0.315,
+      "exit_code": 0,
+      "name": "stage2_integration",
+      "output": "..........                                                               [100%]\n10 passed in 0.17s\n",
+      "result": "10 passed"
+    },
+    {
+      "command": "/Applications/Xcode.app/Contents/Developer/usr/bin/python3 -m pytest -p no:cacheprovider -q /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/design/evidence-interface-v1.0.0/tests",
+      "duration_seconds": 0.75,
+      "exit_code": 0,
+      "name": "stage2_all",
+      "output": "........................................................................ [ 81%]\n................                                                         [100%]\n88 passed in 0.61s\n",
+      "result": "88 passed"
+    },
+    {
+      "command": "/Applications/Xcode.app/Contents/Developer/usr/bin/python3 /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/design/evidence-interface-v1.0.0/tools/static_audit.py",
+      "duration_seconds": 0.035,
+      "exit_code": 0,
+      "name": "stage2_static",
+      "output": "Stage 2 AST static audit: PASS (0 finding(s))\n",
+      "result": "Stage 2 AST static audit: PASS (0 finding(s))"
+    },
+    {
+      "command": "/Applications/Xcode.app/Contents/Developer/usr/bin/python3 /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/design/evidence-interface-v1.0.0/tools/compile_check.py",
+      "duration_seconds": 0.033,
+      "exit_code": 0,
+      "name": "stage2_compile",
+      "output": "Compiled 40 Python files; 0 error(s)\n",
+      "result": "Compiled 40 Python files; 0 error(s)"
+    },
+    {
+      "command": "/Applications/Xcode.app/Contents/Developer/usr/bin/python3 /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/design/evidence-interface-v1.0.0/tools/mutation_checks.py",
+      "duration_seconds": 0.641,
+      "exit_code": 0,
+      "name": "stage2_mutation",
+      "output": "Mutation probes: 3/3 detected\n",
+      "result": "Mutation probes: 3/3 detected"
+    },
+    {
+      "command": "/Applications/Xcode.app/Contents/Developer/usr/bin/python3 -m pytest -p no:cacheprovider -q tests --ignore=trust-validation-harness-v0.1.0 --ignore=trust-validation-harness-v0.1.1 --ignore=trust-validation-harness-v0.1.2 --ignore=trust-validation-harness-v0.1.2.zip-smoke --ignore=design",
+      "duration_seconds": 1.712,
+      "exit_code": 0,
+      "name": "application_tests",
+      "output": "........................................................................ [ 29%]\n........................................................................ [ 58%]\n........................................................................ [ 87%]\n...............................                                          [100%]\n247 passed in 1.51s\n",
+      "result": "247 passed"
+    },
+    {
+      "command": "/Applications/Xcode.app/Contents/Developer/usr/bin/python3 -m pytest -p no:cacheprovider -q trust-validation-harness-v0.1.0/tests",
+      "duration_seconds": 0.219,
+      "exit_code": 0,
+      "name": "harness_v010",
+      "output": "........................................................................ [ 37%]\n........................................................................ [ 75%]\n...............................................                          [100%]\n191 passed in 0.08s\n",
+      "result": "191 passed"
+    },
+    {
+      "command": "/Applications/Xcode.app/Contents/Developer/usr/bin/python3 -m pytest -p no:cacheprovider -q trust-validation-harness-v0.1.1/tests",
+      "duration_seconds": 0.165,
+      "exit_code": 0,
+      "name": "harness_v011",
+      "output": "................................                                         [100%]\n32 passed in 0.03s\n",
+      "result": "32 passed"
+    },
+    {
+      "command": "/Applications/Xcode.app/Contents/Developer/usr/bin/python3 tools/static_audit.py",
+      "duration_seconds": 0.049,
+      "exit_code": 0,
+      "name": "application_static_audit",
+      "output": "STATIC AUDIT: PASS (6 app modules parsed; offline boundary and migration call graph clean)\n",
+      "result": "STATIC AUDIT: PASS (6 app modules parsed; offline boundary and migration call graph clean)"
+    },
+    {
+      "command": "/Applications/Xcode.app/Contents/Developer/usr/bin/python3 tools/documentation_audit.py",
+      "duration_seconds": 0.051,
+      "exit_code": 0,
+      "name": "documentation_audit",
+      "output": "PASS | Revision 4.3 deliverables exist | all present\nPASS | All three current source parts declare Revision 4.3 | part1/part2/part3\nPASS | Current ETH inputs use corrected dimensional tick value | corrected value present; old value appears only as withdrawn discrepancy\nPASS | Current ETH total and conservative rounding are explicit | exact total and upward-cent value found\nPASS | One master blocker register has unique B-1 through B-26 | 26 rows; unique=26\nPASS | Gate remains blocked and Phase 2.3 unauthorized | master register states both boundaries\nPASS | Prior 64 future tests and new addendum remain explicitly unexecuted | prior=64; addendum=33; no test execution asserted\nPASS | Decimal arithmetic audit passes | 3 deterministic Decimal fixture functions passed\nPASS | Legacy blocker filename redirects to the master register | redirect contains no competing blocker table\nPASS | Current limitations artifact names unverified trust and gate boundaries | limitations note present\nPASS | Revision 4.3 rendered HTML exists and contains corrected result | deliverables/stage-a/APEX-PD-001-StageA-rev4.3.html\nPASS | Package SHA-256 manifest verifies | 112 entries; errors=[]\nRESULT: PASS \u2014 12/12 checks passed\n",
+      "result": "RESULT: PASS \u2014 12/12 checks passed"
+    },
+    {
+      "command": "/Applications/Xcode.app/Contents/Developer/usr/bin/python3 tools/documentation_arithmetic_audit.py",
+      "duration_seconds": 0.017,
+      "exit_code": 0,
+      "name": "arithmetic_audit",
+      "output": "XAUUSD\n  tick_path=6\n  contract_path=6.00\n  commission=0.0100\n  widening=0.0400\n  slippage=0.0600\n  total=6.1100\n  ceiling=6.11\nBTC\n  tick_path=2.00\n  contract_path=2.00\n  commission=0.122480\n  swap_btc=0.000024\n  swap_usd=1.469760\n  widening=0.0010\n  slippage=0.0020\n  total=3.595240\n  ceiling=3.60\nETH\n  corrected_tick_value=0.01\n  tick_path_eur=1.00\n  contract_path_eur=1.00\n  historical_wrong_tick_path_eur=0.100\n  price_risk_usd=1.0800\n  commission=0.45\n  swap=0.36\n  fees=0.05\n  widening_eur=0.0340\n  widening_usd=0.036720\n  slippage_eur=0.0450\n  slippage_usd=0.048600\n  total=2.025320\n  ceiling=2.03\nPASS: 3 Decimal fixtures; dual price-risk paths agree; conservative cent ceilings verified\n",
+      "result": "PASS: 3 Decimal fixtures; dual price-risk paths agree; conservative cent ceilings verified"
+    },
+    {
+      "command": "/Applications/Xcode.app/Contents/Developer/usr/bin/python3 -m pytest -p no:cacheprovider -q /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/design/evidence-interface-v1.0.0/reports/harness-v012-7mdxq50g/trust-validation-harness-v0.1.2/tests",
+      "duration_seconds": 0.517,
+      "exit_code": 0,
+      "name": "harness_v012",
+      "output": "........................................................................ [ 80%]\n..................                                                       [100%]\n90 passed in 0.37s\n",
+      "result": "90 passed",
+      "source": "temporary extraction of protected APEX-1M-Trust-Validation-Harness-v0.1.2.zip"
+    },
+    {
+      "command": "/Applications/Xcode.app/Contents/Developer/usr/bin/python3 /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/design/evidence-interface-v1.0.0/tools/verify_protected.py",
+      "duration_seconds": 0,
+      "exit_code": 0,
+      "name": "protected_hashes",
+      "output": "Protected baseline: 413/413 hashes match; Git out-of-scope changes: 0\n",
+      "result": "Protected baseline: 413/413 hashes match; Git out-of-scope changes: 0"
+    }
+  ]
+}

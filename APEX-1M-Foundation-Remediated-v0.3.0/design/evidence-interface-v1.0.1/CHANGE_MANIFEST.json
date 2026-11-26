@@ -1,0 +1,13 @@
+{
+  "version": "1.0.1",
+  "scope": "design/evidence-interface-v1.0.1 only",
+  "remediations": {
+    "R-01": ["evidence_interface/recovery.py", "evidence_interface/replay.py", "tests/recovery/test_recovery_state_machine.py"],
+    "R-02": ["evidence_interface/schema.py", "tests/volume/test_volume_validation.py"],
+    "R-03": ["evidence_interface/models.py", "evidence_interface/freshness.py", "evidence_interface/validation.py", "tests/broker_date/test_broker_date_policy.py"],
+    "R-04": ["evidence_interface/sequence.py", "evidence_interface/replay.py", "tests/replay_v101/test_unchanged_snapshots.py"],
+    "R-05": ["evidence_interface/recovery.py", "tests/recovery/test_recovery_state_machine.py"],
+    "R-06": ["tools/run_historical_isolated.py", "tests/test_isolation/test_historical_harness_isolation.py"]
+  },
+  "existing_files_changed": []
+}
