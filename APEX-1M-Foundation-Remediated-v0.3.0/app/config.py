@@ -134,6 +134,11 @@ def _open_directory_chain(directory: Path, *, create: bool = False) -> int:
                     os.mkdir(component, 0o700, dir_fd=fd)
                 except FileExistsError:
                     pass
+                else:
+                    try:
+                        os.fsync(fd)
+                    except OSError as exc:
+                        raise RuntimeError("Unable to fsync HMAC parent directory after creation") from exc
                 child = os.open(component, flags, dir_fd=fd)
             try:
                 is_final = index == len(parts[1:]) - 1
