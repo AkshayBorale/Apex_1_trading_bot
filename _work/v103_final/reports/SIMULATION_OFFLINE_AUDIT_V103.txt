@@ -1,0 +1,1 @@
+TRADE SIMULATION OFFLINE AUDIT: PASS (8 modules; no broker/network/execution/clock)

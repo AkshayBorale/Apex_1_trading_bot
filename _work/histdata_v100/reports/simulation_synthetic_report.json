@@ -1,0 +1,297 @@
+{
+  "approval_origins": {
+    "RESEARCH_SYNTHETIC": 5
+  },
+  "approximate_mid_only_trades": 0,
+  "average_reward_risk": "2",
+  "breakeven": 0,
+  "by_grade": {
+    "A": {
+      "expectancy_r": "2",
+      "losses": 0,
+      "net_pnl": "20.0000",
+      "net_r": "2",
+      "trades": 1,
+      "wins": 1
+    },
+    "B": {
+      "expectancy_r": "0",
+      "losses": 2,
+      "net_pnl": "-1.6000",
+      "net_r": "0",
+      "trades": 3,
+      "wins": 1
+    }
+  },
+  "by_regime": {
+    "BREAKOUT_CONFIRMED": {
+      "expectancy_r": "0.5",
+      "losses": 1,
+      "net_pnl": "19.0000",
+      "net_r": "1",
+      "trades": 2,
+      "wins": 1
+    },
+    "RANGE": {
+      "expectancy_r": "2",
+      "losses": 0,
+      "net_pnl": "0.4000",
+      "net_r": "2",
+      "trades": 1,
+      "wins": 1
+    },
+    "TREND_BULLISH": {
+      "expectancy_r": "-1",
+      "losses": 1,
+      "net_pnl": "-1.0000",
+      "net_r": "-1",
+      "trades": 1,
+      "wins": 0
+    }
+  },
+  "by_strategy": {
+    "BREAKOUT": {
+      "expectancy_r": "2",
+      "losses": 0,
+      "net_pnl": "20.0000",
+      "net_r": "2",
+      "trades": 1,
+      "wins": 1
+    },
+    "MOMENTUM_CONTINUATION": {
+      "expectancy_r": "-1",
+      "losses": 1,
+      "net_pnl": "-1.0000",
+      "net_r": "-1",
+      "trades": 1,
+      "wins": 0
+    },
+    "RANGE_REVERSAL": {
+      "expectancy_r": "2",
+      "losses": 0,
+      "net_pnl": "0.4000",
+      "net_r": "2",
+      "trades": 1,
+      "wins": 1
+    },
+    "TREND_CONTINUATION": {
+      "expectancy_r": "-1",
+      "losses": 1,
+      "net_pnl": "-1.0000",
+      "net_r": "-1",
+      "trades": 1,
+      "wins": 0
+    }
+  },
+  "by_symbol": {
+    "BTCUSD": {
+      "expectancy_r": "-1",
+      "losses": 2,
+      "net_pnl": "-2.0000",
+      "net_r": "-2",
+      "trades": 2,
+      "wins": 0
+    },
+    "ETHUSD": {
+      "expectancy_r": "2",
+      "losses": 0,
+      "net_pnl": "0.4000",
+      "net_r": "2",
+      "trades": 1,
+      "wins": 1
+    },
+    "XAUUSD": {
+      "expectancy_r": "2",
+      "losses": 0,
+      "net_pnl": "20.0000",
+      "net_r": "2",
+      "trades": 1,
+      "wins": 1
+    }
+  },
+  "cost_sensitivity": {
+    "1": "0.5",
+    "2": "0.46375",
+    "3": "0.4275"
+  },
+  "cost_status": {
+    "commission": "UNAVAILABLE",
+    "slippage": "UNAVAILABLE",
+    "sources": {
+      "commission": "UNAVAILABLE",
+      "mid_spread": "UNAVAILABLE",
+      "slippage": "UNAVAILABLE",
+      "swap": "UNAVAILABLE"
+    },
+    "spread": "CONDITIONAL_BID_ASK",
+    "swap": "UNAVAILABLE"
+  },
+  "entries": 5,
+  "equity_basis": "SPREAD_ADJUSTED",
+  "final_equity": "10018.4000",
+  "fully_adjusted": {
+    "available": false,
+    "expectancy_r": null,
+    "net_pnl": null
+  },
+  "fully_adjusted_limitation": "UNAVAILABLE: gross and spread-adjusted only; commission, swap and slippage must all be supplied before fully cost-adjusted results exist",
+  "gross": {
+    "expectancy_r": "0.53625",
+    "net_pnl": "18.7050",
+    "profit_factor": "2.128947368421052631578947368"
+  },
+  "initial_equity": "10000",
+  "label": "SYNTHETIC / HYPOTHETICAL",
+  "losses": 2,
+  "max_consecutive_losses": 2,
+  "max_drawdown_r": "2",
+  "rejected": 1,
+  "rejection_reasons": {
+    "DUPLICATE_SIGNAL": 1
+  },
+  "resolved": 4,
+  "result_digest": "85f96611d97136642cc9593055978b9ec297f92732c7e34dcc29e4f5bdcbbd43",
+  "signals_received": 6,
+  "spread_adjusted": {
+    "average_loss_r": "-1",
+    "average_win_r": "2",
+    "expectancy_r": "0.5",
+    "net_pnl": "18.4000",
+    "profit_factor": "2"
+  },
+  "trades": [
+    {
+      "approval_origin": "RESEARCH_SYNTHETIC",
+      "approximate": false,
+      "bars_held": 1,
+      "direction": "BUY",
+      "entry_price": "2000.10",
+      "entry_spread": "0.20",
+      "entry_time": "2026-01-06T09:00:00+00:00",
+      "exit_price": "2020.10",
+      "exit_spread": "0.20",
+      "exit_time": "2026-01-06T09:02:00+00:00",
+      "fully_adjusted_r": null,
+      "grade": "A",
+      "gross_r": "2.02",
+      "regime": "BREAKOUT_CONFIRMED",
+      "result": "TARGET",
+      "signal_id": "SIG_SYN_63149a6178a2d7278154a031",
+      "spread_adjusted_r": "2",
+      "strategy": "BREAKOUT",
+      "symbol": "XAUUSD",
+      "trade_id": "SIM_397c333be37b783b19ee98da",
+      "unrealised_r": null,
+      "volume": "0.01"
+    },
+    {
+      "approval_origin": "RESEARCH_SYNTHETIC",
+      "approximate": false,
+      "bars_held": 1,
+      "direction": "BUY",
+      "entry_price": "60002.5",
+      "entry_spread": "5.0",
+      "entry_time": "2026-01-06T11:00:00+00:00",
+      "exit_price": "59902.50",
+      "exit_spread": "5.0",
+      "exit_time": "2026-01-06T11:02:00+00:00",
+      "fully_adjusted_r": null,
+      "grade": "B",
+      "gross_r": "-0.95",
+      "regime": "TREND_BULLISH",
+      "result": "STOP",
+      "signal_id": "SIG_SYN_be7161a2d3c6c259482cbda8",
+      "spread_adjusted_r": "-1",
+      "strategy": "TREND_CONTINUATION",
+      "symbol": "BTCUSD",
+      "trade_id": "SIM_a88fb77054e157ac0a510793",
+      "unrealised_r": null,
+      "volume": "0.01"
+    },
+    {
+      "approval_origin": "RESEARCH_SYNTHETIC",
+      "approximate": false,
+      "bars_held": 1,
+      "direction": "BUY",
+      "entry_price": "60002.5",
+      "entry_spread": "5.0",
+      "entry_time": "2026-01-06T12:01:00+00:00",
+      "exit_price": "59902.50",
+      "exit_spread": "5.0",
+      "exit_time": "2026-01-06T12:03:00+00:00",
+      "fully_adjusted_r": null,
+      "grade": "B",
+      "gross_r": "-0.95",
+      "regime": "BREAKOUT_CONFIRMED",
+      "result": "STOP",
+      "signal_id": "SIG_SYN_f2a7018b1e7c49e695044be1",
+      "spread_adjusted_r": "-1",
+      "strategy": "MOMENTUM_CONTINUATION",
+      "symbol": "BTCUSD",
+      "trade_id": "SIM_cb699966c527fb1aa75f84f5",
+      "unrealised_r": null,
+      "volume": "0.01"
+    },
+    {
+      "approval_origin": "RESEARCH_SYNTHETIC",
+      "approximate": false,
+      "bars_held": 1,
+      "direction": "SELL",
+      "entry_price": "2999.75",
+      "entry_spread": "0.50",
+      "entry_time": "2026-01-06T13:00:00+00:00",
+      "exit_price": "2959.75",
+      "exit_spread": "0.50",
+      "exit_time": "2026-01-06T13:02:00+00:00",
+      "fully_adjusted_r": null,
+      "grade": "B",
+      "gross_r": "2.025",
+      "regime": "RANGE",
+      "result": "TARGET",
+      "signal_id": "SIG_SYN_07d123b3a93b835d0c5a5526",
+      "spread_adjusted_r": "2",
+      "strategy": "RANGE_REVERSAL",
+      "symbol": "ETHUSD",
+      "trade_id": "SIM_850f0c364875cdece1806010",
+      "unrealised_r": null,
+      "volume": "0.01"
+    },
+    {
+      "approval_origin": "RESEARCH_SYNTHETIC",
+      "approximate": false,
+      "bars_held": 119,
+      "direction": "BUY",
+      "entry_price": "3000.25",
+      "entry_spread": "0.50",
+      "entry_time": "2026-01-06T14:00:00+00:00",
+      "exit_price": null,
+      "exit_spread": null,
+      "exit_time": null,
+      "fully_adjusted_r": null,
+      "grade": "B",
+      "gross_r": "0",
+      "regime": "RANGE",
+      "result": "OPEN",
+      "signal_id": "SIG_SYN_fd46a8f7c385fa8bb0542ca8",
+      "spread_adjusted_r": "0",
+      "strategy": "RANGE_REVERSAL",
+      "symbol": "ETHUSD",
+      "trade_id": "SIM_3c60f5f99143d7c6a4cad0b0",
+      "unrealised_r": "-0.05",
+      "volume": "0.01"
+    }
+  ],
+  "unresolved": 1,
+  "unresolved_trades": [
+    {
+      "last_price": "2999.75",
+      "result": "OPEN",
+      "signal_id": "SIG_SYN_fd46a8f7c385fa8bb0542ca8",
+      "symbol": "ETHUSD",
+      "unrealised_pnl": "-0.0050",
+      "unrealised_r": "-0.05"
+    }
+  ],
+  "win_rate": "0.5",
+  "wins": 2
+}

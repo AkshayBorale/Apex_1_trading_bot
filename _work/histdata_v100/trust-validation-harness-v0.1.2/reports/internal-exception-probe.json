@@ -1,0 +1,23 @@
+{
+  "command": [
+    "/Applications/Xcode.app/Contents/Developer/usr/bin/python3",
+    "-m",
+    "pytest",
+    "-p",
+    "no:cacheprovider",
+    "--junitxml=/private/var/folders/9c/lfll9fj14hb0qr531ms83c4w0000gn/T/pytest-of-akshayborale/pytest-54/test_C15_injected_internal_exc0/internal-error.xml",
+    "/private/var/folders/9c/lfll9fj14hb0qr531ms83c4w0000gn/T/pytest-of-akshayborale/pytest-54/test_C15_injected_internal_exc0/test_injected_internal_error.py",
+    "-q"
+  ],
+  "counts": {
+    "errors": 1,
+    "failures": 0,
+    "skipped": 0,
+    "tests": 1
+  },
+  "exception_type": "RuntimeError",
+  "exit_code": 1,
+  "runner_status": "ERROR_NOT_PASS",
+  "scenario_id": "C15",
+  "unexpected_exception_reported": "failed on setup with \"RuntimeError: synthetic injected internal fault\""
+}

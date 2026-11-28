@@ -1,0 +1,5 @@
+SIMULATION SYNTHETIC REPORT: PASS
+digest=85f96611d97136642cc9593055978b9ec297f92732c7e34dcc29e4f5bdcbbd43
+signals=6 entries=5 resolved=4 unresolved=1 rejections=1
+rejection_reasons={'DUPLICATE_SIGNAL': 1}
+reports=reports/simulation_synthetic_report.json,reports/SIMULATION_SYNTHETIC_REPORT.md,reports/SIMULATION_DETERMINISM_REPORT.txt

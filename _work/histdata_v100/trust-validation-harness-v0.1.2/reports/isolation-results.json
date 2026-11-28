@@ -1,0 +1,18 @@
+{
+  "baseline_status": "PASS",
+  "git": {
+    "status": "PASS",
+    "unexpected": []
+  },
+  "hash_summary": {
+    "checked": 288,
+    "expected_entries": 288,
+    "matches": 288,
+    "mismatches": 0,
+    "missing": 0
+  },
+  "note": "No protected file is restored. In package-only ZIP extraction without project files, baseline status is INCOMPLETE; run in a full project extraction to compare protected files.",
+  "restored_files": [],
+  "status": "PASS",
+  "synthetic_data_declaration": "SYNTHETIC TEST DATA \u2014 NOT BROKER EVIDENCE"
+}

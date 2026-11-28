@@ -1,0 +1,81 @@
+{
+  "runs": [
+    {
+      "command": "/Applications/Xcode.app/Contents/Developer/usr/bin/python3 -m pytest -p no:cacheprovider -q /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/design/evidence-interface-v1.0.1/tests --junitxml /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/design/evidence-interface-v1.0.1/reports/pytest-v101-all.xml",
+      "duration_seconds": 0,
+      "errors": 0,
+      "exit_code": 0,
+      "failures": 0,
+      "group": "all",
+      "output": "........................................................................ [ 62%]\n............................................                             [100%]\n- generated xml file: /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/design/evidence-interface-v1.0.1/reports/pytest-v101-all.xml -\n116 passed in 1.63s\n",
+      "skipped": 0,
+      "tests": 116
+    },
+    {
+      "command": "/Applications/Xcode.app/Contents/Developer/usr/bin/python3 -m pytest -p no:cacheprovider -q /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/design/evidence-interface-v1.0.1/tests/recovery --junitxml /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/design/evidence-interface-v1.0.1/reports/pytest-v101-recovery.xml",
+      "duration_seconds": 0,
+      "errors": 0,
+      "exit_code": 0,
+      "failures": 0,
+      "group": "recovery",
+      "output": ".........................                                                [100%]\n- generated xml file: /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/design/evidence-interface-v1.0.1/reports/pytest-v101-recovery.xml -\n25 passed in 0.51s\n",
+      "skipped": 0,
+      "tests": 25
+    },
+    {
+      "command": "/Applications/Xcode.app/Contents/Developer/usr/bin/python3 -m pytest -p no:cacheprovider -q /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/design/evidence-interface-v1.0.1/tests/volume --junitxml /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/design/evidence-interface-v1.0.1/reports/pytest-v101-volume.xml",
+      "duration_seconds": 0,
+      "errors": 0,
+      "exit_code": 0,
+      "failures": 0,
+      "group": "volume",
+      "output": "....                                                                     [100%]\n- generated xml file: /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/design/evidence-interface-v1.0.1/reports/pytest-v101-volume.xml -\n4 passed in 0.07s\n",
+      "skipped": 0,
+      "tests": 4
+    },
+    {
+      "command": "/Applications/Xcode.app/Contents/Developer/usr/bin/python3 -m pytest -p no:cacheprovider -q /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/design/evidence-interface-v1.0.1/tests/broker_date --junitxml /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/design/evidence-interface-v1.0.1/reports/pytest-v101-broker_date.xml",
+      "duration_seconds": 0,
+      "errors": 0,
+      "exit_code": 0,
+      "failures": 0,
+      "group": "broker_date",
+      "output": "........                                                                 [100%]\n- generated xml file: /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/design/evidence-interface-v1.0.1/reports/pytest-v101-broker_date.xml -\n8 passed in 0.05s\n",
+      "skipped": 0,
+      "tests": 8
+    },
+    {
+      "command": "/Applications/Xcode.app/Contents/Developer/usr/bin/python3 -m pytest -p no:cacheprovider -q /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/design/evidence-interface-v1.0.1/tests/replay_v101 --junitxml /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/design/evidence-interface-v1.0.1/reports/pytest-v101-replay.xml",
+      "duration_seconds": 0,
+      "errors": 0,
+      "exit_code": 0,
+      "failures": 0,
+      "group": "replay",
+      "output": ".......                                                                  [100%]\n- generated xml file: /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/design/evidence-interface-v1.0.1/reports/pytest-v101-replay.xml -\n7 passed in 0.24s\n",
+      "skipped": 0,
+      "tests": 7
+    },
+    {
+      "command": "/Applications/Xcode.app/Contents/Developer/usr/bin/python3 -m pytest -p no:cacheprovider -q /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/design/evidence-interface-v1.0.1/tests/recovery --junitxml /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/design/evidence-interface-v1.0.1/reports/pytest-v101-key_registry.xml",
+      "duration_seconds": 0,
+      "errors": 0,
+      "exit_code": 0,
+      "failures": 0,
+      "group": "key_registry",
+      "output": ".........................                                                [100%]\n- generated xml file: /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/design/evidence-interface-v1.0.1/reports/pytest-v101-key_registry.xml -\n25 passed in 0.56s\n",
+      "skipped": 0,
+      "tests": 25
+    },
+    {
+      "command": "/Applications/Xcode.app/Contents/Developer/usr/bin/python3 -m pytest -p no:cacheprovider -q /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/design/evidence-interface-v1.0.1/tests/test_isolation --junitxml /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/design/evidence-interface-v1.0.1/reports/pytest-v101-isolation.xml",
+      "duration_seconds": 0,
+      "errors": 0,
+      "exit_code": 0,
+      "failures": 0,
+      "group": "isolation",
+      "output": ".                                                                        [100%]\n- generated xml file: /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/design/evidence-interface-v1.0.1/reports/pytest-v101-isolation.xml -\n1 passed in 0.58s\n",
+      "skipped": 0,
+      "tests": 1
+    }
+  ]
+}

@@ -1,0 +1,396 @@
+{
+  "candidate_frequency": {
+    "average_discovered_per_day": "5.04",
+    "average_qualified_per_day": "2.4",
+    "by_grade": {
+      "A": 10,
+      "B": 50,
+      "C": 55,
+      "REJECTED": 11
+    },
+    "by_regime": {
+      "BREAKOUT_CONFIRMED": 97,
+      "RANGE": 18,
+      "TRANSITION": 4,
+      "TREND_BEARISH": 4,
+      "TREND_BULLISH": 3
+    },
+    "by_strategy": {
+      "BREAKOUT": 21,
+      "BREAKOUT_RETEST": 64,
+      "MOMENTUM_CONTINUATION": 15,
+      "RANGE_REVERSAL": 22,
+      "TREND_CONTINUATION": 4
+    },
+    "by_symbol": {
+      "BTCUSD": 39,
+      "ETHUSD": 50,
+      "XAUUSD": 37
+    },
+    "discovered": 126,
+    "max_qualified_per_day": 7,
+    "median_qualified_per_day": "2",
+    "min_qualified_per_day": 0,
+    "qualified": 60,
+    "selected": 56,
+    "trading_days": 25,
+    "zero_qualified_days": 5,
+    "zero_qualified_share": "0.2"
+  },
+  "config": {
+    "bars_per_day": 960,
+    "config_version": "apex-strategy-config-1.0.0",
+    "days": 25,
+    "scans": 38325,
+    "scoring_version": "quality-score-1.0.0",
+    "strategy_version": "1.0.0",
+    "symbols": [
+      "BTCUSD",
+      "ETHUSD",
+      "XAUUSD"
+    ]
+  },
+  "generated_at": "2026-11-26T18:41:43.513005+00:00",
+  "label": "SYNTHETIC",
+  "latency_ms": {
+    "max": 183.222,
+    "mean": 2.877,
+    "median": 2.822,
+    "p95": 3.018,
+    "scans": 38325
+  },
+  "limitations": [
+    "Synthetic price path, not broker history.",
+    "No commission, swap or slippage data: only the bid/ask spread is charged.",
+    "Tick volume proxy only; no exchange traded volume.",
+    "Trades are tracked for 60 forward M1 candles; unresolved trades are reported.",
+    "The high synthetic win rate is an artefact of a generator that trends cleanly after breakouts. It is not evidence of edge and must not be quoted as performance."
+  ],
+  "performance": {
+    "by_regime": {
+      "BREAKOUT_CONFIRMED": {
+        "average_loss_r": null,
+        "average_reward_risk": "2.987664145083390916029700496",
+        "average_win_r": "2.841388374216039011597580883",
+        "expectancy_r": "2.841388374216039011597580883",
+        "losses": 0,
+        "max_consecutive_losses": 0,
+        "max_drawdown_r": "0",
+        "max_mae_r": "0.7540983606557377049180327869",
+        "max_mfe_r": "4.491803278688524590163934426",
+        "profit_factor": null,
+        "resolved": 52,
+        "trades": 52,
+        "unresolved": 0,
+        "win_rate": "1",
+        "wins": 52
+      },
+      "RANGE": {
+        "average_loss_r": "-1.071428571428571428571428571",
+        "average_reward_risk": "2.799107142857142857142857143",
+        "average_win_r": null,
+        "expectancy_r": "-1.071428571428571428571428571",
+        "losses": 1,
+        "max_consecutive_losses": 1,
+        "max_drawdown_r": "1.071428571428571428571428571",
+        "max_mae_r": "1.083035714285714285714285714",
+        "max_mfe_r": "2.247321428571428571428571429",
+        "profit_factor": "0E+27",
+        "resolved": 1,
+        "trades": 2,
+        "unresolved": 1,
+        "win_rate": "0",
+        "wins": 0
+      },
+      "TREND_BEARISH": {
+        "average_loss_r": "-1.370370370370370370370370370",
+        "average_reward_risk": "2.962962962962962962962962963",
+        "average_win_r": null,
+        "expectancy_r": "-1.370370370370370370370370370",
+        "losses": 1,
+        "max_consecutive_losses": 1,
+        "max_drawdown_r": "1.370370370370370370370370370",
+        "max_mae_r": "2.462962962962962962962962963",
+        "max_mfe_r": "0.6851851851851851851851851852",
+        "profit_factor": "0E+27",
+        "resolved": 1,
+        "trades": 1,
+        "unresolved": 0,
+        "win_rate": "0",
+        "wins": 0
+      },
+      "TREND_BULLISH": {
+        "average_loss_r": null,
+        "average_reward_risk": "2.998879342547627941725812477",
+        "average_win_r": "2.968995143817706387747478521",
+        "expectancy_r": "2.968995143817706387747478521",
+        "losses": 0,
+        "max_consecutive_losses": 0,
+        "max_drawdown_r": "0",
+        "max_mae_r": "0.1987299215539783339559208069",
+        "max_mfe_r": "3.167351512887560702278670153",
+        "profit_factor": null,
+        "resolved": 1,
+        "trades": 1,
+        "unresolved": 0,
+        "win_rate": "1",
+        "wins": 1
+      }
+    },
+    "by_result": {
+      "NEITHER": 1,
+      "STOP_FIRST": 2,
+      "TARGET_FIRST": 53
+    },
+    "by_session": {
+      "Session.LONDON": {
+        "average_loss_r": "-1.220899470899470899470899470",
+        "average_reward_risk": "2.983130873362983094320704532",
+        "average_win_r": "2.844740206716022515102151184",
+        "expectancy_r": "2.624975899817887735936040338",
+        "losses": 2,
+        "max_consecutive_losses": 1,
+        "max_drawdown_r": "1.37037037037037037037037037",
+        "max_mae_r": "2.462962962962962962962962963",
+        "max_mfe_r": "4.491803278688524590163934426",
+        "profit_factor": "40.77563698250593485893982684",
+        "resolved": 37,
+        "trades": 37,
+        "unresolved": 0,
+        "win_rate": "0.9459459459459459459459459459",
+        "wins": 35
+      },
+      "Session.LONDON_NEWYORK": {
+        "average_loss_r": null,
+        "average_reward_risk": "2.985757926570760383639443926",
+        "average_win_r": "2.841960187110608164569244061",
+        "expectancy_r": "2.841960187110608164569244061",
+        "losses": 0,
+        "max_consecutive_losses": 0,
+        "max_drawdown_r": "0",
+        "max_mae_r": "0.5913978494623655913978494624",
+        "max_mfe_r": "3.668595041322314049586776860",
+        "profit_factor": null,
+        "resolved": 18,
+        "trades": 19,
+        "unresolved": 1,
+        "win_rate": "1",
+        "wins": 18
+      }
+    },
+    "by_strategy": {
+      "BREAKOUT": {
+        "average_loss_r": null,
+        "average_reward_risk": "2.990667056385354618874368072",
+        "average_win_r": "2.859537874308906337809804750",
+        "expectancy_r": "2.859537874308906337809804750",
+        "losses": 0,
+        "max_consecutive_losses": 0,
+        "max_drawdown_r": "0",
+        "max_mae_r": "0.3139534883720930232558139535",
+        "max_mfe_r": "3.498728813559322033898305085",
+        "profit_factor": null,
+        "resolved": 20,
+        "trades": 20,
+        "unresolved": 0,
+        "win_rate": "1",
+        "wins": 20
+      },
+      "BREAKOUT_RETEST": {
+        "average_loss_r": null,
+        "average_reward_risk": "2.986519911252874251187835484",
+        "average_win_r": "2.835093748320293875992257741",
+        "expectancy_r": "2.835093748320293875992257741",
+        "losses": 0,
+        "max_consecutive_losses": 0,
+        "max_drawdown_r": "0",
+        "max_mae_r": "0.7540983606557377049180327869",
+        "max_mfe_r": "4.491803278688524590163934426",
+        "profit_factor": null,
+        "resolved": 28,
+        "trades": 28,
+        "unresolved": 0,
+        "win_rate": "1",
+        "wins": 28
+      },
+      "MOMENTUM_CONTINUATION": {
+        "average_loss_r": null,
+        "average_reward_risk": "2.984303248819276832904696642",
+        "average_win_r": "2.829561632781075941368474552",
+        "expectancy_r": "2.829561632781075941368474552",
+        "losses": 0,
+        "max_consecutive_losses": 0,
+        "max_drawdown_r": "0",
+        "max_mae_r": "0.2588235294117647058823529412",
+        "max_mfe_r": "3.376712328767123287671232877",
+        "profit_factor": null,
+        "resolved": 5,
+        "trades": 5,
+        "unresolved": 0,
+        "win_rate": "1",
+        "wins": 5
+      },
+      "RANGE_REVERSAL": {
+        "average_loss_r": "-1.071428571428571428571428571",
+        "average_reward_risk": "2.799107142857142857142857143",
+        "average_win_r": null,
+        "expectancy_r": "-1.071428571428571428571428571",
+        "losses": 1,
+        "max_consecutive_losses": 1,
+        "max_drawdown_r": "1.071428571428571428571428571",
+        "max_mae_r": "1.083035714285714285714285714",
+        "max_mfe_r": "2.247321428571428571428571429",
+        "profit_factor": "0E+27",
+        "resolved": 1,
+        "trades": 2,
+        "unresolved": 1,
+        "win_rate": "0",
+        "wins": 0
+      },
+      "TREND_CONTINUATION": {
+        "average_loss_r": "-1.370370370370370370370370370",
+        "average_reward_risk": "2.962962962962962962962962963",
+        "average_win_r": null,
+        "expectancy_r": "-1.370370370370370370370370370",
+        "losses": 1,
+        "max_consecutive_losses": 1,
+        "max_drawdown_r": "1.370370370370370370370370370",
+        "max_mae_r": "2.462962962962962962962962963",
+        "max_mfe_r": "0.6851851851851851851851851852",
+        "profit_factor": "0E+27",
+        "resolved": 1,
+        "trades": 1,
+        "unresolved": 0,
+        "win_rate": "0",
+        "wins": 0
+      }
+    },
+    "by_symbol": {
+      "BTCUSD": {
+        "average_loss_r": "-1.071428571428571428571428571",
+        "average_reward_risk": "2.986885231797365184006563054",
+        "average_win_r": "2.956034374668400397352657441",
+        "expectancy_r": "2.719124789603872642886534735",
+        "losses": 1,
+        "max_consecutive_losses": 1,
+        "max_drawdown_r": "1.07142857142857142857142857",
+        "max_mae_r": "1.083035714285714285714285714",
+        "max_mfe_r": "3.843336724313326551373346897",
+        "profit_factor": "44.14344666171477926713301781",
+        "resolved": 17,
+        "trades": 18,
+        "unresolved": 1,
+        "win_rate": "0.9411764705882352941176470588",
+        "wins": 16
+      },
+      "ETHUSD": {
+        "average_loss_r": "-1.370370370370370370370370370",
+        "average_reward_risk": "2.985699217187907168362737804",
+        "average_win_r": "2.826506611479913667841809207",
+        "expectancy_r": "2.616662762387399465931200228",
+        "losses": 1,
+        "max_consecutive_losses": 1,
+        "max_drawdown_r": "1.37037037037037037037037037",
+        "max_mae_r": "2.462962962962962962962962963",
+        "max_mfe_r": "4.491803278688524590163934426",
+        "profit_factor": "39.18913220781610031359048983",
+        "resolved": 20,
+        "trades": 20,
+        "unresolved": 0,
+        "win_rate": "0.95",
+        "wins": 19
+      },
+      "XAUUSD": {
+        "average_loss_r": null,
+        "average_reward_risk": "2.979358428243928327778318353",
+        "average_win_r": "2.76227861056883160801026614",
+        "expectancy_r": "2.76227861056883160801026614",
+        "losses": 0,
+        "max_consecutive_losses": 0,
+        "max_drawdown_r": "0",
+        "max_mae_r": "0.3139534883720930232558139535",
+        "max_mfe_r": "3.513888888888888888888888889",
+        "profit_factor": null,
+        "resolved": 18,
+        "trades": 18,
+        "unresolved": 0,
+        "win_rate": "1",
+        "wins": 18
+      }
+    },
+    "candidate_frequency": {
+      "average_discovered_per_day": "5.04",
+      "average_qualified_per_day": "2.4",
+      "by_grade": {
+        "A": 10,
+        "B": 50,
+        "C": 55,
+        "REJECTED": 11
+      },
+      "by_regime": {
+        "BREAKOUT_CONFIRMED": 97,
+        "RANGE": 18,
+        "TRANSITION": 4,
+        "TREND_BEARISH": 4,
+        "TREND_BULLISH": 3
+      },
+      "by_strategy": {
+        "BREAKOUT": 21,
+        "BREAKOUT_RETEST": 64,
+        "MOMENTUM_CONTINUATION": 15,
+        "RANGE_REVERSAL": 22,
+        "TREND_CONTINUATION": 4
+      },
+      "by_symbol": {
+        "BTCUSD": 39,
+        "ETHUSD": 50,
+        "XAUUSD": 37
+      },
+      "maximum_qualified_per_day": 7,
+      "median_qualified_per_day": "2",
+      "minimum_qualified_per_day": 0,
+      "total_discovered": 126,
+      "total_qualified": 60,
+      "total_selected": 56,
+      "trading_days": 25,
+      "zero_qualified_days": 5,
+      "zero_qualified_share": "0.2"
+    },
+    "cost_model": {
+      "commission": "UNAVAILABLE offline; not invented",
+      "slippage": "UNAVAILABLE offline; not invented",
+      "spread": "charged once entering and once exiting (mid-price convention)",
+      "swap": "UNAVAILABLE offline; not invented"
+    },
+    "cost_sensitivity": {
+      "0": "2.842862088852435555914004333",
+      "1": "2.695988939295505330761452463",
+      "2": "2.549115789738575105608900595",
+      "3": "2.402242640181644880456348732"
+    },
+    "evidence_label": "SYNTHETIC",
+    "performance": {
+      "average_loss_r": "-1.220899470899470899470899470",
+      "average_reward_risk": "2.983990636230982934461382882",
+      "average_win_r": "2.843796049114183679072107253",
+      "expectancy_r": "2.695988939295505330761452463",
+      "losses": 2,
+      "max_consecutive_losses": 1,
+      "max_drawdown_r": "1.37037037037037037037037037",
+      "max_mae_r": "2.462962962962962962962962963",
+      "max_mfe_r": "4.491803278688524590163934426",
+      "profit_factor": "61.72547134122812115550443849",
+      "resolved": 55,
+      "trades": 56,
+      "unresolved": 1,
+      "win_rate": "0.9636363636363636363636363636",
+      "wins": 53
+    }
+  },
+  "rejection_breakdown": {
+    "PORTFOLIO_CONSTRAINT": 4,
+    "QUALITY_BELOW_THRESHOLD": 36822,
+    "REGIME_NOT_ELIGIBLE": 1497,
+    "SPREAD_TOO_HIGH": 16
+  }
+}

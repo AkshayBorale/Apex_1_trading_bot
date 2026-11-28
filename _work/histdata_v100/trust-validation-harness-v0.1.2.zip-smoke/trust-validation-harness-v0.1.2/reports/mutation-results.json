@@ -1,0 +1,79 @@
+{
+  "isolated_copy": true,
+  "mutations": [
+    {
+      "counts": {
+        "collected": 1,
+        "errors": 0,
+        "failed": 1,
+        "names": [
+          "test_A02_same_capture_replay_rejected"
+        ],
+        "skipped": 0
+      },
+      "exit_code": 1,
+      "finding": "TVH-121",
+      "mutation": "harness/state_store.py: 'if existing:\\n                conn.rollback(); return decide(Outcome.REJECT_REPLAY if existing[0]==capture.payload_hash else Outcome.REJECT_TAMPERED_EVIDENCE)' -> 'if existing:\\n                conn.rollback(); return decide()'",
+      "status": "KILLED",
+      "stderr": "",
+      "stdout": "F                                                                        [100%]\n=================================== FAILURES ===================================\n____________________ test_A02_same_capture_replay_rejected _____________________\n\ntmp_path = PosixPath('/private/var/folders/9c/lfll9fj14hb0qr531ms83c4w0000gn/T/pytest-of-akshayborale/pytest-57/test_A02_same_capture_replay_r0')\n\n    def test_A02_same_capture_replay_rejected(tmp_path):\n        store=AtomicReservationStore(tmp_path/\"ledger.sqlite\"); res=f.reservation(); cap=f.empty_capture(res)\n        assert call(store,res,cap,0).accepted\n        result=call(store,res,cap,0)\n>       assert result.outcome is Outcome.REJECT_REPLAY and not result.accepted\nE       AssertionError: assert (<Outcome.ACCEPT_FOR_SYNTHETIC_TEST: 'ACCEPT_FOR_SYNTHETIC_TEST'> is <Outcome.REJECT_REPLAY: 'REJECT_REPLAY'>)\nE        +  where <Outcome.ACCEPT_FOR_SYNTHETIC_TEST: 'ACCEPT_FOR_SYNTHETIC_TEST'> = Decision(outcome=<Outcome.ACCEPT_FOR_SYNTHETIC_TEST: 'ACCEPT_FOR_SYNTHETIC_TEST'>, reasons=(), accepted=True).outcome\nE        +  and   <Outcome.REJECT_REPLAY: 'REJECT_REPLAY'> = Outcome.REJECT_REPLAY\n\ntests/test_reservation_replay.py:24: AssertionError\n- generated xml file: /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/trust-validation-harness-v0.1.2/reports/mutation-i8wa3l87/TVH-121/mutation.xml -\n=========================== short test summary info ============================\nFAILED tests/test_reservation_replay.py::test_A02_same_capture_replay_rejected\n1 failed, 9 deselected in 0.06s\n",
+      "test_command": "/Applications/Xcode.app/Contents/Developer/usr/bin/python3 -m pytest -p no:cacheprovider --junitxml=/Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/trust-validation-harness-v0.1.2/reports/mutation-i8wa3l87/TVH-121/mutation.xml /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/trust-validation-harness-v0.1.2/reports/mutation-i8wa3l87/TVH-121/tests/test_reservation_replay.py -k test_A02_same_capture_replay_rejected -q"
+    },
+    {
+      "counts": {
+        "collected": 1,
+        "errors": 0,
+        "failed": 1,
+        "names": [
+          "test_B02_foreign_account_completeness_rejected"
+        ],
+        "skipped": 0
+      },
+      "exit_code": 1,
+      "finding": "TVH-122",
+      "mutation": "harness/completeness.py: 'if isinstance(expected_account,str) and isinstance(e.account_id,str) and e.account_id!=expected_account:' -> 'if False and isinstance(expected_account,str) and isinstance(e.account_id,str) and e.account_id!=expected_account:'",
+      "status": "KILLED",
+      "stderr": "",
+      "stdout": "F                                                                        [100%]\n=================================== FAILURES ===================================\n________________ test_B02_foreign_account_completeness_rejected ________________\n\n    def test_B02_foreign_account_completeness_rejected():\n>       assert expected(rebound(f.complete_record(\"positions\"),account_id=\"SYNTH_ACCOUNT_002\"),\"positions\").outcome is Outcome.REJECT_ACCOUNT_MISMATCH\nE       AssertionError: assert <Outcome.ACCEPT_FOR_SYNTHETIC_TEST: 'ACCEPT_FOR_SYNTHETIC_TEST'> is <Outcome.REJECT_ACCOUNT_MISMATCH: 'REJECT_ACCOUNT_MISMATCH'>\nE        +  where <Outcome.ACCEPT_FOR_SYNTHETIC_TEST: 'ACCEPT_FOR_SYNTHETIC_TEST'> = Decision(outcome=<Outcome.ACCEPT_FOR_SYNTHETIC_TEST: 'ACCEPT_FOR_SYNTHETIC_TEST'>, reasons=(), accepted=True).outcome\nE        +    where Decision(outcome=<Outcome.ACCEPT_FOR_SYNTHETIC_TEST: 'ACCEPT_FOR_SYNTHETIC_TEST'>, reasons=(), accepted=True) = expected(CompletenessEvidence(evidence_id='SYNTH_COMPLETE_POSITIONS', account_id='SYNTH_ACCOUNT_002', server_id='SYNTH_SERVER_0... 12, 0, tzinfo=datetime.timezone.utc), payload_hash='be44f74ccaffa9fd6fc5d19a78219cca3249bb9c1429c8b3e8b6340a9ef212d3'), 'positions')\nE        +      where CompletenessEvidence(evidence_id='SYNTH_COMPLETE_POSITIONS', account_id='SYNTH_ACCOUNT_002', server_id='SYNTH_SERVER_0... 12, 0, tzinfo=datetime.timezone.utc), payload_hash='be44f74ccaffa9fd6fc5d19a78219cca3249bb9c1429c8b3e8b6340a9ef212d3') = rebound(CompletenessEvidence(evidence_id='SYNTH_COMPLETE_POSITIONS', account_id='SYNTH_ACCOUNT_001', server_id='SYNTH_SERVER_0... 12, 0, tzinfo=datetime.timezone.utc), payload_hash='9bc31ebf1f2d2866e1668d8a04bfa8eed16923c3eb589d349ee0eac6811a39cc'), account_id='SYNTH_ACCOUNT_002')\nE        +        where CompletenessEvidence(evidence_id='SYNTH_COMPLETE_POSITIONS', account_id='SYNTH_ACCOUNT_001', server_id='SYNTH_SERVER_0... 12, 0, tzinfo=datetime.timezone.utc), payload_hash='9bc31ebf1f2d2866e1668d8a04bfa8eed16923c3eb589d349ee0eac6811a39cc') = <function complete_record at 0x10672f700>('positions')\nE        +          where <function complete_record at 0x10672f700> = f.complete_record\nE        +  and   <Outcome.REJECT_ACCOUNT_MISMATCH: 'REJECT_ACCOUNT_MISMATCH'> = Outcome.REJECT_ACCOUNT_MISMATCH\n\ntests/test_account_binding.py:21: AssertionError\n- generated xml file: /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/trust-validation-harness-v0.1.2/reports/mutation-i8wa3l87/TVH-122/mutation.xml -\n=========================== short test summary info ============================\nFAILED tests/test_account_binding.py::test_B02_foreign_account_completeness_rejected\n1 failed, 11 deselected in 0.04s\n",
+      "test_command": "/Applications/Xcode.app/Contents/Developer/usr/bin/python3 -m pytest -p no:cacheprovider --junitxml=/Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/trust-validation-harness-v0.1.2/reports/mutation-i8wa3l87/TVH-122/mutation.xml /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/trust-validation-harness-v0.1.2/reports/mutation-i8wa3l87/TVH-122/tests/test_account_binding.py -k test_B02_foreign_account_completeness_rejected -q"
+    },
+    {
+      "counts": {
+        "collected": 1,
+        "errors": 0,
+        "failed": 1,
+        "names": [
+          "test_C02_missing_account_timestamp_rejected"
+        ],
+        "skipped": 0
+      },
+      "exit_code": 1,
+      "finding": "TVH-123",
+      "mutation": "harness/evidence.py: 'return isinstance(value,datetime) and value.tzinfo is not None and value.utcoffset() is not None' -> 'return True'",
+      "status": "KILLED",
+      "stderr": "",
+      "stdout": "F                                                                        [100%]\n=================================== FAILURES ===================================\n_________________ test_C02_missing_account_timestamp_rejected __________________\n\n    def test_C02_missing_account_timestamp_rejected():\n>       d=account_freshness(replace(f.account(),timestamp=None))\n\ntests/test_malformed_evidence.py:26: \n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \ntests/test_malformed_evidence.py:15: in account_freshness\n    return validate_freshness(snapshot,f.NOW,expected_account=A,expected_server=S,max_age_seconds=60,expected_stream=\"account\")\n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n\nevidence = AccountSnapshot(evidence_id='SYNTH_ACCOUNT_EVIDENCE_001', account_id='SYNTH_ACCOUNT_001', server_id='SYNTH_SERVER_001'...91487a2370bf83aca75b3945ab03c7d8d5102e7135e2fa', evidence_class=<EvidenceClass.B_LOCAL: 'B_TRUSTED_LOCAL_OBSERVATION'>)\nnow = datetime.datetime(2026, 1, 5, 12, 0, tzinfo=datetime.timezone.utc)\n\n    def validate_freshness(evidence,now,*,expected_account,expected_server,max_age_seconds,expected_stream=None):\n        if not valid_timestamp(now): return decide(Outcome.REJECT_INVALID_TIMESTAMP)\n        if isinstance(max_age_seconds,bool) or not isinstance(max_age_seconds,(int,float)) or not math.isfinite(max_age_seconds) or max_age_seconds<0:\n            return decide(Outcome.REJECT_MALFORMED_EVIDENCE)\n        items=tuple(evidence) if isinstance(evidence,(tuple,list)) else (evidence,)\n        if not items: return decide(Outcome.REJECT_MISSING_FIELD)\n        reasons=[]; seen=set()\n        allowed=(AccountSnapshot,PositionEvidence,DealEvidence,MarketDataEvidence)\n        for item in items:\n            if not isinstance(item,allowed): reasons.append(Outcome.REJECT_MALFORMED_EVIDENCE); continue\n            rid=_surface_key(item)\n            if not isinstance(rid,str) or not rid.strip(): reasons.append(Outcome.REJECT_MISSING_FIELD)\n            elif rid in seen: reasons.append(Outcome.REJECT_REPLAY)\n            else: seen.add(rid)\n            stream=expected_stream\n            if isinstance(item,MarketDataEvidence):\n                if not isinstance(item.symbol,str) or not item.symbol.strip(): reasons.append(Outcome.REJECT_MISSING_FIELD)\n                stream=item.stream\n            identity=validate_record_identity(item,EvidenceContext(expected_account,expected_server,stream or \"unspecified\"),stream=stream)\n            reasons.extend(identity.reasons)\n            reasons.extend(validate_content_hash(item).reasons)\n            stamp=getattr(item,\"timestamp\",None)\n            if not valid_timestamp(stamp): reasons.append(Outcome.REJECT_INVALID_TIMESTAMP); continue\n            seq=getattr(item,\"sequence\",None)\n            if not valid_sequence(seq): reasons.append(Outcome.REJECT_INVALID_SEQUENCE)\n>           age=(now-stamp).total_seconds()\nE           TypeError: unsupported operand type(s) for -: 'datetime.datetime' and 'NoneType'\n\nharness/freshness.py:35: TypeError\n- generated xml file: /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/trust-validation-harness-v0.1.2/reports/mutation-i8wa3l87/TVH-123/mutation.xml -\n=========================== short test summary info ============================\nFAILED tests/test_malformed_evidence.py::test_C02_missing_account_timestamp_rejected\n1 failed, 17 deselected in 0.04s\n",
+      "test_command": "/Applications/Xcode.app/Contents/Developer/usr/bin/python3 -m pytest -p no:cacheprovider --junitxml=/Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/trust-validation-harness-v0.1.2/reports/mutation-i8wa3l87/TVH-123/mutation.xml /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/trust-validation-harness-v0.1.2/reports/mutation-i8wa3l87/TVH-123/tests/test_malformed_evidence.py -k test_C02_missing_account_timestamp_rejected -q"
+    },
+    {
+      "counts": {
+        "collected": 1,
+        "errors": 0,
+        "failed": 1,
+        "names": [
+          "test_D02_fresh_account_with_stale_positions_rejected"
+        ],
+        "skipped": 0
+      },
+      "exit_code": 1,
+      "finding": "TVH-124",
+      "mutation": "harness/freshness.py: 'if age<0 or age>max_age_seconds: reasons.append(Outcome.REJECT_STALE)' -> 'if age<0: reasons.append(Outcome.REJECT_STALE)'",
+      "status": "KILLED",
+      "stderr": "",
+      "stdout": "F                                                                        [100%]\n=================================== FAILURES ===================================\n_____________ test_D02_fresh_account_with_stale_positions_rejected _____________\n\n    def test_D02_fresh_account_with_stale_positions_rejected():\n        pos=replace(f.position(),timestamp=f.NOW-timedelta(minutes=5),payload_hash=\"\"); pos=replace(pos,payload_hash=digest(pos)); d=run(positions=with_positions((pos,)))\n>       assert d.outcome is Outcome.REJECT_STALE and not d.accepted\nE       AssertionError: assert (<Outcome.ACCEPT_FOR_SYNTHETIC_TEST: 'ACCEPT_FOR_SYNTHETIC_TEST'> is <Outcome.REJECT_STALE: 'REJECT_STALE'>)\nE        +  where <Outcome.ACCEPT_FOR_SYNTHETIC_TEST: 'ACCEPT_FOR_SYNTHETIC_TEST'> = Decision(outcome=<Outcome.ACCEPT_FOR_SYNTHETIC_TEST: 'ACCEPT_FOR_SYNTHETIC_TEST'>, reasons=(), accepted=True).outcome\nE        +  and   <Outcome.REJECT_STALE: 'REJECT_STALE'> = Outcome.REJECT_STALE\n\ntests/test_drawdown_freshness.py:29: AssertionError\n- generated xml file: /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/trust-validation-harness-v0.1.2/reports/mutation-i8wa3l87/TVH-124/mutation.xml -\n=========================== short test summary info ============================\nFAILED tests/test_drawdown_freshness.py::test_D02_fresh_account_with_stale_positions_rejected\n1 failed, 16 deselected in 0.04s\n",
+      "test_command": "/Applications/Xcode.app/Contents/Developer/usr/bin/python3 -m pytest -p no:cacheprovider --junitxml=/Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/trust-validation-harness-v0.1.2/reports/mutation-i8wa3l87/TVH-124/mutation.xml /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/trust-validation-harness-v0.1.2/reports/mutation-i8wa3l87/TVH-124/tests/test_drawdown_freshness.py -k test_D02_fresh_account_with_stale_positions_rejected -q"
+    }
+  ],
+  "original_files_modified": false,
+  "status": "PASS"
+}

@@ -1,0 +1,28 @@
+{
+  "disposable_copy_report_was_modified": true,
+  "original_hashes_after": {
+    "APEX-1M-Trust-Validation-Harness-v0.1.2.zip": "f846eeb366e0c287d040006b0c01ccebdf908c75b6ce29fc61402e8a9182cbcb",
+    "trust-validation-harness-v0.1.2/reports/CHANGE_MANIFEST.json": "2753d53619cc8a46524fb47b02a1f6d395b8be9e95c1badfe07e3238eeb42083",
+    "trust-validation-harness-v0.1.2/reports/internal-exception-probe.json": "b5664accfb3a225e23b551281ed00262cf57d6d3636fc458d52bdb20e78cbdf3"
+  },
+  "original_hashes_before": {
+    "APEX-1M-Trust-Validation-Harness-v0.1.2.zip": "f846eeb366e0c287d040006b0c01ccebdf908c75b6ce29fc61402e8a9182cbcb",
+    "trust-validation-harness-v0.1.2/reports/CHANGE_MANIFEST.json": "2753d53619cc8a46524fb47b02a1f6d395b8be9e95c1badfe07e3238eeb42083",
+    "trust-validation-harness-v0.1.2/reports/internal-exception-probe.json": "b5664accfb3a225e23b551281ed00262cf57d6d3636fc458d52bdb20e78cbdf3"
+  },
+  "originals_unchanged": true,
+  "repository_baseline_count": 497,
+  "repository_baseline_files_unchanged": true,
+  "source_zip": "APEX-1M-Trust-Validation-Harness-v0.1.2.zip",
+  "source_zip_sha256": "f846eeb366e0c287d040006b0c01ccebdf908c75b6ce29fc61402e8a9182cbcb",
+  "temporary_directory_removed": true,
+  "test": {
+    "command": "/Applications/Xcode.app/Contents/Developer/usr/bin/python3 -m pytest -p no:cacheprovider --basetemp /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/design/evidence-interface-v1.0.1/reports/v012-disposable-q5ls06ya/pytest-tmp -q /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/design/evidence-interface-v1.0.1/reports/v012-disposable-q5ls06ya/trust-validation-harness-v0.1.2/tests",
+    "copied_report_sha256_after": "16186b943f4daf20959b222f3db7e775a64ffe8245657c044ffd98d243578ea0",
+    "copied_report_sha256_before": "b5664accfb3a225e23b551281ed00262cf57d6d3636fc458d52bdb20e78cbdf3",
+    "exit_code": 0,
+    "historical_tests_writes_confined_to_sandbox": true,
+    "output": "........................................................................ [ 80%]\n..................                                                       [100%]\n90 passed in 0.39s\n",
+    "sandbox_root": "/Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/design/evidence-interface-v1.0.1/reports/v012-disposable-q5ls06ya"
+  }
+}

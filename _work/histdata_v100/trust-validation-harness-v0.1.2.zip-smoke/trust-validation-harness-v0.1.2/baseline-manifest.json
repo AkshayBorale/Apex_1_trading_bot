@@ -1,0 +1,2606 @@
+{
+  "created_before_v0_1_2_implementation": true,
+  "entries": [
+    {
+      "actual_sha256": "d65165279105ca6773180500688df4bdc69a2c7b771752f0a46ef120b7fd8ec3",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": ".DS_Store",
+      "sha256": "d65165279105ca6773180500688df4bdc69a2c7b771752f0a46ef120b7fd8ec3",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "6f978aa3a9d81e05f04824e06d2bc9b803ed16df997abe3f98a7a5a9a7441746",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": ".github/workflows/offline-quality.yml",
+      "sha256": "6f978aa3a9d81e05f04824e06d2bc9b803ed16df997abe3f98a7a5a9a7441746",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "0dee5eddfe4e992d6b6f791118dd444e27f3f0a0b07517da3304da791e04978e",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "ARCHITECTURE.md",
+      "sha256": "0dee5eddfe4e992d6b6f791118dd444e27f3f0a0b07517da3304da791e04978e",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "c5ae8b197f352f7ef3706feec657435dafc062079fb7a84214f6e840492590e7",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "AUDIT_REPORT.md",
+      "sha256": "c5ae8b197f352f7ef3706feec657435dafc062079fb7a84214f6e840492590e7",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "9472df29ad5cbe9810a2471625acadecafa78d26c92a8d1be14f593f1de1d106",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "BASELINE_SHA256_VERIFICATION.txt",
+      "sha256": "9472df29ad5cbe9810a2471625acadecafa78d26c92a8d1be14f593f1de1d106",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "e5e8bb6a4e1535a7c80c9125b12d24dfd22495bb9a54590e485566e7d78b4b03",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "CAPITAL_PROTECTION.md",
+      "sha256": "e5e8bb6a4e1535a7c80c9125b12d24dfd22495bb9a54590e485566e7d78b4b03",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "2240936e5880c154d8d65b6db43e4a473880be1d50fc8168aa621dcc0e675335",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "CHANGELOG.md",
+      "sha256": "2240936e5880c154d8d65b6db43e4a473880be1d50fc8168aa621dcc0e675335",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "9c14880c3831c07753a7691be2f22ce583112d1478c845ce0bd46e206d284d98",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "CLAUDE_HANDOVER_CHECKPOINT.md",
+      "sha256": "9c14880c3831c07753a7691be2f22ce583112d1478c845ce0bd46e206d284d98",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "1f3734042f7c582877d234858e3503a6b4a35aba7b2ddfeb7a9437b27b869aa8",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "CODEX_INITIAL_AUDIT.md",
+      "sha256": "1f3734042f7c582877d234858e3503a6b4a35aba7b2ddfeb7a9437b27b869aa8",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "e5bfdfe1b6cd53fe35dd7a681a9c611b9afa2ea44289fad37938b7a7c917c3d1",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "CODEX_REMEDIATION_REPORT.md",
+      "sha256": "e5bfdfe1b6cd53fe35dd7a681a9c611b9afa2ea44289fad37938b7a7c917c3d1",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "5e833bae3127a2b489f98599a90416e2d7115a8f110599b8f0f735a31cd998b0",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "COMPILE_OUTPUT.txt",
+      "sha256": "5e833bae3127a2b489f98599a90416e2d7115a8f110599b8f0f735a31cd998b0",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "82b6df0962f4850097e23d6097fd4a98fa9ab056f017949cffb9d998bb3a231f",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "DATABASE_SCHEMA.md",
+      "sha256": "82b6df0962f4850097e23d6097fd4a98fa9ab056f017949cffb9d998bb3a231f",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "e8e7cd7290780056cd4e00e8f6539596fc56d50224f14351269559b01d842672",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "DELIVERABLE_A_HANDOVER_ASSESSMENT.md",
+      "sha256": "e8e7cd7290780056cd4e00e8f6539596fc56d50224f14351269559b01d842672",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "0d38e8c674aa846f83fc03bc08274d7a631800edf355c4296e37bf8339b0e3bf",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "DELIVERABLE_D_INDEPENDENT_REVIEW_PACKAGE.md",
+      "sha256": "0d38e8c674aa846f83fc03bc08274d7a631800edf355c4296e37bf8339b0e3bf",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "383e6ad96d49d22e532a3140fecd48a5682d78f36a2ec2e8a47f3ff05da8e5f6",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "DOCUMENTATION_ARITHMETIC_AUDIT.md",
+      "sha256": "383e6ad96d49d22e532a3140fecd48a5682d78f36a2ec2e8a47f3ff05da8e5f6",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "85ff33ed594bfa2f79f6fca27f1294ed3098a0a3422ab1a6250d2e16663da9a5",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "DOCUMENTATION_ARITHMETIC_OUTPUT.txt",
+      "sha256": "85ff33ed594bfa2f79f6fca27f1294ed3098a0a3422ab1a6250d2e16663da9a5",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "e26080c1548bb1d6f352612e820815536049b2da96ec5e06d799b6b5a93780bd",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "DOCUMENTATION_AUDIT_OUTPUT.txt",
+      "sha256": "e26080c1548bb1d6f352612e820815536049b2da96ec5e06d799b6b5a93780bd",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "87fb7fa9550cce30f82eb39d03b9560a70051fcbb02b1fcaad87d79c054e6e13",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "DOCUMENTATION_VERIFICATION_REPORT.md",
+      "sha256": "87fb7fa9550cce30f82eb39d03b9560a70051fcbb02b1fcaad87d79c054e6e13",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "66ff2ca04f40778f22252de2ad51f3a8ee98a20ffdd25510bb3c19655e0463e1",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "FIVE_FINDING_TRACEABILITY.md",
+      "sha256": "66ff2ca04f40778f22252de2ad51f3a8ee98a20ffdd25510bb3c19655e0463e1",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "d168cc20e128a7d1197362b62483a123ac766589ced4eecbbdccfb33323ee489",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "FUNCTION_CALL_MAP.md",
+      "sha256": "d168cc20e128a7d1197362b62483a123ac766589ced4eecbbdccfb33323ee489",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "1bd1b1126805e43293b09bfe9f63c35e85f03a7894e8a77b032806bcb352149c",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "FUTURE_ARCHITECTURE_TEST_MATRIX.md",
+      "sha256": "1bd1b1126805e43293b09bfe9f63c35e85f03a7894e8a77b032806bcb352149c",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "383e6ad96d49d22e532a3140fecd48a5682d78f36a2ec2e8a47f3ff05da8e5f6",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/A_review_summary/DOCUMENTATION_ARITHMETIC_AUDIT.md",
+      "sha256": "383e6ad96d49d22e532a3140fecd48a5682d78f36a2ec2e8a47f3ff05da8e5f6",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "87fb7fa9550cce30f82eb39d03b9560a70051fcbb02b1fcaad87d79c054e6e13",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/A_review_summary/DOCUMENTATION_VERIFICATION_REPORT.md",
+      "sha256": "87fb7fa9550cce30f82eb39d03b9560a70051fcbb02b1fcaad87d79c054e6e13",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "66ff2ca04f40778f22252de2ad51f3a8ee98a20ffdd25510bb3c19655e0463e1",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/A_review_summary/FIVE_FINDING_TRACEABILITY.md",
+      "sha256": "66ff2ca04f40778f22252de2ad51f3a8ee98a20ffdd25510bb3c19655e0463e1",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "043627b0f2615a92f8942329fcee753c46ba0f13447d3488ae7e1c9582293f49",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/A_review_summary/MASTER_AUDIT_FINDINGS.md",
+      "sha256": "043627b0f2615a92f8942329fcee753c46ba0f13447d3488ae7e1c9582293f49",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "ad7cc2dc2cb66e2f39c6c82b31fd0b23bed95bfd6b35d99ff6e7adbf4bfc0378",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/A_review_summary/MASTER_REMEDIATION_REPORT.md",
+      "sha256": "ad7cc2dc2cb66e2f39c6c82b31fd0b23bed95bfd6b35d99ff6e7adbf4bfc0378",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "0dc834458dc03aef5c48c60a3439b536a905ef39dc61fac09427c5c16a42c03e",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/A_review_summary/MASTER_REQUIREMENTS_TRACEABILITY.md",
+      "sha256": "0dc834458dc03aef5c48c60a3439b536a905ef39dc61fac09427c5c16a42c03e",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "65514adf9fd2ad838590f9b183ea27bb6230146df506627392a3170cbf6c8944",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/A_review_summary/PROJECT_INVENTORY.md",
+      "sha256": "65514adf9fd2ad838590f9b183ea27bb6230146df506627392a3170cbf6c8944",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "225e6c9f0aa6cd1c7c8d6389587a0655ee1bd16f1793cbda2670c337bc599626",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/A_review_summary/REVIEWER_INSTRUCTIONS_REVISION_4.3.md",
+      "sha256": "225e6c9f0aa6cd1c7c8d6389587a0655ee1bd16f1793cbda2670c337bc599626",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "1af7c011ba4773a65b225ae53d498831f24589d89dee2b35494ef38cbdb07569",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/A_review_summary/REVIEW_DECISIONS_REQUIRED.md",
+      "sha256": "1af7c011ba4773a65b225ae53d498831f24589d89dee2b35494ef38cbdb07569",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "2a147e6e91a78ad0f409a57e5a0761025a7d70dddea1e5090e3ced45bf6a4b57",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/A_review_summary/REVISION_4.3_FINAL_HANDOVER_REPORT.md",
+      "sha256": "2a147e6e91a78ad0f409a57e5a0761025a7d70dddea1e5090e3ced45bf6a4b57",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "0dee5eddfe4e992d6b6f791118dd444e27f3f0a0b07517da3304da791e04978e",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/B_source_documents/ARCHITECTURE.md",
+      "sha256": "0dee5eddfe4e992d6b6f791118dd444e27f3f0a0b07517da3304da791e04978e",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "e5e8bb6a4e1535a7c80c9125b12d24dfd22495bb9a54590e485566e7d78b4b03",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/B_source_documents/CAPITAL_PROTECTION.md",
+      "sha256": "e5e8bb6a4e1535a7c80c9125b12d24dfd22495bb9a54590e485566e7d78b4b03",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "2240936e5880c154d8d65b6db43e4a473880be1d50fc8168aa621dcc0e675335",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/B_source_documents/CHANGELOG.md",
+      "sha256": "2240936e5880c154d8d65b6db43e4a473880be1d50fc8168aa621dcc0e675335",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "82b6df0962f4850097e23d6097fd4a98fa9ab056f017949cffb9d998bb3a231f",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/B_source_documents/DATABASE_SCHEMA.md",
+      "sha256": "82b6df0962f4850097e23d6097fd4a98fa9ab056f017949cffb9d998bb3a231f",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "d168cc20e128a7d1197362b62483a123ac766589ced4eecbbdccfb33323ee489",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/B_source_documents/FUNCTION_CALL_MAP.md",
+      "sha256": "d168cc20e128a7d1197362b62483a123ac766589ced4eecbbdccfb33323ee489",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "3f69a93393bef3b1ef98985517a83a640973f4d01b8d242cab79321eba81ef80",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/B_source_documents/LIMITATIONS.txt",
+      "sha256": "3f69a93393bef3b1ef98985517a83a640973f4d01b8d242cab79321eba81ef80",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "f861225bb53ac10da8996e355bbbfabc88554818bc0b02c3382575c1a4302ae6",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/B_source_documents/MASTER_BLOCKER_REGISTER.md",
+      "sha256": "f861225bb53ac10da8996e355bbbfabc88554818bc0b02c3382575c1a4302ae6",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "d7ac89bc45f574e90504efd35c9d9f6f2d62b316ffbfea9a0a67b4d995a998b8",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/B_source_documents/PHASE_2_3_BLOCKERS.md",
+      "sha256": "d7ac89bc45f574e90504efd35c9d9f6f2d62b316ffbfea9a0a67b4d995a998b8",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "e24d0815b1ca3b596adabaa6939367d8b175c49117c240f90e8f8619ba87a26e",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/B_source_documents/RELEASE_NOTES.md",
+      "sha256": "e24d0815b1ca3b596adabaa6939367d8b175c49117c240f90e8f8619ba87a26e",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "3ca2ab1c91dc1ab16521da04cf041ff860ec761c1d7ef7e2b64ac9be9962eb90",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/B_source_documents/part1.md",
+      "sha256": "3ca2ab1c91dc1ab16521da04cf041ff860ec761c1d7ef7e2b64ac9be9962eb90",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "255b4399deb75674a021a0e2114589ff8db3b5a3140c46926b5225a936157498",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/B_source_documents/part2.md",
+      "sha256": "255b4399deb75674a021a0e2114589ff8db3b5a3140c46926b5225a936157498",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "4962fec3848a698a95a5df93c43843770350e96400960a70f0a72d6ad99fe842",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/B_source_documents/part3.md",
+      "sha256": "4962fec3848a698a95a5df93c43843770350e96400960a70f0a72d6ad99fe842",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "9472df29ad5cbe9810a2471625acadecafa78d26c92a8d1be14f593f1de1d106",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/C_code_test_evidence/BASELINE_SHA256_VERIFICATION.txt",
+      "sha256": "9472df29ad5cbe9810a2471625acadecafa78d26c92a8d1be14f593f1de1d106",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "5e833bae3127a2b489f98599a90416e2d7115a8f110599b8f0f735a31cd998b0",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/C_code_test_evidence/COMPILE_OUTPUT.txt",
+      "sha256": "5e833bae3127a2b489f98599a90416e2d7115a8f110599b8f0f735a31cd998b0",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "85ff33ed594bfa2f79f6fca27f1294ed3098a0a3422ab1a6250d2e16663da9a5",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/C_code_test_evidence/DOCUMENTATION_ARITHMETIC_OUTPUT.txt",
+      "sha256": "85ff33ed594bfa2f79f6fca27f1294ed3098a0a3422ab1a6250d2e16663da9a5",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "b44ece472f24d37fa575d15c7a54259b33d1f52f01a70c53fa550b0d1dac20c5",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/C_code_test_evidence/STATIC_AUDIT_OUTPUT.txt",
+      "sha256": "b44ece472f24d37fa575d15c7a54259b33d1f52f01a70c53fa550b0d1dac20c5",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "c2394b75720bd5c899af1585700aeb3eb70c2f8ce50bb7889434744744a1ec7e",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/C_code_test_evidence/TEST_OUTPUT.txt",
+      "sha256": "c2394b75720bd5c899af1585700aeb3eb70c2f8ce50bb7889434744744a1ec7e",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "afeda234cb5f5e20580f937a2972161cb91de8fa55e2af06a41ad5cc695ce66c",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/C_code_test_evidence/TEST_REPORT.md",
+      "sha256": "afeda234cb5f5e20580f937a2972161cb91de8fa55e2af06a41ad5cc695ce66c",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "936f9d2d06e8002a3dbbe4a0fe39307c674d7e6fa5ea7d497be91ed524bc9bd0",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/C_code_test_evidence/app/__init__.py",
+      "sha256": "936f9d2d06e8002a3dbbe4a0fe39307c674d7e6fa5ea7d497be91ed524bc9bd0",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "9aaa7aaa48e49374da8ff152e30b426750674f29ae350745165d8464c359ff1f",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/C_code_test_evidence/app/config.py",
+      "sha256": "9aaa7aaa48e49374da8ff152e30b426750674f29ae350745165d8464c359ff1f",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "dd736483106f3efbd511a4e89bf26927dea39f163be4aa42e2cbf3fbd3d6bd7c",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/C_code_test_evidence/app/db.py",
+      "sha256": "dd736483106f3efbd511a4e89bf26927dea39f163be4aa42e2cbf3fbd3d6bd7c",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "c52d062805c0acafea68aa659bafc114a1c6801fc7f17b307be06405d8f5c9d2",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/C_code_test_evidence/app/models.py",
+      "sha256": "c52d062805c0acafea68aa659bafc114a1c6801fc7f17b307be06405d8f5c9d2",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "990d240df07f0e84743d391f4f7437ceaac735639a323dde5e135b67ebf3b550",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/C_code_test_evidence/app/risk_engine.py",
+      "sha256": "990d240df07f0e84743d391f4f7437ceaac735639a323dde5e135b67ebf3b550",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "2b04d70f384fe1be6dfc81360b3f06260aabc8219282f59300084a78f0d71089",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/C_code_test_evidence/app/symbol_validator.py",
+      "sha256": "2b04d70f384fe1be6dfc81360b3f06260aabc8219282f59300084a78f0d71089",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "bf4dc0555928a3facf67b3370001388d4b65e69a071c339f8b201310bde4486a",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/C_code_test_evidence/requirements-ci.txt",
+      "sha256": "bf4dc0555928a3facf67b3370001388d4b65e69a071c339f8b201310bde4486a",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "35da9587ddcdf2f12064f3acbf4ea353246673441e3dc5f4f0af92968ed2248a",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/C_code_test_evidence/requirements.txt",
+      "sha256": "35da9587ddcdf2f12064f3acbf4ea353246673441e3dc5f4f0af92968ed2248a",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "064dcf0c0c6493078c9c08f6ac1bdd7d18d5b80555fdcde148ac78f56a314bb7",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/C_code_test_evidence/tests/test_apex_remediation_regressions.py",
+      "sha256": "064dcf0c0c6493078c9c08f6ac1bdd7d18d5b80555fdcde148ac78f56a314bb7",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "4ac94740d6023840a1ab97962c74dd41eb58184151f9f40ec58b4aef96e18c9e",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/C_code_test_evidence/tests/test_capital_protection_patch.py",
+      "sha256": "4ac94740d6023840a1ab97962c74dd41eb58184151f9f40ec58b4aef96e18c9e",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "f7b39398a4a5546b5e673a9cbfbf43a5ee47c352ded388de508cc7db628db741",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/C_code_test_evidence/tests/test_risk_and_idempotency.py",
+      "sha256": "f7b39398a4a5546b5e673a9cbfbf43a5ee47c352ded388de508cc7db628db741",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "70e82ca1e6e3d72b603ff7d527acbb307e038323761290c41aac8c8a782e518d",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/C_code_test_evidence/tests/test_v040_remediation_regressions.py",
+      "sha256": "70e82ca1e6e3d72b603ff7d527acbb307e038323761290c41aac8c8a782e518d",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "6311bff8de8233d335dd31ab3830238fb6ab5ff0f22efc499c73706942930b2a",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/C_code_test_evidence/tools/documentation_arithmetic_audit.py",
+      "sha256": "6311bff8de8233d335dd31ab3830238fb6ab5ff0f22efc499c73706942930b2a",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "a9e37f05ecf70b414d883f8906ea98f4deaf3993a1e717f20a4f7c2699fc672a",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/C_code_test_evidence/tools/revision43_documentation_audit.py",
+      "sha256": "a9e37f05ecf70b414d883f8906ea98f4deaf3993a1e717f20a4f7c2699fc672a",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "52e19eced3f9a3a934eeec471606da236e02449ff65846125a312cfa7a8248ff",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/C_code_test_evidence/tools/static_audit.py",
+      "sha256": "52e19eced3f9a3a934eeec471606da236e02449ff65846125a312cfa7a8248ff",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "db345fc882671f3e19ed98d140721d842d143c6a987c4a46b742eb7cbb216e41",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/D_verification/APEX-PD-001-StageA-rev4.3.html",
+      "sha256": "db345fc882671f3e19ed98d140721d842d143c6a987c4a46b742eb7cbb216e41",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "5e833bae3127a2b489f98599a90416e2d7115a8f110599b8f0f735a31cd998b0",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/D_verification/COMPILE_OUTPUT.txt",
+      "sha256": "5e833bae3127a2b489f98599a90416e2d7115a8f110599b8f0f735a31cd998b0",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "85ff33ed594bfa2f79f6fca27f1294ed3098a0a3422ab1a6250d2e16663da9a5",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/D_verification/DOCUMENTATION_ARITHMETIC_OUTPUT.txt",
+      "sha256": "85ff33ed594bfa2f79f6fca27f1294ed3098a0a3422ab1a6250d2e16663da9a5",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "77bcadca303479a402e10d4e32fae2de0026fb28910d0ac8fceadef5794af97d",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/D_verification/DOCUMENTATION_AUDIT_OUTPUT.txt",
+      "sha256": "77bcadca303479a402e10d4e32fae2de0026fb28910d0ac8fceadef5794af97d",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "1405c26485b374fb3c0828d1b4e2f57abd0d0f8907fbf24b35332b2458d754e8",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/D_verification/DOCUMENTATION_VERIFICATION_REPORT.md",
+      "sha256": "1405c26485b374fb3c0828d1b4e2f57abd0d0f8907fbf24b35332b2458d754e8",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "729189fb7bffb82f15b05c98d3a796d2875f877d7b0a133a620b1125eda58b4d",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/D_verification/HTML_BUILD_OUTPUT.txt",
+      "sha256": "729189fb7bffb82f15b05c98d3a796d2875f877d7b0a133a620b1125eda58b4d",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "e343258de2d3258a25e661cb63db95e5a0d6effe09a03af46bcfb2e5fc0227e2",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/D_verification/HTML_VERIFICATION_OUTPUT.txt",
+      "sha256": "e343258de2d3258a25e661cb63db95e5a0d6effe09a03af46bcfb2e5fc0227e2",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "b44ece472f24d37fa575d15c7a54259b33d1f52f01a70c53fa550b0d1dac20c5",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/D_verification/STATIC_AUDIT_OUTPUT.txt",
+      "sha256": "b44ece472f24d37fa575d15c7a54259b33d1f52f01a70c53fa550b0d1dac20c5",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "c2394b75720bd5c899af1585700aeb3eb70c2f8ce50bb7889434744744a1ec7e",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/D_verification/TEST_OUTPUT.txt",
+      "sha256": "c2394b75720bd5c899af1585700aeb3eb70c2f8ce50bb7889434744744a1ec7e",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "8cd21b5a94e67a5bf7dca02ff757427299c8347d88fe8b22f8f6b010f229b410",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/D_verification/build.py",
+      "sha256": "8cd21b5a94e67a5bf7dca02ff757427299c8347d88fe8b22f8f6b010f229b410",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "6311bff8de8233d335dd31ab3830238fb6ab5ff0f22efc499c73706942930b2a",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/D_verification/documentation_arithmetic_audit.py",
+      "sha256": "6311bff8de8233d335dd31ab3830238fb6ab5ff0f22efc499c73706942930b2a",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "b91b8f4f017c59f214ebe3f970edc014927afe7c71db646d130c3e9addf8911f",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/D_verification/documentation_audit.py",
+      "sha256": "b91b8f4f017c59f214ebe3f970edc014927afe7c71db646d130c3e9addf8911f",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "a9e37f05ecf70b414d883f8906ea98f4deaf3993a1e717f20a4f7c2699fc672a",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/D_verification/revision43_documentation_audit.py",
+      "sha256": "a9e37f05ecf70b414d883f8906ea98f4deaf3993a1e717f20a4f7c2699fc672a",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "1bd1b1126805e43293b09bfe9f63c35e85f03a7894e8a77b032806bcb352149c",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/E_reviewer_instructions/FUTURE_ARCHITECTURE_TEST_MATRIX.md",
+      "sha256": "1bd1b1126805e43293b09bfe9f63c35e85f03a7894e8a77b032806bcb352149c",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "4962e0e7ecb13b6eb83b9bc19080f5d7f5a980394586542e92cc45f86adb2d22",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/E_reviewer_instructions/MASTER_AUDIT_FUTURE_TEST_MATRIX_ADDENDUM.md",
+      "sha256": "4962e0e7ecb13b6eb83b9bc19080f5d7f5a980394586542e92cc45f86adb2d22",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "225e6c9f0aa6cd1c7c8d6389587a0655ee1bd16f1793cbda2670c337bc599626",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/E_reviewer_instructions/REVIEWER_INSTRUCTIONS_REVISION_4.3.md",
+      "sha256": "225e6c9f0aa6cd1c7c8d6389587a0655ee1bd16f1793cbda2670c337bc599626",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "f7b3eefc5b06f15bbfb42bc287f2d631866e3e501678aa4d1908f8fa8e8c94fe",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/GPT_REVIEW_MANIFEST.md",
+      "sha256": "f7b3eefc5b06f15bbfb42bc287f2d631866e3e501678aa4d1908f8fa8e8c94fe",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "a82fbec159ce6f8a8e77364032758a7a136023ef77a4993c55a583c7b3465645",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/APEX-PD-001-StageA-rev2.html",
+      "sha256": "a82fbec159ce6f8a8e77364032758a7a136023ef77a4993c55a583c7b3465645",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "04e88b3a8a36cab21a0f83195045298d69e2195af7dc6466cec300ebabcc1a8d",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/APEX-PD-001-StageA-rev2.pdf",
+      "sha256": "04e88b3a8a36cab21a0f83195045298d69e2195af7dc6466cec300ebabcc1a8d",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "b6f5bde9440077177120fd20cf1634a5f3c7a013e017a5c17849ed41d9782bdf",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/APEX-PD-001-StageA-rev3.html",
+      "sha256": "b6f5bde9440077177120fd20cf1634a5f3c7a013e017a5c17849ed41d9782bdf",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "778871580f2e95f97e8e834484fae92a2f3b7d3d62039569401056ff6282b8e4",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/APEX-PD-001-StageA-rev3.pdf",
+      "sha256": "778871580f2e95f97e8e834484fae92a2f3b7d3d62039569401056ff6282b8e4",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "b6f5bde9440077177120fd20cf1634a5f3c7a013e017a5c17849ed41d9782bdf",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/APEX-PD-001-StageA-rev4.1.html",
+      "sha256": "b6f5bde9440077177120fd20cf1634a5f3c7a013e017a5c17849ed41d9782bdf",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "c1ac649be3f7c081f9ded7fbc703b9bb5ca4da4882ff1d13a611793f1c921c76",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/APEX-PD-001-StageA-rev4.2.html",
+      "sha256": "c1ac649be3f7c081f9ded7fbc703b9bb5ca4da4882ff1d13a611793f1c921c76",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "c5ae8b197f352f7ef3706feec657435dafc062079fb7a84214f6e840492590e7",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/AUDIT_REPORT.md",
+      "sha256": "c5ae8b197f352f7ef3706feec657435dafc062079fb7a84214f6e840492590e7",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "92501edca0af1db4136896547b08a3f526776827fab82ecbe0ef7bea74d9f28d",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/C_CODE_TEST_EVIDENCE_SHA256SUMS_rev4.1.txt",
+      "sha256": "92501edca0af1db4136896547b08a3f526776827fab82ecbe0ef7bea74d9f28d",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "e8e7cd7290780056cd4e00e8f6539596fc56d50224f14351269559b01d842672",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/DELIVERABLE_A_HANDOVER_ASSESSMENT.md",
+      "sha256": "e8e7cd7290780056cd4e00e8f6539596fc56d50224f14351269559b01d842672",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "0d38e8c674aa846f83fc03bc08274d7a631800edf355c4296e37bf8339b0e3bf",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/DELIVERABLE_D_INDEPENDENT_REVIEW_PACKAGE.md",
+      "sha256": "0d38e8c674aa846f83fc03bc08274d7a631800edf355c4296e37bf8339b0e3bf",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "d3056d86649c75607b3aed41320ecf55659fda859bda246878a603b4d688574f",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/README.md",
+      "sha256": "d3056d86649c75607b3aed41320ecf55659fda859bda246878a603b4d688574f",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "dded07ff690664fddbe324a99e209164b97011c4620d19b1f5964039813a892f",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/REMEDIATION_REPORT_V040.md",
+      "sha256": "dded07ff690664fddbe324a99e209164b97011c4620d19b1f5964039813a892f",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "677b08958f2ba34fff375de27e6aff506298f3ce241abcb9f692a7917c242d61",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/REVISION_4.1_FINAL_HANDOVER_REPORT.md",
+      "sha256": "677b08958f2ba34fff375de27e6aff506298f3ce241abcb9f692a7917c242d61",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "db0df0cbb8b530f72b1884a6635e862b8a4a8cce6ca8181557f3167c2c08577f",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/REVISION_4_2_FINAL_HANDOVER_REPORT.md",
+      "sha256": "db0df0cbb8b530f72b1884a6635e862b8a4a8cce6ca8181557f3167c2c08577f",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "3fdb4c5edc430197fa99ea734245e323146577b0aaf9cad8b6c178d6d6ad7a3a",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/REVISION_4_2_INITIAL_AUDIT.md",
+      "sha256": "3fdb4c5edc430197fa99ea734245e323146577b0aaf9cad8b6c178d6d6ad7a3a",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "bd4f362c433d4c453a0c170acbf0271eeb52aa298e059ac33afb53dc597049d5",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/SECURITY_SCAN_REPORT.md",
+      "sha256": "bd4f362c433d4c453a0c170acbf0271eeb52aa298e059ac33afb53dc597049d5",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "afeda234cb5f5e20580f937a2972161cb91de8fa55e2af06a41ad5cc695ce66c",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/TEST_REPORT.md",
+      "sha256": "afeda234cb5f5e20580f937a2972161cb91de8fa55e2af06a41ad5cc695ce66c",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "9b119c43c54737abe5ca92274fd61c0148cbf55a371dc0810684b1f5db094229",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/TEST_REPORT_rev4.1.md",
+      "sha256": "9b119c43c54737abe5ca92274fd61c0148cbf55a371dc0810684b1f5db094229",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "6716af739dada149c023ce347abb49d8ad809a7fd1a89ecc8a75cff11f3a3ede",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/A_review_summary/FIVE_FINDING_TRACEABILITY.md",
+      "sha256": "6716af739dada149c023ce347abb49d8ad809a7fd1a89ecc8a75cff11f3a3ede",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "389b95dc7186863c705d3b7e9a83c53f1063a5b2d43c27f8afc3fa4b04cf42d7",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/A_review_summary/REVIEW_DECISIONS_REQUIRED.md",
+      "sha256": "389b95dc7186863c705d3b7e9a83c53f1063a5b2d43c27f8afc3fa4b04cf42d7",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "c39f443e5b3329c50b5145256c7283d8a4e7131213edf8164ff4221339d6aae7",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/A_review_summary/REVISION_4_2_FINAL_HANDOVER_REPORT.md",
+      "sha256": "c39f443e5b3329c50b5145256c7283d8a4e7131213edf8164ff4221339d6aae7",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "3fdb4c5edc430197fa99ea734245e323146577b0aaf9cad8b6c178d6d6ad7a3a",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/A_review_summary/REVISION_4_2_INITIAL_AUDIT.md",
+      "sha256": "3fdb4c5edc430197fa99ea734245e323146577b0aaf9cad8b6c178d6d6ad7a3a",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "cfee71ba58e6c495b03dbf59525f87c210d88617871fa9735494e05a27a7eef8",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/B_source_documents/ARCHITECTURE.md",
+      "sha256": "cfee71ba58e6c495b03dbf59525f87c210d88617871fa9735494e05a27a7eef8",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "2eba56dc109d0e2c73d64e3f48b51cf45c6bbefcba53b6a829c62330abe28bee",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/B_source_documents/CAPITAL_PROTECTION.md",
+      "sha256": "2eba56dc109d0e2c73d64e3f48b51cf45c6bbefcba53b6a829c62330abe28bee",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "39a8334e7f52a4e20d1beeb4e06fc7b83219d2a9295ea6779fad9a63a356c9ad",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/B_source_documents/DATABASE_SCHEMA.md",
+      "sha256": "39a8334e7f52a4e20d1beeb4e06fc7b83219d2a9295ea6779fad9a63a356c9ad",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "85978c62df9fc17b090ebe159846329b01e1ff2ab922b56580f5562963e85604",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/B_source_documents/PHASE_2_3_BLOCKERS.md",
+      "sha256": "85978c62df9fc17b090ebe159846329b01e1ff2ab922b56580f5562963e85604",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "fc34cf67d13ced197e39500e0adba6cfe31031f1e6f8e42b7645dc2704f808ff",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/B_source_documents/part1.md",
+      "sha256": "fc34cf67d13ced197e39500e0adba6cfe31031f1e6f8e42b7645dc2704f808ff",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "86d8cd5286bd7ebc1b22784ac4581cfdb1ff3fb447b5d4b572af3a34a817f8a4",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/B_source_documents/part2.md",
+      "sha256": "86d8cd5286bd7ebc1b22784ac4581cfdb1ff3fb447b5d4b572af3a34a817f8a4",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "a0534aef37e87b1dae9f04b875dbef9e773c3bd227c1c634fbd65c408e468f3e",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/B_source_documents/part3.md",
+      "sha256": "a0534aef37e87b1dae9f04b875dbef9e773c3bd227c1c634fbd65c408e468f3e",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "4bc2fa51e93ad1478f642bf5cc5ce8dc8b037b262d97805c3289659490331a84",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/C_code_test_evidence/TEST_OUTPUT.txt",
+      "sha256": "4bc2fa51e93ad1478f642bf5cc5ce8dc8b037b262d97805c3289659490331a84",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "b8dc267e4ad28bddf34869a0b9aa4b3b64f6d0c8a18350d54c2e14568bfce557",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/C_code_test_evidence/TEST_REPORT.md",
+      "sha256": "b8dc267e4ad28bddf34869a0b9aa4b3b64f6d0c8a18350d54c2e14568bfce557",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "936f9d2d06e8002a3dbbe4a0fe39307c674d7e6fa5ea7d497be91ed524bc9bd0",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/C_code_test_evidence/app/__init__.py",
+      "sha256": "936f9d2d06e8002a3dbbe4a0fe39307c674d7e6fa5ea7d497be91ed524bc9bd0",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "9aaa7aaa48e49374da8ff152e30b426750674f29ae350745165d8464c359ff1f",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/C_code_test_evidence/app/config.py",
+      "sha256": "9aaa7aaa48e49374da8ff152e30b426750674f29ae350745165d8464c359ff1f",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "dd736483106f3efbd511a4e89bf26927dea39f163be4aa42e2cbf3fbd3d6bd7c",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/C_code_test_evidence/app/db.py",
+      "sha256": "dd736483106f3efbd511a4e89bf26927dea39f163be4aa42e2cbf3fbd3d6bd7c",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "c52d062805c0acafea68aa659bafc114a1c6801fc7f17b307be06405d8f5c9d2",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/C_code_test_evidence/app/models.py",
+      "sha256": "c52d062805c0acafea68aa659bafc114a1c6801fc7f17b307be06405d8f5c9d2",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "990d240df07f0e84743d391f4f7437ceaac735639a323dde5e135b67ebf3b550",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/C_code_test_evidence/app/risk_engine.py",
+      "sha256": "990d240df07f0e84743d391f4f7437ceaac735639a323dde5e135b67ebf3b550",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "2b04d70f384fe1be6dfc81360b3f06260aabc8219282f59300084a78f0d71089",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/C_code_test_evidence/app/symbol_validator.py",
+      "sha256": "2b04d70f384fe1be6dfc81360b3f06260aabc8219282f59300084a78f0d71089",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "bf4dc0555928a3facf67b3370001388d4b65e69a071c339f8b201310bde4486a",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/C_code_test_evidence/requirements-ci.txt",
+      "sha256": "bf4dc0555928a3facf67b3370001388d4b65e69a071c339f8b201310bde4486a",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "35da9587ddcdf2f12064f3acbf4ea353246673441e3dc5f4f0af92968ed2248a",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/C_code_test_evidence/requirements.txt",
+      "sha256": "35da9587ddcdf2f12064f3acbf4ea353246673441e3dc5f4f0af92968ed2248a",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "064dcf0c0c6493078c9c08f6ac1bdd7d18d5b80555fdcde148ac78f56a314bb7",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/C_code_test_evidence/tests/test_apex_remediation_regressions.py",
+      "sha256": "064dcf0c0c6493078c9c08f6ac1bdd7d18d5b80555fdcde148ac78f56a314bb7",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "4ac94740d6023840a1ab97962c74dd41eb58184151f9f40ec58b4aef96e18c9e",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/C_code_test_evidence/tests/test_capital_protection_patch.py",
+      "sha256": "4ac94740d6023840a1ab97962c74dd41eb58184151f9f40ec58b4aef96e18c9e",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "f7b39398a4a5546b5e673a9cbfbf43a5ee47c352ded388de508cc7db628db741",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/C_code_test_evidence/tests/test_risk_and_idempotency.py",
+      "sha256": "f7b39398a4a5546b5e673a9cbfbf43a5ee47c352ded388de508cc7db628db741",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "70e82ca1e6e3d72b603ff7d527acbb307e038323761290c41aac8c8a782e518d",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/C_code_test_evidence/tests/test_v040_remediation_regressions.py",
+      "sha256": "70e82ca1e6e3d72b603ff7d527acbb307e038323761290c41aac8c8a782e518d",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "86a50f1ba6e85044d22e3ed65d24893de07dfc99a2f8b7b153470647b7f040fd",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/C_code_test_evidence/tools/documentation_audit.py",
+      "sha256": "86a50f1ba6e85044d22e3ed65d24893de07dfc99a2f8b7b153470647b7f040fd",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "52e19eced3f9a3a934eeec471606da236e02449ff65846125a312cfa7a8248ff",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/C_code_test_evidence/tools/static_audit.py",
+      "sha256": "52e19eced3f9a3a934eeec471606da236e02449ff65846125a312cfa7a8248ff",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "c1ac649be3f7c081f9ded7fbc703b9bb5ca4da4882ff1d13a611793f1c921c76",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/D_verification/APEX-PD-001-StageA-rev4.2.html",
+      "sha256": "c1ac649be3f7c081f9ded7fbc703b9bb5ca4da4882ff1d13a611793f1c921c76",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "ec26ac8dc34f61f680d2a1c4a8932517136d8634772ba05fba06f80430159936",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/D_verification/build.py",
+      "sha256": "ec26ac8dc34f61f680d2a1c4a8932517136d8634772ba05fba06f80430159936",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "86a50f1ba6e85044d22e3ed65d24893de07dfc99a2f8b7b153470647b7f040fd",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/D_verification/documentation_audit.py",
+      "sha256": "86a50f1ba6e85044d22e3ed65d24893de07dfc99a2f8b7b153470647b7f040fd",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "c831e9269df9248c7b7d7c286b6f94f68cc472dc29bc80fa4b1f2e5327aa611a",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/D_verification/documentation_audit.txt",
+      "sha256": "c831e9269df9248c7b7d7c286b6f94f68cc472dc29bc80fa4b1f2e5327aa611a",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "bf4dc0555928a3facf67b3370001388d4b65e69a071c339f8b201310bde4486a",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/D_verification/requirements-ci.txt",
+      "sha256": "bf4dc0555928a3facf67b3370001388d4b65e69a071c339f8b201310bde4486a",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "35da9587ddcdf2f12064f3acbf4ea353246673441e3dc5f4f0af92968ed2248a",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/D_verification/requirements.txt",
+      "sha256": "35da9587ddcdf2f12064f3acbf4ea353246673441e3dc5f4f0af92968ed2248a",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "98491799bc11c1f012aaf364b6fc5c166ce24d71e7818aca1930dcdc85765e0d",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/E_reviewer_instructions/FUTURE_ARCHITECTURE_TEST_MATRIX.md",
+      "sha256": "98491799bc11c1f012aaf364b6fc5c166ce24d71e7818aca1930dcdc85765e0d",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "ebdc2e65c4a87f312629a7770e286ae3a84efcbd45d9e1b8d6eb020082413d2b",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/H_historical/rev4.2_active_package_snapshot/E_reviewer_instructions/REVIEWER_INSTRUCTIONS.md",
+      "sha256": "ebdc2e65c4a87f312629a7770e286ae3a84efcbd45d9e1b8d6eb020082413d2b",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "0c2083b3211ee9578043a9314d54acc3e51cc755dc0f239ad78fd2e93dbc4a72",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_INDEPENDENT_REVIEW_PACKAGE/SHA256SUMS.txt",
+      "sha256": "0c2083b3211ee9578043a9314d54acc3e51cc755dc0f239ad78fd2e93dbc4a72",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "ca72e5924948d3e8bd7e0fb2cf8bfabeae43e4c68e3739072cf41782a101082c",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "GPT_REVIEW_MANIFEST.md",
+      "sha256": "ca72e5924948d3e8bd7e0fb2cf8bfabeae43e4c68e3739072cf41782a101082c",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "729189fb7bffb82f15b05c98d3a796d2875f877d7b0a133a620b1125eda58b4d",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "HTML_BUILD_OUTPUT.txt",
+      "sha256": "729189fb7bffb82f15b05c98d3a796d2875f877d7b0a133a620b1125eda58b4d",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "e343258de2d3258a25e661cb63db95e5a0d6effe09a03af46bcfb2e5fc0227e2",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "HTML_VERIFICATION_OUTPUT.txt",
+      "sha256": "e343258de2d3258a25e661cb63db95e5a0d6effe09a03af46bcfb2e5fc0227e2",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "3f69a93393bef3b1ef98985517a83a640973f4d01b8d242cab79321eba81ef80",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "LIMITATIONS.txt",
+      "sha256": "3f69a93393bef3b1ef98985517a83a640973f4d01b8d242cab79321eba81ef80",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "043627b0f2615a92f8942329fcee753c46ba0f13447d3488ae7e1c9582293f49",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "MASTER_AUDIT_FINDINGS.md",
+      "sha256": "043627b0f2615a92f8942329fcee753c46ba0f13447d3488ae7e1c9582293f49",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "4962e0e7ecb13b6eb83b9bc19080f5d7f5a980394586542e92cc45f86adb2d22",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "MASTER_AUDIT_FUTURE_TEST_MATRIX_ADDENDUM.md",
+      "sha256": "4962e0e7ecb13b6eb83b9bc19080f5d7f5a980394586542e92cc45f86adb2d22",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "f861225bb53ac10da8996e355bbbfabc88554818bc0b02c3382575c1a4302ae6",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "MASTER_BLOCKER_REGISTER.md",
+      "sha256": "f861225bb53ac10da8996e355bbbfabc88554818bc0b02c3382575c1a4302ae6",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "ad7cc2dc2cb66e2f39c6c82b31fd0b23bed95bfd6b35d99ff6e7adbf4bfc0378",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "MASTER_REMEDIATION_REPORT.md",
+      "sha256": "ad7cc2dc2cb66e2f39c6c82b31fd0b23bed95bfd6b35d99ff6e7adbf4bfc0378",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "0dc834458dc03aef5c48c60a3439b536a905ef39dc61fac09427c5c16a42c03e",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "MASTER_REQUIREMENTS_TRACEABILITY.md",
+      "sha256": "0dc834458dc03aef5c48c60a3439b536a905ef39dc61fac09427c5c16a42c03e",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "d7ac89bc45f574e90504efd35c9d9f6f2d62b316ffbfea9a0a67b4d995a998b8",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "PHASE_2_3_BLOCKERS.md",
+      "sha256": "d7ac89bc45f574e90504efd35c9d9f6f2d62b316ffbfea9a0a67b4d995a998b8",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "a8ec008c66377b1c8b97452aa9116d7fc109120f4e5ceb76cc7ec7fd43a23517",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "PROJECT_INVENTORY.md",
+      "sha256": "a8ec008c66377b1c8b97452aa9116d7fc109120f4e5ceb76cc7ec7fd43a23517",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "e24d0815b1ca3b596adabaa6939367d8b175c49117c240f90e8f8619ba87a26e",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "RELEASE_NOTES.md",
+      "sha256": "e24d0815b1ca3b596adabaa6939367d8b175c49117c240f90e8f8619ba87a26e",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "dded07ff690664fddbe324a99e209164b97011c4620d19b1f5964039813a892f",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "REMEDIATION_REPORT_V040.md",
+      "sha256": "dded07ff690664fddbe324a99e209164b97011c4620d19b1f5964039813a892f",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "225e6c9f0aa6cd1c7c8d6389587a0655ee1bd16f1793cbda2670c337bc599626",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "REVIEWER_INSTRUCTIONS_REVISION_4.3.md",
+      "sha256": "225e6c9f0aa6cd1c7c8d6389587a0655ee1bd16f1793cbda2670c337bc599626",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "1af7c011ba4773a65b225ae53d498831f24589d89dee2b35494ef38cbdb07569",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "REVIEW_DECISIONS_REQUIRED.md",
+      "sha256": "1af7c011ba4773a65b225ae53d498831f24589d89dee2b35494ef38cbdb07569",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "677b08958f2ba34fff375de27e6aff506298f3ce241abcb9f692a7917c242d61",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "REVISION_4.1_FINAL_HANDOVER_REPORT.md",
+      "sha256": "677b08958f2ba34fff375de27e6aff506298f3ce241abcb9f692a7917c242d61",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "2a147e6e91a78ad0f409a57e5a0761025a7d70dddea1e5090e3ced45bf6a4b57",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "REVISION_4.3_FINAL_HANDOVER_REPORT.md",
+      "sha256": "2a147e6e91a78ad0f409a57e5a0761025a7d70dddea1e5090e3ced45bf6a4b57",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "db0df0cbb8b530f72b1884a6635e862b8a4a8cce6ca8181557f3167c2c08577f",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "REVISION_4_2_FINAL_HANDOVER_REPORT.md",
+      "sha256": "db0df0cbb8b530f72b1884a6635e862b8a4a8cce6ca8181557f3167c2c08577f",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "3fdb4c5edc430197fa99ea734245e323146577b0aaf9cad8b6c178d6d6ad7a3a",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "REVISION_4_2_INITIAL_AUDIT.md",
+      "sha256": "3fdb4c5edc430197fa99ea734245e323146577b0aaf9cad8b6c178d6d6ad7a3a",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "bd4f362c433d4c453a0c170acbf0271eeb52aa298e059ac33afb53dc597049d5",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "SECURITY_SCAN_REPORT.md",
+      "sha256": "bd4f362c433d4c453a0c170acbf0271eeb52aa298e059ac33afb53dc597049d5",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "1b1fd82633a173ffddafeb56454de3ae270d947fa212162b50aab43cc4cb6543",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "SHA256SUMS.txt",
+      "sha256": "1b1fd82633a173ffddafeb56454de3ae270d947fa212162b50aab43cc4cb6543",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "b44ece472f24d37fa575d15c7a54259b33d1f52f01a70c53fa550b0d1dac20c5",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "STATIC_AUDIT_OUTPUT.txt",
+      "sha256": "b44ece472f24d37fa575d15c7a54259b33d1f52f01a70c53fa550b0d1dac20c5",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "c2394b75720bd5c899af1585700aeb3eb70c2f8ce50bb7889434744744a1ec7e",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "TEST_OUTPUT.txt",
+      "sha256": "c2394b75720bd5c899af1585700aeb3eb70c2f8ce50bb7889434744744a1ec7e",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "afeda234cb5f5e20580f937a2972161cb91de8fa55e2af06a41ad5cc695ce66c",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "TEST_REPORT.md",
+      "sha256": "afeda234cb5f5e20580f937a2972161cb91de8fa55e2af06a41ad5cc695ce66c",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "936f9d2d06e8002a3dbbe4a0fe39307c674d7e6fa5ea7d497be91ed524bc9bd0",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "__init__.py",
+      "sha256": "936f9d2d06e8002a3dbbe4a0fe39307c674d7e6fa5ea7d497be91ed524bc9bd0",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "936f9d2d06e8002a3dbbe4a0fe39307c674d7e6fa5ea7d497be91ed524bc9bd0",
+      "classification": "PROTECTED",
+      "group": "protected_application_source",
+      "path": "app/__init__.py",
+      "sha256": "936f9d2d06e8002a3dbbe4a0fe39307c674d7e6fa5ea7d497be91ed524bc9bd0",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "9aaa7aaa48e49374da8ff152e30b426750674f29ae350745165d8464c359ff1f",
+      "classification": "PROTECTED",
+      "group": "protected_application_source",
+      "path": "app/config.py",
+      "sha256": "9aaa7aaa48e49374da8ff152e30b426750674f29ae350745165d8464c359ff1f",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "dd736483106f3efbd511a4e89bf26927dea39f163be4aa42e2cbf3fbd3d6bd7c",
+      "classification": "PROTECTED",
+      "group": "protected_application_source",
+      "path": "app/db.py",
+      "sha256": "dd736483106f3efbd511a4e89bf26927dea39f163be4aa42e2cbf3fbd3d6bd7c",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "c52d062805c0acafea68aa659bafc114a1c6801fc7f17b307be06405d8f5c9d2",
+      "classification": "PROTECTED",
+      "group": "protected_application_source",
+      "path": "app/models.py",
+      "sha256": "c52d062805c0acafea68aa659bafc114a1c6801fc7f17b307be06405d8f5c9d2",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "990d240df07f0e84743d391f4f7437ceaac735639a323dde5e135b67ebf3b550",
+      "classification": "PROTECTED",
+      "group": "protected_application_source",
+      "path": "app/risk_engine.py",
+      "sha256": "990d240df07f0e84743d391f4f7437ceaac735639a323dde5e135b67ebf3b550",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "2b04d70f384fe1be6dfc81360b3f06260aabc8219282f59300084a78f0d71089",
+      "classification": "PROTECTED",
+      "group": "protected_application_source",
+      "path": "app/symbol_validator.py",
+      "sha256": "2b04d70f384fe1be6dfc81360b3f06260aabc8219282f59300084a78f0d71089",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "a82fbec159ce6f8a8e77364032758a7a136023ef77a4993c55a583c7b3465645",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "deliverables/stage-a/APEX-PD-001-StageA-rev2.html",
+      "sha256": "a82fbec159ce6f8a8e77364032758a7a136023ef77a4993c55a583c7b3465645",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "04e88b3a8a36cab21a0f83195045298d69e2195af7dc6466cec300ebabcc1a8d",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "deliverables/stage-a/APEX-PD-001-StageA-rev2.pdf",
+      "sha256": "04e88b3a8a36cab21a0f83195045298d69e2195af7dc6466cec300ebabcc1a8d",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "b6f5bde9440077177120fd20cf1634a5f3c7a013e017a5c17849ed41d9782bdf",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "deliverables/stage-a/APEX-PD-001-StageA-rev3.html",
+      "sha256": "b6f5bde9440077177120fd20cf1634a5f3c7a013e017a5c17849ed41d9782bdf",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "778871580f2e95f97e8e834484fae92a2f3b7d3d62039569401056ff6282b8e4",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "deliverables/stage-a/APEX-PD-001-StageA-rev3.pdf",
+      "sha256": "778871580f2e95f97e8e834484fae92a2f3b7d3d62039569401056ff6282b8e4",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "b6f5bde9440077177120fd20cf1634a5f3c7a013e017a5c17849ed41d9782bdf",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "deliverables/stage-a/APEX-PD-001-StageA-rev4.1.html",
+      "sha256": "b6f5bde9440077177120fd20cf1634a5f3c7a013e017a5c17849ed41d9782bdf",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "c1ac649be3f7c081f9ded7fbc703b9bb5ca4da4882ff1d13a611793f1c921c76",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "deliverables/stage-a/APEX-PD-001-StageA-rev4.2.html",
+      "sha256": "c1ac649be3f7c081f9ded7fbc703b9bb5ca4da4882ff1d13a611793f1c921c76",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "db345fc882671f3e19ed98d140721d842d143c6a987c4a46b742eb7cbb216e41",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "deliverables/stage-a/APEX-PD-001-StageA-rev4.3.html",
+      "sha256": "db345fc882671f3e19ed98d140721d842d143c6a987c4a46b742eb7cbb216e41",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "8cd21b5a94e67a5bf7dca02ff757427299c8347d88fe8b22f8f6b010f229b410",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "deliverables/stage-a/build.py",
+      "sha256": "8cd21b5a94e67a5bf7dca02ff757427299c8347d88fe8b22f8f6b010f229b410",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "3ca2ab1c91dc1ab16521da04cf041ff860ec761c1d7ef7e2b64ac9be9962eb90",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "deliverables/stage-a/src/part1.md",
+      "sha256": "3ca2ab1c91dc1ab16521da04cf041ff860ec761c1d7ef7e2b64ac9be9962eb90",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "255b4399deb75674a021a0e2114589ff8db3b5a3140c46926b5225a936157498",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "deliverables/stage-a/src/part2.md",
+      "sha256": "255b4399deb75674a021a0e2114589ff8db3b5a3140c46926b5225a936157498",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "4962fec3848a698a95a5df93c43843770350e96400960a70f0a72d6ad99fe842",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "deliverables/stage-a/src/part3.md",
+      "sha256": "4962fec3848a698a95a5df93c43843770350e96400960a70f0a72d6ad99fe842",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "cf1e15e585a8b62c3b30fcf476b0bcba6b6f5e28f17117103d05375a0543a4f6",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "design/trust-boundary-review-v1.0.0/BROKER_EVIDENCE_FEASIBILITY.md",
+      "sha256": "cf1e15e585a8b62c3b30fcf476b0bcba6b6f5e28f17117103d05375a0543a4f6",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "7c1a4896de14923c4090205db097fe6a8824b8190b89390e57624e05d6f56804",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "design/trust-boundary-review-v1.0.0/CONTROL_REQUIREMENTS.md",
+      "sha256": "7c1a4896de14923c4090205db097fe6a8824b8190b89390e57624e05d6f56804",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "dab71f471acc8a2bafebacf2b60db5d3ac9034e53f95497cbf99cc90a546ff27",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "design/trust-boundary-review-v1.0.0/DESIGN_VERIFICATION_REPORT.md",
+      "sha256": "dab71f471acc8a2bafebacf2b60db5d3ac9034e53f95497cbf99cc90a546ff27",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "cdd80b74326a3c8c703f17e1f793fad19955276b1457aae7a061591d6ca8bcea",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "design/trust-boundary-review-v1.0.0/IMPLEMENTATION_SEQUENCE.md",
+      "sha256": "cdd80b74326a3c8c703f17e1f793fad19955276b1457aae7a061591d6ca8bcea",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "52f8f8414cb9f1f9a059134289f4f703bfe02a819ffc1e0468ead9ee48b5c850",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "design/trust-boundary-review-v1.0.0/MA_FINDINGS_TRACEABILITY.md",
+      "sha256": "52f8f8414cb9f1f9a059134289f4f703bfe02a819ffc1e0468ead9ee48b5c850",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "ac4774086d66d28ecddc1977c7488da1de2882999f5f4085eaf8415ad8b5b73f",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "design/trust-boundary-review-v1.0.0/OPEN_DECISIONS.md",
+      "sha256": "ac4774086d66d28ecddc1977c7488da1de2882999f5f4085eaf8415ad8b5b73f",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "7e7591bb3b285acc927fc01891a2e8ca818431e886628e9ee05f53641be2310b",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "design/trust-boundary-review-v1.0.0/THREAT_MODEL.md",
+      "sha256": "7e7591bb3b285acc927fc01891a2e8ca818431e886628e9ee05f53641be2310b",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "38682a4b294ef1f9789ca70843eab4493ec2ea98cf6dcf6c15554b4467f708e1",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "design/trust-boundary-review-v1.0.0/TRUST_BOUNDARY_DESIGN.md",
+      "sha256": "38682a4b294ef1f9789ca70843eab4493ec2ea98cf6dcf6c15554b4467f708e1",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "6392863851b915cc73d5a6e40fc878a92861114e98e2ec2db35ae424c1d592bd",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "dist/APEX-1M-Foundation-Remediated-v0.4.0.zip",
+      "sha256": "6392863851b915cc73d5a6e40fc878a92861114e98e2ec2db35ae424c1d592bd",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "bf4dc0555928a3facf67b3370001388d4b65e69a071c339f8b201310bde4486a",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "requirements-ci.txt",
+      "sha256": "bf4dc0555928a3facf67b3370001388d4b65e69a071c339f8b201310bde4486a",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "35da9587ddcdf2f12064f3acbf4ea353246673441e3dc5f4f0af92968ed2248a",
+      "classification": "PROTECTED",
+      "group": "protected_project_file",
+      "path": "requirements.txt",
+      "sha256": "35da9587ddcdf2f12064f3acbf4ea353246673441e3dc5f4f0af92968ed2248a",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "064dcf0c0c6493078c9c08f6ac1bdd7d18d5b80555fdcde148ac78f56a314bb7",
+      "classification": "PROTECTED",
+      "group": "protected_application_tests",
+      "path": "tests/test_apex_remediation_regressions.py",
+      "sha256": "064dcf0c0c6493078c9c08f6ac1bdd7d18d5b80555fdcde148ac78f56a314bb7",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "4ac94740d6023840a1ab97962c74dd41eb58184151f9f40ec58b4aef96e18c9e",
+      "classification": "PROTECTED",
+      "group": "protected_application_tests",
+      "path": "tests/test_capital_protection_patch.py",
+      "sha256": "4ac94740d6023840a1ab97962c74dd41eb58184151f9f40ec58b4aef96e18c9e",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "f7b39398a4a5546b5e673a9cbfbf43a5ee47c352ded388de508cc7db628db741",
+      "classification": "PROTECTED",
+      "group": "protected_application_tests",
+      "path": "tests/test_risk_and_idempotency.py",
+      "sha256": "f7b39398a4a5546b5e673a9cbfbf43a5ee47c352ded388de508cc7db628db741",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "70e82ca1e6e3d72b603ff7d527acbb307e038323761290c41aac8c8a782e518d",
+      "classification": "PROTECTED",
+      "group": "protected_application_tests",
+      "path": "tests/test_v040_remediation_regressions.py",
+      "sha256": "70e82ca1e6e3d72b603ff7d527acbb307e038323761290c41aac8c8a782e518d",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "6311bff8de8233d335dd31ab3830238fb6ab5ff0f22efc499c73706942930b2a",
+      "classification": "PROTECTED",
+      "group": "protected_audit_or_tool",
+      "path": "tools/documentation_arithmetic_audit.py",
+      "sha256": "6311bff8de8233d335dd31ab3830238fb6ab5ff0f22efc499c73706942930b2a",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "b91b8f4f017c59f214ebe3f970edc014927afe7c71db646d130c3e9addf8911f",
+      "classification": "PROTECTED",
+      "group": "protected_audit_or_tool",
+      "path": "tools/documentation_audit.py",
+      "sha256": "b91b8f4f017c59f214ebe3f970edc014927afe7c71db646d130c3e9addf8911f",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "a9e37f05ecf70b414d883f8906ea98f4deaf3993a1e717f20a4f7c2699fc672a",
+      "classification": "PROTECTED",
+      "group": "protected_audit_or_tool",
+      "path": "tools/revision43_documentation_audit.py",
+      "sha256": "a9e37f05ecf70b414d883f8906ea98f4deaf3993a1e717f20a4f7c2699fc672a",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "52e19eced3f9a3a934eeec471606da236e02449ff65846125a312cfa7a8248ff",
+      "classification": "PROTECTED",
+      "group": "protected_audit_or_tool",
+      "path": "tools/static_audit.py",
+      "sha256": "52e19eced3f9a3a934eeec471606da236e02449ff65846125a312cfa7a8248ff",
+      "source_version": "Revision 4.3 baseline",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "9b93076c2c5d657bda904eb39a92ec53f9f38563e11566513ce870ae0dc43de2",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/ARCHITECTURE.md",
+      "sha256": "9b93076c2c5d657bda904eb39a92ec53f9f38563e11566513ce870ae0dc43de2",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "cfacaafa13bbac4b58770d2a914ea0ca044acacfc1e4f173352388eaba1fcc15",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/BASELINE_INVENTORY.md",
+      "sha256": "cfacaafa13bbac4b58770d2a914ea0ca044acacfc1e4f173352388eaba1fcc15",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "d97d19319fa19c3ed547be813daf4a882867500037e2e4037c96f029a4747fec",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/CHANGE_MANIFEST.md",
+      "sha256": "d97d19319fa19c3ed547be813daf4a882867500037e2e4037c96f029a4747fec",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "2802a0ac6485bc42d55ba7394c91e44132d7b27405441777dfd28d1ee1d4d916",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/README.md",
+      "sha256": "2802a0ac6485bc42d55ba7394c91e44132d7b27405441777dfd28d1ee1d4d916",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "d2c186a0d9abdac731c181f0ea14211edee0b11fb9da90d6afcb64dc1fb8e358",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/REQUIREMENT_TRACEABILITY.md",
+      "sha256": "d2c186a0d9abdac731c181f0ea14211edee0b11fb9da90d6afcb64dc1fb8e358",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "3545eb499817255dc5f38565feade53bfa0bc3a111e7eb52c51d9fdc5868fd9b",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/SCOPE_AND_SAFETY.md",
+      "sha256": "3545eb499817255dc5f38565feade53bfa0bc3a111e7eb52c51d9fdc5868fd9b",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "cb0fc1b2d22e0b35ad8ea76bb0b2052e2f19c0756b347054c5e08db277779580",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/SECURITY_LIMITATIONS.md",
+      "sha256": "cb0fc1b2d22e0b35ad8ea76bb0b2052e2f19c0756b347054c5e08db277779580",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "ef0b91116c412c63c6932a6dfd63540606af23c0a285c9b3561be9877cb8279e",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/TEST_CATALOG.md",
+      "sha256": "ef0b91116c412c63c6932a6dfd63540606af23c0a285c9b3561be9877cb8279e",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "2e036846db1414da9ca9867e8f9cde68dff3691853648c17efddeebce5e67087",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/TEST_RESULTS.md",
+      "sha256": "2e036846db1414da9ca9867e8f9cde68dff3691853648c17efddeebce5e67087",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "c9de375b1346491fef0fdad0d3962c6b5112a0dad9ed9d4b02eb06001df637ac",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/THREAT_SCENARIOS.md",
+      "sha256": "c9de375b1346491fef0fdad0d3962c6b5112a0dad9ed9d4b02eb06001df637ac",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/fixtures/conflicting/.gitkeep",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/fixtures/incomplete/.gitkeep",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/fixtures/invalid/.gitkeep",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/fixtures/replayed/.gitkeep",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/fixtures/stale/.gitkeep",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/fixtures/tampered/.gitkeep",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/fixtures/valid/.gitkeep",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "e70652f42480719ae90ea2efc8923fc148fc4f865e1b275ee6aa2d0057c8d1d7",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/harness/__init__.py",
+      "sha256": "e70652f42480719ae90ea2efc8923fc148fc4f865e1b275ee6aa2d0057c8d1d7",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "213c9bde680db9a2bd1169806bd30487e869b8378ecd592ae44e20d1cb3af09d",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/harness/account_binding_validator.py",
+      "sha256": "213c9bde680db9a2bd1169806bd30487e869b8378ecd592ae44e20d1cb3af09d",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "f97ebb563b758d0aa08a75891e1bb701ed214699e37ccc861823896982d66315",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/harness/audit_integrity_scenarios.py",
+      "sha256": "f97ebb563b758d0aa08a75891e1bb701ed214699e37ccc861823896982d66315",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "74e6c59ebb8ef02ef5eb9b49d18d1432d6fc55abd3cba06dcfc5d748701ae079",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/harness/completeness_validator.py",
+      "sha256": "74e6c59ebb8ef02ef5eb9b49d18d1432d6fc55abd3cba06dcfc5d748701ae079",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "1f7e1276bdcdb8f16971cd5fa5f5832955111fbaf4357c7a6bfd7adea292a420",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/harness/cost_validation.py",
+      "sha256": "1f7e1276bdcdb8f16971cd5fa5f5832955111fbaf4357c7a6bfd7adea292a420",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "06ba24b807f14acb41b52af91fdb470e45121724c72044e1d37081e5878d9aa4",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/harness/decision_engine.py",
+      "sha256": "06ba24b807f14acb41b52af91fdb470e45121724c72044e1d37081e5878d9aa4",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "803b87887f45ae89494219d78928f49cad13fdcdeeaa8e55984056126153062e",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/harness/drawdown_scenarios.py",
+      "sha256": "803b87887f45ae89494219d78928f49cad13fdcdeeaa8e55984056126153062e",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "227ffeaa1147bdda615ae756f1377c8b756aa80c8a9ba9fc168a37638a8d5700",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/harness/evidence_classifier.py",
+      "sha256": "227ffeaa1147bdda615ae756f1377c8b756aa80c8a9ba9fc168a37638a8d5700",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "03288c3b272b38711329359c5d526e39ebc90dd413d320bd80a4f61ddea15b83",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/harness/evidence_validator.py",
+      "sha256": "03288c3b272b38711329359c5d526e39ebc90dd413d320bd80a4f61ddea15b83",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "2acebd45b9ef8d35bc6bdf7f20fc17d7cbc793ebab6ce814f0bae4dd289a5a94",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/harness/freshness_validator.py",
+      "sha256": "2acebd45b9ef8d35bc6bdf7f20fc17d7cbc793ebab6ce814f0bae4dd289a5a94",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "f2241698ff0cef0cbfce16133eaff3fc371a75fd317cab393c256792e60ab66b",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/harness/models.py",
+      "sha256": "f2241698ff0cef0cbfce16133eaff3fc371a75fd317cab393c256792e60ab66b",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "1cab69a98e2ba655ce9140e39009fa57ad2719c34997c6430828ef2ab918b955",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/harness/position_scenarios.py",
+      "sha256": "1cab69a98e2ba655ce9140e39009fa57ad2719c34997c6430828ef2ab918b955",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "7ebb9ff9c55181d4e8bc12dd7e6df0ac904a69a1601c82dc222f74645fc4b71b",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/harness/reservation_scenarios.py",
+      "sha256": "7ebb9ff9c55181d4e8bc12dd7e6df0ac904a69a1601c82dc222f74645fc4b71b",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "9b25aebfb4718de4173e2b5185b11883196e01640ef152deaa0793d24923e4fc",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/harness/rollover_scenarios.py",
+      "sha256": "9b25aebfb4718de4173e2b5185b11883196e01640ef152deaa0793d24923e4fc",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "13cfeef3269158aee812104440469a1fa341be81bec72bd1b272ce851bcfa74d",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/harness/scenario_catalog.py",
+      "sha256": "13cfeef3269158aee812104440469a1fa341be81bec72bd1b272ce851bcfa74d",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "c52ec85dfbca3a44de65d65ceeb2c8a058179e3c5b76624e0ff7cc267b988e01",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/harness/sequence_validator.py",
+      "sha256": "c52ec85dfbca3a44de65d65ceeb2c8a058179e3c5b76624e0ff7cc267b988e01",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "40aa459c0fb9a91b7100591e1e1a5e5abf1b3132ab7223bd0bbe1a247e8d0070",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/harness/synthetic_factory.py",
+      "sha256": "40aa459c0fb9a91b7100591e1e1a5e5abf1b3132ab7223bd0bbe1a247e8d0070",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/reports/.gitkeep",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "db4f298c283582289a97814d95fc30dc422a1643cf1509d84b07e72040a89b75",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/reports/CHANGE_MANIFEST.sha256",
+      "sha256": "db4f298c283582289a97814d95fc30dc422a1643cf1509d84b07e72040a89b75",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "318cdaaa1f50a921beb2c1001da6958358457f82d5801f291f0c126de7ad4276",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/reports/isolation-results.json",
+      "sha256": "318cdaaa1f50a921beb2c1001da6958358457f82d5801f291f0c126de7ad4276",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "47e0b8dc466385056ade7aea624f4219856f41ebe4700b8510c28ca3e5aa0d3b",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/reports/regression-results.json",
+      "sha256": "47e0b8dc466385056ade7aea624f4219856f41ebe4700b8510c28ca3e5aa0d3b",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "28dff6d72611a10c3249bcaa7b171937e236b28cda43d00c5e5af32411a72019",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/reports/test-results.json",
+      "sha256": "28dff6d72611a10c3249bcaa7b171937e236b28cda43d00c5e5af32411a72019",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "61d917466d000f076e8c5ed631cbc461fbb128df7dc8b8dfc89aed11143b7a1e",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/tests/conftest.py",
+      "sha256": "61d917466d000f076e8c5ed631cbc461fbb128df7dc8b8dfc89aed11143b7a1e",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "028be1e1c17aa6cc7f219b13565bc3294838d83ffc579f70d69048ef927d2cd4",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/tests/test_account_binding.py",
+      "sha256": "028be1e1c17aa6cc7f219b13565bc3294838d83ffc579f70d69048ef927d2cd4",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "4640af391919ff9080fdd6f600a27b20aae040c9bea61f0283f7aa6c3d011963",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/tests/test_broker_date_rollover.py",
+      "sha256": "4640af391919ff9080fdd6f600a27b20aae040c9bea61f0283f7aa6c3d011963",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "b229c3b67d1142d25acb32778d4d83ae3f0eead4de8f98f446ab433256ffa471",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/tests/test_capital_protection.py",
+      "sha256": "b229c3b67d1142d25acb32778d4d83ae3f0eead4de8f98f446ab433256ffa471",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "647d5797dcd890aa920c933cdce60498a380468d1e470a534d069a379043441b",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/tests/test_determinism.py",
+      "sha256": "647d5797dcd890aa920c933cdce60498a380468d1e470a534d069a379043441b",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "b49690c246245513dd6ecdce02f7ebc5368a93aa20cb0c010636df0a90e0fbe9",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/tests/test_drawdown_integrity.py",
+      "sha256": "b49690c246245513dd6ecdce02f7ebc5368a93aa20cb0c010636df0a90e0fbe9",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "04b110ab5a6ced51ba30fcc683cd4c0a8810d23c61aa6548ad3c8f0eddc83837",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/tests/test_evidence_classification.py",
+      "sha256": "04b110ab5a6ced51ba30fcc683cd4c0a8810d23c61aa6548ad3c8f0eddc83837",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "a1bcd70b6963fb185bc4d26cc37cf1c92e5f748bed1e67b9fa89ae1d1d8eeba2",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/tests/test_fail_closed_behavior.py",
+      "sha256": "a1bcd70b6963fb185bc4d26cc37cf1c92e5f748bed1e67b9fa89ae1d1d8eeba2",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "953487e21a38ad1b2f24f29751029145db5420abef9ab61e108f4f5bee800ea2",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/tests/test_freshness.py",
+      "sha256": "953487e21a38ad1b2f24f29751029145db5420abef9ab61e108f4f5bee800ea2",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "c0f9941a87be93ce98a864475fe498dde3e98e394833ce4eb1f543801b76e8ab",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/tests/test_hmac_boundaries.py",
+      "sha256": "c0f9941a87be93ce98a864475fe498dde3e98e394833ce4eb1f543801b76e8ab",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "4a6e005ba67489c4dc817d44fb9dcf81e212d466d52779f464831f5120f52aab",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/tests/test_position_ownership.py",
+      "sha256": "4a6e005ba67489c4dc817d44fb9dcf81e212d466d52779f464831f5120f52aab",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "a32395ca3b9c8d61a2c4a7c43474bcfebf34a398e7f80b6df656921df2370c25",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/tests/test_reservation_reconciliation.py",
+      "sha256": "a32395ca3b9c8d61a2c4a7c43474bcfebf34a398e7f80b6df656921df2370c25",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "6c8fb7a9822a8a3a65d9846f30c21dffd069707728c992f2473d974d5afc47f0",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/tests/test_sequence_replay.py",
+      "sha256": "6c8fb7a9822a8a3a65d9846f30c21dffd069707728c992f2473d974d5afc47f0",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "c6a7e9213c2d85b8d778515bf8bf05f2b3c374ece9afc051aaf8e01f54ea1610",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/tests/test_snapshot_completeness.py",
+      "sha256": "c6a7e9213c2d85b8d778515bf8bf05f2b3c374ece9afc051aaf8e01f54ea1610",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "c8219e6528675ebf4ca6f7ef16647e077ddf08a4ba178c4201888ddf96da5d8f",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/tests/test_symbol_cost_consistency.py",
+      "sha256": "c8219e6528675ebf4ca6f7ef16647e077ddf08a4ba178c4201888ddf96da5d8f",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "c61b56c69ca98c103d9dcbaf951d1a2b5d0fcc8695b90c373841e6aa80ebeb58",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/tools/generate_report.py",
+      "sha256": "c61b56c69ca98c103d9dcbaf951d1a2b5d0fcc8695b90c373841e6aa80ebeb58",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "aa6040d6ac7a41773e9b07899983c1390baea48cfc6570b72566446359e4f35a",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/tools/run_all.py",
+      "sha256": "aa6040d6ac7a41773e9b07899983c1390baea48cfc6570b72566446359e4f35a",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "439d9d89d7a39ab5c0c38967596d1e987e954fbf3dbc09ca70d10c5fd5cb5384",
+      "classification": "HISTORICAL",
+      "group": "v0.1.0",
+      "path": "trust-validation-harness-v0.1.0/tools/verify_isolation.py",
+      "sha256": "439d9d89d7a39ab5c0c38967596d1e987e954fbf3dbc09ca70d10c5fd5cb5384",
+      "source_version": "trust-validation-harness-v0.1.0",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "77b38f3d7f2c95838f1e5c66a3033105660f79c53cc3aabc9b26b9541b83e80e",
+      "classification": "HISTORICAL",
+      "group": "v0.1.1",
+      "path": "trust-validation-harness-v0.1.1/ARCHITECTURE.md",
+      "sha256": "77b38f3d7f2c95838f1e5c66a3033105660f79c53cc3aabc9b26b9541b83e80e",
+      "source_version": "trust-validation-harness-v0.1.1",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "c821ad985012ff7c0fe354868249f337cc901d527583e12fe604ad7eee6f2058",
+      "classification": "HISTORICAL",
+      "group": "v0.1.1",
+      "path": "trust-validation-harness-v0.1.1/BASELINE_INVENTORY.md",
+      "sha256": "c821ad985012ff7c0fe354868249f337cc901d527583e12fe604ad7eee6f2058",
+      "source_version": "trust-validation-harness-v0.1.1",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "ec0f69a762765dbfe4e67347d860214e6325cf07413bc12feb629cd8a3b0ea1c",
+      "classification": "HISTORICAL",
+      "group": "v0.1.1",
+      "path": "trust-validation-harness-v0.1.1/CHANGE_MANIFEST.md",
+      "sha256": "ec0f69a762765dbfe4e67347d860214e6325cf07413bc12feb629cd8a3b0ea1c",
+      "source_version": "trust-validation-harness-v0.1.1",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "a9fdc014c93748542e543b56bc5229765deca2e1524eda18a1341872a2e442e5",
+      "classification": "HISTORICAL",
+      "group": "v0.1.1",
+      "path": "trust-validation-harness-v0.1.1/README.md",
+      "sha256": "a9fdc014c93748542e543b56bc5229765deca2e1524eda18a1341872a2e442e5",
+      "source_version": "trust-validation-harness-v0.1.1",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "84e7f2e99d0a9d0824461d3759376e715c7adc2221266f2b0db247974f6fd570",
+      "classification": "HISTORICAL",
+      "group": "v0.1.1",
+      "path": "trust-validation-harness-v0.1.1/REMEDIATION_REPORT.md",
+      "sha256": "84e7f2e99d0a9d0824461d3759376e715c7adc2221266f2b0db247974f6fd570",
+      "source_version": "trust-validation-harness-v0.1.1",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "e22152ae6987c7b50d70e880442f3921dc68cfbba8364f80ccc8e0da3a0a94d7",
+      "classification": "HISTORICAL",
+      "group": "v0.1.1",
+      "path": "trust-validation-harness-v0.1.1/SCENARIO_TRACEABILITY.md",
+      "sha256": "e22152ae6987c7b50d70e880442f3921dc68cfbba8364f80ccc8e0da3a0a94d7",
+      "source_version": "trust-validation-harness-v0.1.1",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "866a39fbe312f14449a520e914250e3cf5e36ba565989f4dab567c6db7585fff",
+      "classification": "HISTORICAL",
+      "group": "v0.1.1",
+      "path": "trust-validation-harness-v0.1.1/SECURITY.md",
+      "sha256": "866a39fbe312f14449a520e914250e3cf5e36ba565989f4dab567c6db7585fff",
+      "source_version": "trust-validation-harness-v0.1.1",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "c5d4c996813a16b988b7413f1eb96551268b2bf36217db245616926ca8844467",
+      "classification": "HISTORICAL",
+      "group": "v0.1.1",
+      "path": "trust-validation-harness-v0.1.1/SECURITY_LIMITATIONS.md",
+      "sha256": "c5d4c996813a16b988b7413f1eb96551268b2bf36217db245616926ca8844467",
+      "source_version": "trust-validation-harness-v0.1.1",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "61ed3231f0cd2bef27f34a231357a77cfb74c5065c679f27b774e5ee48769511",
+      "classification": "HISTORICAL",
+      "group": "v0.1.1",
+      "path": "trust-validation-harness-v0.1.1/TEST_CATALOG.md",
+      "sha256": "61ed3231f0cd2bef27f34a231357a77cfb74c5065c679f27b774e5ee48769511",
+      "source_version": "trust-validation-harness-v0.1.1",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "6d21599d627a61079bed5b4a8e318c55821f32504017c71b4bc340512582f80d",
+      "classification": "HISTORICAL",
+      "group": "v0.1.1",
+      "path": "trust-validation-harness-v0.1.1/TEST_RESULTS.md",
+      "sha256": "6d21599d627a61079bed5b4a8e318c55821f32504017c71b4bc340512582f80d",
+      "source_version": "trust-validation-harness-v0.1.1",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "16391695b43cd256d96cc67ff15247b577a9f85d63036457dbb43e72be361842",
+      "classification": "HISTORICAL",
+      "group": "v0.1.1",
+      "path": "trust-validation-harness-v0.1.1/harness/__init__.py",
+      "sha256": "16391695b43cd256d96cc67ff15247b577a9f85d63036457dbb43e72be361842",
+      "source_version": "trust-validation-harness-v0.1.1",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "ab650a3f53c3894d471dd4c7aafbbd95efe3ac2f4f52860fb852ac7e0d0daf80",
+      "classification": "HISTORICAL",
+      "group": "v0.1.1",
+      "path": "trust-validation-harness-v0.1.1/harness/audit.py",
+      "sha256": "ab650a3f53c3894d471dd4c7aafbbd95efe3ac2f4f52860fb852ac7e0d0daf80",
+      "source_version": "trust-validation-harness-v0.1.1",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "7bcde78ed8461293d9a944341a71a3a8c95dc5a330f7dc9c13b7288a83225495",
+      "classification": "HISTORICAL",
+      "group": "v0.1.1",
+      "path": "trust-validation-harness-v0.1.1/harness/completeness.py",
+      "sha256": "7bcde78ed8461293d9a944341a71a3a8c95dc5a330f7dc9c13b7288a83225495",
+      "source_version": "trust-validation-harness-v0.1.1",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "360adfb918100bb6641b1057537fee72f63e7ab5d9345182c1c1121d963fb4fb",
+      "classification": "HISTORICAL",
+      "group": "v0.1.1",
+      "path": "trust-validation-harness-v0.1.1/harness/costs.py",
+      "sha256": "360adfb918100bb6641b1057537fee72f63e7ab5d9345182c1c1121d963fb4fb",
+      "source_version": "trust-validation-harness-v0.1.1",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "f5173089b482436c354916db862394585f9e2d5e478a311271e45a2b02de8ca3",
+      "classification": "HISTORICAL",
+      "group": "v0.1.1",
+      "path": "trust-validation-harness-v0.1.1/harness/freshness.py",
+      "sha256": "f5173089b482436c354916db862394585f9e2d5e478a311271e45a2b02de8ca3",
+      "source_version": "trust-validation-harness-v0.1.1",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "72dc5ec51951d7a4f92ac267a86558d8f9f2ea2b344e74759545f433c0a31484",
+      "classification": "HISTORICAL",
+      "group": "v0.1.1",
+      "path": "trust-validation-harness-v0.1.1/harness/integrity.py",
+      "sha256": "72dc5ec51951d7a4f92ac267a86558d8f9f2ea2b344e74759545f433c0a31484",
+      "source_version": "trust-validation-harness-v0.1.1",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "4b880a8b24519472321b4e3358d9f94a860adf0b88c26edaf39314a77ec2fbc6",
+      "classification": "HISTORICAL",
+      "group": "v0.1.1",
+      "path": "trust-validation-harness-v0.1.1/harness/models.py",
+      "sha256": "4b880a8b24519472321b4e3358d9f94a860adf0b88c26edaf39314a77ec2fbc6",
+      "source_version": "trust-validation-harness-v0.1.1",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "ec4d72e3c6f288a135925bd0fb17ba1be7a88ca713a48e965a20cfa23f54fdb4",
+      "classification": "HISTORICAL",
+      "group": "v0.1.1",
+      "path": "trust-validation-harness-v0.1.1/harness/ownership.py",
+      "sha256": "ec4d72e3c6f288a135925bd0fb17ba1be7a88ca713a48e965a20cfa23f54fdb4",
+      "source_version": "trust-validation-harness-v0.1.1",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "b8ebed55c994c0093d3225f5999c70c053011fd9d2ed2f967315dde44e9b28e1",
+      "classification": "HISTORICAL",
+      "group": "v0.1.1",
+      "path": "trust-validation-harness-v0.1.1/harness/pnl.py",
+      "sha256": "b8ebed55c994c0093d3225f5999c70c053011fd9d2ed2f967315dde44e9b28e1",
+      "source_version": "trust-validation-harness-v0.1.1",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "a64ccca865467c9f1a2ea8d85afc296acaecb7e2085a9a5b20002f10bc7a98f1",
+      "classification": "HISTORICAL",
+      "group": "v0.1.1",
+      "path": "trust-validation-harness-v0.1.1/harness/reservation.py",
+      "sha256": "a64ccca865467c9f1a2ea8d85afc296acaecb7e2085a9a5b20002f10bc7a98f1",
+      "source_version": "trust-validation-harness-v0.1.1",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "1ea8e1bcee2fd7dccc18ec06a94486205a5e7c582193663d43be4424925acd81",
+      "classification": "HISTORICAL",
+      "group": "v0.1.1",
+      "path": "trust-validation-harness-v0.1.1/harness/rollover.py",
+      "sha256": "1ea8e1bcee2fd7dccc18ec06a94486205a5e7c582193663d43be4424925acd81",
+      "source_version": "trust-validation-harness-v0.1.1",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "f70f826b27b6708b69255842bc81c488527853c399716bb301bea2fe7990c22b",
+      "classification": "HISTORICAL",
+      "group": "v0.1.1",
+      "path": "trust-validation-harness-v0.1.1/harness/scenario_catalog.py",
+      "sha256": "f70f826b27b6708b69255842bc81c488527853c399716bb301bea2fe7990c22b",
+      "source_version": "trust-validation-harness-v0.1.1",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "33837e4f50003d361a8ab9ad04b1b057f2182a9703ad5479afa39c5a69747765",
+      "classification": "HISTORICAL",
+      "group": "v0.1.1",
+      "path": "trust-validation-harness-v0.1.1/harness/sequence_store.py",
+      "sha256": "33837e4f50003d361a8ab9ad04b1b057f2182a9703ad5479afa39c5a69747765",
+      "source_version": "trust-validation-harness-v0.1.1",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "713d37ce674336a7b3d4a5e63f6e2c5585cb4e2ae6e191127de522398810d49f",
+      "classification": "HISTORICAL",
+      "group": "v0.1.1",
+      "path": "trust-validation-harness-v0.1.1/harness/synthetic_factory.py",
+      "sha256": "713d37ce674336a7b3d4a5e63f6e2c5585cb4e2ae6e191127de522398810d49f",
+      "source_version": "trust-validation-harness-v0.1.1",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "ec0f69a762765dbfe4e67347d860214e6325cf07413bc12feb629cd8a3b0ea1c",
+      "classification": "HISTORICAL",
+      "group": "v0.1.1",
+      "path": "trust-validation-harness-v0.1.1/reports/CHANGE_MANIFEST.md",
+      "sha256": "ec0f69a762765dbfe4e67347d860214e6325cf07413bc12feb629cd8a3b0ea1c",
+      "source_version": "trust-validation-harness-v0.1.1",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "0149df0a0fe79d07d90951b02aafe6f02d57223a8f22ceb404346eb8fdc42164",
+      "classification": "HISTORICAL",
+      "group": "v0.1.1",
+      "path": "trust-validation-harness-v0.1.1/reports/CHANGE_MANIFEST.sha256",
+      "sha256": "0149df0a0fe79d07d90951b02aafe6f02d57223a8f22ceb404346eb8fdc42164",
+      "source_version": "trust-validation-harness-v0.1.1",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "49af725cf86a2e765c86e8d5404a68c864193098f31fbc9359af53bc54fc4a52",
+      "classification": "HISTORICAL",
+      "group": "v0.1.1",
+      "path": "trust-validation-harness-v0.1.1/reports/isolation-results.json",
+      "sha256": "49af725cf86a2e765c86e8d5404a68c864193098f31fbc9359af53bc54fc4a52",
+      "source_version": "trust-validation-harness-v0.1.1",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "44225a273c0bb661ec5c215c282f076a3633938ab5b8b9226b6c68311a189978",
+      "classification": "HISTORICAL",
+      "group": "v0.1.1",
+      "path": "trust-validation-harness-v0.1.1/reports/pytest-results.xml",
+      "sha256": "44225a273c0bb661ec5c215c282f076a3633938ab5b8b9226b6c68311a189978",
+      "source_version": "trust-validation-harness-v0.1.1",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "74df1648afe8e3fb80c5f3040f2132a9c0d88359cea69b737f125dd0310fad5a",
+      "classification": "HISTORICAL",
+      "group": "v0.1.1",
+      "path": "trust-validation-harness-v0.1.1/reports/test-results.json",
+      "sha256": "74df1648afe8e3fb80c5f3040f2132a9c0d88359cea69b737f125dd0310fad5a",
+      "source_version": "trust-validation-harness-v0.1.1",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "33aefaf7de26784040993f95b48c7c80a0d88a6de527a9badf8aaa45fde868e9",
+      "classification": "HISTORICAL",
+      "group": "v0.1.1",
+      "path": "trust-validation-harness-v0.1.1/tests/conftest.py",
+      "sha256": "33aefaf7de26784040993f95b48c7c80a0d88a6de527a9badf8aaa45fde868e9",
+      "source_version": "trust-validation-harness-v0.1.1",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "56ab2badaadda34e4e63059f7dd00ed94be4208e2b721d1ed04d6ff4bf0a3835",
+      "classification": "HISTORICAL",
+      "group": "v0.1.1",
+      "path": "trust-validation-harness-v0.1.1/tests/test_scenarios.py",
+      "sha256": "56ab2badaadda34e4e63059f7dd00ed94be4208e2b721d1ed04d6ff4bf0a3835",
+      "source_version": "trust-validation-harness-v0.1.1",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "63e05fe5ee6315fb4700817904c640122e5a9c25288ba9b519d23c04f9a79dd4",
+      "classification": "HISTORICAL",
+      "group": "v0.1.1",
+      "path": "trust-validation-harness-v0.1.1/tools/manifest.py",
+      "sha256": "63e05fe5ee6315fb4700817904c640122e5a9c25288ba9b519d23c04f9a79dd4",
+      "source_version": "trust-validation-harness-v0.1.1",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "32e237ce3dede0812030bff686c68ef661e54edd11786f1ab03eeeb28b732829",
+      "classification": "HISTORICAL",
+      "group": "v0.1.1",
+      "path": "trust-validation-harness-v0.1.1/tools/run_all.py",
+      "sha256": "32e237ce3dede0812030bff686c68ef661e54edd11786f1ab03eeeb28b732829",
+      "source_version": "trust-validation-harness-v0.1.1",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "196eb3f0ca71725f692414b347350a499d0d9bdbe36d9ca6d0ce431b0797a68f",
+      "classification": "HISTORICAL",
+      "group": "v0.1.1",
+      "path": "trust-validation-harness-v0.1.1/tools/static_audit.py",
+      "sha256": "196eb3f0ca71725f692414b347350a499d0d9bdbe36d9ca6d0ce431b0797a68f",
+      "source_version": "trust-validation-harness-v0.1.1",
+      "verification": "MATCH"
+    },
+    {
+      "actual_sha256": "03aea8b474ff7cd731a9f3650bb81bafe0b8e6fed923680a275a2718a7d7b15f",
+      "classification": "HISTORICAL",
+      "group": "v0.1.1",
+      "path": "trust-validation-harness-v0.1.1/tools/verify_isolation.py",
+      "sha256": "03aea8b474ff7cd731a9f3650bb81bafe0b8e6fed923680a275a2718a7d7b15f",
+      "source_version": "trust-validation-harness-v0.1.1",
+      "verification": "MATCH"
+    }
+  ],
+  "project_revision": "cab784cb213a55789d287deed357c72f54d633d7",
+  "schema_version": "1",
+  "summary": {
+    "historical_v0_1_0": 57,
+    "historical_v0_1_1": 35,
+    "mismatches": 0,
+    "protected": 196
+  },
+  "trust_boundary_design": "v1.0.0"
+}

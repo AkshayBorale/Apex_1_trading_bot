@@ -1,0 +1,3 @@
+timestamp,symbol,bid,ask,sequence
+2026-01-01T12:00:00Z,EURUSD,1.1000,1.1002,1
+2026-01-01T12:00:01Z,EURUSD,1.1001,1.1003,2

@@ -1,0 +1,36 @@
+APEX-1M Strategy Engine v1.0.1 — Git branch and working-tree report
+Generated from /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot
+
+Branch: feature/market-data-engine-v1.0.0
+
+Change control: no commit, no push, no merge, no branch change, no reset.
+Execution mode: OFFLINE / SHADOW_SIM ONLY. G1 BLOCKED. Phase 2.3 NOT AUTHORIZED.
+
+Pre-existing unrelated entries (present before this milestone, preserved untouched):
+  M .DS_Store
+  D APEX-1M-Foundation-Remediated-v0.3.0.zip
+
+New / changed paths for this milestone (untracked until the user chooses to commit):
+  ?? APEX-1M-Foundation-Remediated-v0.3.0/STRATEGY_ARCHITECTURE.md
+  ?? APEX-1M-Foundation-Remediated-v0.3.0/STRATEGY_CONFIGURATION.md
+  ?? APEX-1M-Foundation-Remediated-v0.3.0/STRATEGY_API_INTEGRATION.md
+  ?? APEX-1M-Foundation-Remediated-v0.3.0/STRATEGY_DECISION_CODES.md
+  ?? APEX-1M-Foundation-Remediated-v0.3.0/STRATEGY_TEST_REPORT.md
+  ?? APEX-1M-Foundation-Remediated-v0.3.0/STRATEGY_CHANGE_SUMMARY.md
+  ?? APEX-1M-Foundation-Remediated-v0.3.0/STRATEGY_REMEDIATION_REPORT_V101.md
+  ?? APEX-1M-Foundation-Remediated-v0.3.0/STRATEGY_SYNTHETIC_REPLAY_COMPARISON_V101.md
+  ?? APEX-1M-Foundation-Remediated-v0.3.0/STRATEGY_PROTECTED_HASH_COMPARISON_V101.md
+  ?? APEX-1M-Foundation-Remediated-v0.3.0/STRATEGY_V101_PACKAGE_SHA256.txt
+  ?? APEX-1M-Foundation-Remediated-v0.3.0/STRATEGY_SHA256.txt          (v1.0.0 manifest, retained)
+  ?? APEX-1M-Foundation-Remediated-v0.3.0/app/strategy/
+  ?? APEX-1M-Foundation-Remediated-v0.3.0/tests/strategy/
+  ?? APEX-1M-Foundation-Remediated-v0.3.0/tools/build_strategy_package.py
+  ?? APEX-1M-Foundation-Remediated-v0.3.0/tools/strategy_probe.py
+  ?? APEX-1M-Foundation-Remediated-v0.3.0/tools/strategy_synthetic_replay.py
+  ?? APEX-1M-Foundation-Remediated-v0.3.0/tools/strategy_documentation_audit.py
+  ?? APEX-1M-Foundation-Remediated-v0.3.0/reports/
+  ?? APEX-1M-Strategy-Engine-v1.0.0.zip
+  ?? APEX-1M-Strategy-Engine-v1.0.1.zip
+
+Protected files: all 13 byte-identical to baseline (see
+STRATEGY_PROTECTED_HASH_COMPARISON_V101.md).

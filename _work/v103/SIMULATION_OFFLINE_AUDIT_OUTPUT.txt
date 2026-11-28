@@ -1,0 +1,2 @@
+TRADE SIMULATION OFFLINE AUDIT: PASS (8 modules; no broker/network/execution/clock)
+STATIC AUDIT: PASS (81 app modules parsed; offline boundary and migration call graph clean)

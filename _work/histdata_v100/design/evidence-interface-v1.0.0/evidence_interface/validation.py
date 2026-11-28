@@ -1,0 +1,118 @@
+"""Point-of-consumption validator. Success authorizes synthetic tests only."""
+import hashlib
+from datetime import datetime, timezone
+from .completeness import completeness_failures
+from .enums import EvidenceClass, FailureCode, Outcome
+from .freshness import freshness_failures
+from .identity import identity_failures
+from .models import ValidationResult
+from .policy import InvalidConfiguration, PolicyRegistry
+from .provenance import provenance_failures
+from .schema import parse_envelope, surface_contract
+from .sequence import sequence_failures
+
+_FALLBACK_TIME = "1970-01-01T00:00:00.000000Z"
+
+
+def _result(evidence_id, evidence_class, policy_version, failures, checks, reference, now, diagnostic=None):
+    unique = tuple(dict.fromkeys(failures))
+    accepted = not unique
+    try:
+        stamp = now.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    except (AttributeError, TypeError, ValueError, OverflowError):
+        stamp = _FALLBACK_TIME
+        accepted = False
+        unique = tuple(dict.fromkeys(unique + (FailureCode.INVALID_CONFIGURATION,)))
+    return ValidationResult(Outcome.ACCEPT_FOR_SYNTHETIC_TEST if accepted else Outcome.REJECTED,
+        accepted, evidence_id, evidence_class, policy_version, tuple(checks), unique, reference,
+        any(x in {FailureCode.PERSISTENCE_FAILURE, FailureCode.RECOVERY_REQUIRED,
+                  FailureCode.SEQUENCE_ROLLBACK, FailureCode.TRUSTED_KEY_REVOKED} for x in unique),
+        stamp, diagnostic)
+
+
+def validate_evidence(data, *, expected_identity, policy_registry, policy_version,
+                      prior_state, trust_material=None, now):
+    """Validate exact wire bytes against consuming-operation identity and pinned policy."""
+    try:
+        raw = bytes(data) if isinstance(data, (bytes, bytearray)) else b"invalid-input"
+        reference = hashlib.sha256(raw).hexdigest()[:20]
+    except Exception:
+        reference = "INVALID-INPUT"
+    checks = []
+    try:
+        if not isinstance(policy_registry, PolicyRegistry):
+            raise InvalidConfiguration("trusted policy registry required")
+        policy = policy_registry.get(policy_version)
+        checks.append("PINNED_POLICY")
+        if not isinstance(now, datetime) or now.tzinfo is None or now.utcoffset() is None:
+            return _result(None, None, policy_version, [FailureCode.INVALID_CONFIGURATION], checks, reference, None)
+        envelope, parse_failures = parse_envelope(data, policy)
+        if envelope is None:
+            failures = [FailureCode[x] if x in FailureCode.__members__ else FailureCode.INVALID_SCHEMA for x in parse_failures]
+            return _result(None, None, policy_version, failures, checks, reference, now)
+        checks.append("STRICT_SCHEMA_AND_CONTENT_HASH")
+        contract = surface_contract(envelope.evidence_type)
+        failures = []
+        failures.extend(identity_failures(envelope, expected_identity, contract))
+        checks.append("EXPECTED_IDENTITY")
+        failures.extend(completeness_failures(envelope, policy))
+        checks.append("SURFACE_COMPLETENESS")
+        failures.extend(freshness_failures(envelope, expected_identity, policy, now))
+        checks.append("INDEPENDENT_FRESHNESS_AND_BROKER_DATE")
+        failures.extend(sequence_failures(envelope, prior_state, policy, now))
+        checks.append("STREAM_SEQUENCE_AND_REPLAY_CONTEXT")
+        failures.extend(provenance_failures(envelope, policy, trust_material))
+        checks.append("PROVENANCE_AND_AUTHENTICATION_CLASS")
+        if policy.broker_origin_required and envelope.evidence_class != EvidenceClass.A_BROKER_CRYPTOGRAPHIC:
+            failures.append(FailureCode.UNSUPPORTED_EVIDENCE_CLASS)
+        checks.append("FAIL_CLOSED_TRUST_POLICY")
+        failures = list(dict.fromkeys(failures))
+        return _result(envelope.evidence_id, envelope.evidence_class, policy_version, failures, checks, reference, now)
+    except InvalidConfiguration as exc:
+        return _result(None, None, policy_version if isinstance(policy_version, str) else "UNKNOWN",
+            [FailureCode.INVALID_CONFIGURATION], checks, reference, now, type(exc).__name__)
+    except Exception as exc:
+        # Safe internal diagnostic stores exception type only; raw exception text is not public output.
+        return _result(None, None, policy_version if isinstance(policy_version, str) else "UNKNOWN",
+            [FailureCode.INTERNAL_VALIDATION_ERROR], checks, reference, now, type(exc).__name__)
+
+
+def validate_bundle(envelopes, *, policy_registry, policy_version):
+    """Coherence is checked separately; each evidence still needs point-use validation."""
+    from .freshness import bundle_failures
+    try:
+        return tuple(bundle_failures(envelopes, policy_registry.get(policy_version)))
+    except Exception:
+        return (FailureCode.INTERNAL_VALIDATION_ERROR,)
+
+
+def validate_and_consume_evidence(data, *, expected_identity, policy_registry, policy_version,
+                                  replay_store, trust_material=None, now):
+    """Validate, atomically persist replay state, then return synthetic acceptance."""
+    from dataclasses import replace
+    from .replay import RecoveryRequired
+    try:
+        policy = policy_registry.get(policy_version)
+        if replay_store.recovery_state().value != "READY":
+            return _result(None, None, policy_version, [FailureCode.RECOVERY_REQUIRED], (), "RECOVERY-STATE-NOT-READY", now)
+        envelope, parse_failures = parse_envelope(data, policy)
+        if envelope is None:
+            return _result(None, None, policy_version,
+                [FailureCode[x] if x in FailureCode.__members__ else FailureCode.INVALID_SCHEMA for x in parse_failures],
+                (), "INVALID-ENVELOPE", now)
+        prior = replay_store.prior_state_for(envelope)
+        result = validate_evidence(data, expected_identity=expected_identity,
+            policy_registry=policy_registry, policy_version=policy_version,
+            prior_state=prior, trust_material=trust_material, now=now)
+        if not result.accepted:
+            return result
+        consumed = replay_store.consume(envelope, validated_at=now.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ"))
+        if not consumed.accepted:
+            return replace(result, outcome=Outcome.REJECTED, accepted=False,
+                failed_checks=tuple(dict.fromkeys(result.failed_checks + (consumed.failure,))),
+                recovery_required=consumed.failure in (FailureCode.RECOVERY_REQUIRED, FailureCode.PERSISTENCE_FAILURE))
+        return result
+    except RecoveryRequired:
+        return _result(None, None, policy_version, [FailureCode.RECOVERY_REQUIRED], (), "REPLAY-STATE-UNAVAILABLE", now)
+    except Exception as exc:
+        return _result(None, None, policy_version, [FailureCode.INTERNAL_VALIDATION_ERROR], (), "VALIDATION-PIPELINE-ERROR", now, type(exc).__name__)

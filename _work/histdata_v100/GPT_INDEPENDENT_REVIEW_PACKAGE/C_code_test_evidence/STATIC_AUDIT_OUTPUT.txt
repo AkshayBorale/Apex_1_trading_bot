@@ -1,0 +1,2 @@
+STATIC AUDIT: PASS (6 app modules parsed; offline boundary and migration call graph clean)
+static_audit_exit=0

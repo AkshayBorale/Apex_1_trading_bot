@@ -1,0 +1,8 @@
+{
+  "package": "cryptography",
+  "available": true,
+  "installed_version": "50.0.2",
+  "supported_range": ">=41,<47",
+  "declaration": "design/evidence-interface-v1.0.1/requirements.txt",
+  "installation_performed": false
+}

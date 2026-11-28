@@ -1,0 +1,130 @@
+"""R-04: replay identity is distinct from repeated payload content."""
+import tempfile
+import unittest
+from datetime import datetime,timezone
+from pathlib import Path
+
+from evidence_interface.enums import FailureCode
+from evidence_interface.replay import ReplayStore
+from evidence_interface.validation import validate_and_consume_evidence
+from tests.support import NOW,MemoryAnchor,create_test_keys,expected,make_mapping,registry,seal,synthetic_ready
+from tests.unit.test_completeness import finish
+
+HERE=Path(__file__).resolve().parents[2]
+
+
+def snapshot(sequence,capture,stamp="2026-01-05T12:00:00.000000Z",equity="1000.00",evidence_id=None):
+    m=make_mapping(sequence=sequence,capture_id=capture)
+    m["evidence_id"]=evidence_id or "snapshot-%d"%sequence
+    m["capture_timestamp"]=m["source_timestamp"]=stamp
+    m["query_window_start"]="2026-01-05T11:59:00.000000Z"
+    m["query_window_end"]=stamp
+    m["completion_metadata"]["query_window_start"]=m["query_window_start"]
+    m["completion_metadata"]["query_window_end"]=stamp
+    page=m["completion_metadata"]["pages"][0]
+    page["covered_start"]=m["query_window_start"];page["covered_end"]=stamp
+    m["payload"]["equity"]=equity
+    return finish(m)
+
+
+class UnchangedSnapshotReplayTests(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory(prefix="r04-replay-",dir=str(HERE/"reports"))
+        self.db=Path(self.temp.name)/"state.sqlite";self.cp=Path(self.temp.name)/"state.json";self.anchor=MemoryAnchor()
+        self.store=synthetic_ready(ReplayStore.initialize_synthetic_test_store(self.db,self.cp,anchor=self.anchor))
+        _,_,self.trust=create_test_keys()
+
+    def tearDown(self): self.temp.cleanup()
+
+    def consume(self,raw,capture,now):
+        return validate_and_consume_evidence(raw,expected_identity=expected("account_snapshot",capture=capture),
+            policy_registry=registry(),policy_version="offline-synthetic-v1",replay_store=self.store,
+            trust_material=self.trust,now=now)
+
+    def test_new_capture_with_identical_payload_and_valid_sequence_is_accepted(self):
+        first=snapshot(1,"capture-1","2026-01-05T12:00:00.000000Z")
+        r1=self.consume(first,"capture-1",NOW);self.assertTrue(r1.accepted,r1.failed_checks)
+        self.store=ReplayStore(self.db,self.cp,anchor=self.anchor)
+        second=snapshot(2,"capture-2","2026-01-05T12:00:01.000000Z")
+        r2=self.consume(second,"capture-2",datetime(2026,1,5,12,0,1,tzinfo=timezone.utc))
+        self.assertTrue(r2.accepted,r2.failed_checks)
+        self.store=ReplayStore(self.db,self.cp,anchor=self.anchor)
+        self.assertEqual(self.store.prior_state_for(__import__("evidence_interface.schema",fromlist=["parse_envelope"]).parse_envelope(second, __import__("evidence_interface.policy",fromlist=["reference_policy"]).reference_policy())[0]).high_watermark,2)
+
+    def test_exact_envelope_evidence_id_capture_id_and_old_restart_replay_are_rejected(self):
+        raw=snapshot(1,"capture-1")
+        self.assertTrue(self.consume(raw,"capture-1",NOW).accepted)
+        self.store=ReplayStore(self.db,self.cp,anchor=self.anchor)
+        result=self.consume(raw,"capture-1",datetime(2026,1,5,12,0,1,tzinfo=timezone.utc))
+        self.assertIn(FailureCode.DUPLICATE_EVIDENCE_ID,result.failed_checks)
+        changed_id=snapshot(2,"capture-1","2026-01-05T12:00:02.000000Z",evidence_id="snapshot-new")
+        result=self.consume(changed_id,"capture-1",datetime(2026,1,5,12,0,2,tzinfo=timezone.utc))
+        self.assertIn(FailureCode.DUPLICATE_CAPTURE_ID,result.failed_checks)
+        changed_payload=snapshot(2,"capture-2","2026-01-05T12:00:02.000000Z",equity="1001.00",evidence_id="snapshot-1")
+        result=self.consume(changed_payload,"capture-2",datetime(2026,1,5,12,0,2,tzinfo=timezone.utc))
+        self.assertIn(FailureCode.DUPLICATE_EVIDENCE_ID,result.failed_checks)
+        self.store=ReplayStore(self.db,self.cp,anchor=self.anchor)
+        self.assertEqual(self.store.high_watermark(__import__("evidence_interface.sequence",fromlist=["stream_identity"]).stream_identity(__import__("evidence_interface.schema",fromlist=["parse_envelope"]).parse_envelope(raw,__import__("evidence_interface.policy",fromlist=["reference_policy"]).reference_policy())[0])),1)
+
+    def test_same_payload_with_invalid_sequence_stale_time_or_identity_is_rejected(self):
+        raw=snapshot(1,"capture-1")
+        self.assertTrue(self.consume(raw,"capture-1",NOW).accepted)
+        sequence=snapshot(1,"capture-2","2026-01-05T12:00:01.000000Z",evidence_id="snapshot-seq-reuse")
+        result=self.consume(sequence,"capture-2",datetime(2026,1,5,12,0,1,tzinfo=timezone.utc))
+        self.assertIn(FailureCode.SEQUENCE_ROLLBACK,result.failed_checks)
+        stale=snapshot(2,"capture-2","2026-01-05T11:00:00.000000Z",evidence_id="snapshot-stale")
+        result=self.consume(stale,"capture-2",datetime(2026,1,5,12,0,2,tzinfo=timezone.utc))
+        self.assertIn(FailureCode.STALE_EVIDENCE,result.failed_checks)
+        wrong=expected("account_snapshot",capture="capture-2",account="account-other")
+        _,_,trust=create_test_keys()
+        result=validate_and_consume_evidence(snapshot(2,"capture-2","2026-01-05T12:00:02.000000Z",evidence_id="snapshot-wrong-account"),
+            expected_identity=wrong,policy_registry=registry(),policy_version="offline-synthetic-v1",replay_store=self.store,trust_material=trust,
+            now=datetime(2026,1,5,12,0,2,tzinfo=timezone.utc))
+        self.assertIn(FailureCode.ACCOUNT_MISMATCH,result.failed_checks)
+
+    def test_sequence_gap_is_rejected_and_state_does_not_advance(self):
+        raw=snapshot(1,"capture-1");self.assertTrue(self.consume(raw,"capture-1",NOW).accepted)
+        gap=snapshot(3,"capture-3","2026-01-05T12:00:02.000000Z",evidence_id="snapshot-gap")
+        result=self.consume(gap,"capture-3",datetime(2026,1,5,12,0,2,tzinfo=timezone.utc))
+        self.assertIn(FailureCode.SEQUENCE_GAP,result.failed_checks)
+        self.store=ReplayStore(self.db,self.cp,anchor=self.anchor)
+        parsed=__import__("evidence_interface.schema",fromlist=["parse_envelope"]).parse_envelope(raw,__import__("evidence_interface.policy",fromlist=["reference_policy"]).reference_policy())[0]
+        self.assertEqual(self.store.high_watermark(__import__("evidence_interface.sequence",fromlist=["stream_identity"]).stream_identity(parsed)),1)
+
+    def test_same_payload_with_wrong_server_and_invalid_provenance_is_rejected(self):
+        raw=snapshot(1,"capture-1");self.assertTrue(self.consume(raw,"capture-1",NOW).accepted)
+        m=__import__("json").loads(snapshot(2,"capture-2","2026-01-05T12:00:01.000000Z",evidence_id="wrong-server"))
+        m["server_id"]="server-2";m["content_hash"]="0"*64
+        from evidence_interface.hashing import content_digest
+        from evidence_interface.canonicalization import canonical_json
+        m["content_hash"]=content_digest(m)
+        result=validate_and_consume_evidence(canonical_json(m),expected_identity=expected("account_snapshot",capture="capture-2"),
+            policy_registry=registry(),policy_version="offline-synthetic-v1",replay_store=self.store,trust_material=self.trust,
+            now=datetime(2026,1,5,12,0,1,tzinfo=timezone.utc))
+        self.assertIn(FailureCode.SERVER_MISMATCH,result.failed_checks)
+        m=__import__("json").loads(snapshot(2,"capture-2","2026-01-05T12:00:01.000000Z",evidence_id="class-d"))
+        m["evidence_class"]="D_CALLER_SUPPLIED_UNTRUSTED";m["collector_id"]=None;m["collector_version"]=None;m["content_hash"]=content_digest(m)
+        result=validate_and_consume_evidence(canonical_json(m),expected_identity=expected("account_snapshot",capture="capture-2"),
+            policy_registry=registry(),policy_version="offline-synthetic-v1",replay_store=self.store,trust_material=self.trust,
+            now=datetime(2026,1,5,12,0,1,tzinfo=timezone.utc))
+        self.assertIn(FailureCode.UNTRUSTED_EVIDENCE_CLASS,result.failed_checks)
+
+    def test_concurrent_duplicate_capture_commits_at_most_once(self):
+        from concurrent.futures import ThreadPoolExecutor
+        raw=snapshot(1,"capture-race")
+        def call(_): return self.consume(raw,"capture-race",NOW)
+        with ThreadPoolExecutor(max_workers=8) as pool: results=list(pool.map(call,range(8)))
+        self.assertEqual(sum(r.accepted for r in results),1)
+        self.store=ReplayStore(self.db,self.cp,anchor=self.anchor)
+        parsed=__import__("evidence_interface.schema",fromlist=["parse_envelope"]).parse_envelope(raw,__import__("evidence_interface.policy",fromlist=["reference_policy"]).reference_policy())[0]
+        self.assertEqual(self.store.high_watermark(__import__("evidence_interface.sequence",fromlist=["stream_identity"]).stream_identity(parsed)),1)
+
+    def test_new_id_old_capture_and_new_capture_reused_id_are_both_rejected(self):
+        raw=snapshot(1,"capture-1");self.assertTrue(self.consume(raw,"capture-1",NOW).accepted)
+        new_id_old_capture=snapshot(2,"capture-1","2026-01-05T12:00:01.000000Z",evidence_id="snapshot-new")
+        self.assertIn(FailureCode.DUPLICATE_CAPTURE_ID,self.consume(new_id_old_capture,"capture-1",datetime(2026,1,5,12,0,1,tzinfo=timezone.utc)).failed_checks)
+        old_id_new_capture=snapshot(2,"capture-2","2026-01-05T12:00:01.000000Z",evidence_id="snapshot-1")
+        self.assertIn(FailureCode.DUPLICATE_EVIDENCE_ID,self.consume(old_id_new_capture,"capture-2",datetime(2026,1,5,12,0,1,tzinfo=timezone.utc)).failed_checks)
+
+
+if __name__=="__main__": unittest.main()

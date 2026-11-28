@@ -1,0 +1,22 @@
+# Open Trust Boundary Decisions — v1.0.0
+
+These decisions belong to the project owner and independent reviewer. No answer is presumed.
+
+| ID | Decision needed | Options / consequence | Current safe default |
+|---|---|---|---|
+| OD-01 | Is cryptographic broker-origin authenticity mandatory for any future risk decision? | If yes, require a broker-controlled signing protocol or equivalent independently reviewed source. If no, narrowly specify which local-terminal observation uses are acceptable and their residual risk. | Treat current data as untrusted; no new approval. |
+| OD-02 | What exact broker/server/account identity is supported, and who enrolls/changes it? | Define IDs, privacy-protected persistence, keying and account-switch ceremony. | Any unknown or changed identity blocks and does not inherit old state. |
+| OD-03 | What authoritative definition determines broker trading date, session boundary, timezone, holidays and DST? | Use signed/broker-authoritative calendar if available; otherwise continuous observation may still fail after downtime. | Do not advance or clear daily lock without accepted evidence. |
+| OD-04 | What is “day-start equity” for account-wide and APEX-isolated drawdown? | Equity vs balance, open floating positions, credits, fees, external deposits/withdrawals, APEX allocation and boundary observation must be fixed. | Unknown denominator blocks risk; no plausible-value substitute. |
+| OD-05 | Is a local MT5 collector a sufficient trust source for any bounded use? | Requires an explicit host, terminal, administrator, OS, binary and clock trust assumption. It is not broker-origin proof. | Do not label it authenticated broker evidence. |
+| OD-06 | What establishes completeness of positions, orders and deal history? | Need documented API semantics for pagination, cursors, retention, partial results, eventual consistency, late corrections and query windows. | Any unknown page/status means incomplete; reservations stay. |
+| OD-07 | What is the supported account mode and foreign-position policy? | Hedging/netting, manual activity, baseline EA Magic 1001, APEX Magic 2002, merged position accounting and attribution rules. | Foreign/ambiguous exposure on a relevant symbol blocks. Do not change magic values. |
+| OD-08 | What data retention and privacy controls apply to raw evidence? | Retention, redaction, encryption, access logging, account ID pseudonymization, incident response and deletion requirements. | Store minimum needed; no credentials in logs; explicit access controls required. |
+| OD-09 | What local adversary is in scope? | Ordinary caller only, same-user process, separate service identity, local admin/root, physical attacker, storage snapshot attacker. Stronger threats need external/hardware key custody and anchor. | Do not claim protection against privileged host/database owner. |
+| OD-10 | Where is the audit/checkpoint trust anchor held? | Separate OS account, remote independent service, hardware-backed key, or broker-signed chain. Each changes availability and operations. | Local HMAC only means local integrity detection under key secrecy. |
+| OD-11 | What rollback/recovery authority can clear `RECOVERY_REQUIRED`? | Define two-person review, evidence requirements, account verification, backup generation and immutable recovery record. | Lock remains sticky; no automatic reset on first post-restart snapshot. |
+| OD-12 | Can the broker supply signed snapshots or another origin-verifiable interface? | Require exact versioned docs, key source/rotation/revocation, signed fields, time/sequence/completeness claims and independently validated sample. | Unknown; no broker-origin authenticity claim. |
+| OD-13 | Which instruments/currencies and what economic conversion model are in scope? | Current runtime requires profit currency equal account currency; a future cross-currency path needs explicit conversion source/side/fees/time. | Unsupported/mismatched currency or contract/tick dimensions reject. |
+| OD-14 | Is one SQLite state store acceptable or is multi-store isolation mandatory? | Multi-store adds coordination/recovery complexity and no default cross-file atomicity. | Prefer one authoritative atomic state boundary unless target-host proof justifies partitioning. |
+
+No decision in this file authorizes implementation, broker access, Phase 2.3, or execution. G1 remains BLOCKED; Phase 2.3 remains NOT AUTHORIZED.

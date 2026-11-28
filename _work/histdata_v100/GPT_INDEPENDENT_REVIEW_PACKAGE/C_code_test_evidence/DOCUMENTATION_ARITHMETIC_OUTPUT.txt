@@ -1,0 +1,35 @@
+XAUUSD
+  tick_path=6
+  contract_path=6.00
+  commission=0.0100
+  widening=0.0400
+  slippage=0.0600
+  total=6.1100
+  ceiling=6.11
+BTC
+  tick_path=2.00
+  contract_path=2.00
+  commission=0.122480
+  swap_btc=0.000024
+  swap_usd=1.469760
+  widening=0.0010
+  slippage=0.0020
+  total=3.595240
+  ceiling=3.60
+ETH
+  corrected_tick_value=0.01
+  tick_path_eur=1.00
+  contract_path_eur=1.00
+  historical_wrong_tick_path_eur=0.100
+  price_risk_usd=1.0800
+  commission=0.45
+  swap=0.36
+  fees=0.05
+  widening_eur=0.0340
+  widening_usd=0.036720
+  slippage_eur=0.0450
+  slippage_usd=0.048600
+  total=2.025320
+  ceiling=2.03
+PASS: 3 Decimal fixtures; dual price-risk paths agree; conservative cent ceilings verified
+arithmetic_exit=0

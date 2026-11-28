@@ -1,0 +1,66 @@
+# Changelog
+
+## Documentation Revision 4.3 — 2026-11-25
+
+- Complete documentation/design audit; corrected the ETH illustrative price-risk mismatch. Tick value is now `0.01 EUR/tick/unit`, both price-risk paths equal `1.00 EUR`, and the full example is `$2.02532` rounded upward to `$2.03`.
+- Added deterministic `Decimal` arithmetic checks for XAU, BTC and ETH fixtures without adding application dependencies or editing application tests.
+- Added master findings, blocker, requirements traceability, arithmetic, verification and handover records; reconciled the blocker source of truth and historical report labels.
+- Made explicit that caller-provided reconciliation references, dates, equity, P&L and snapshots do not establish broker evidence. Added design requirements and implementation blockers; no code changes or authorization.
+- Kept application v0.4.0, SHADOW_SIM-only boundary, G1 BLOCKED and Phase 2.3 NOT AUTHORIZED. The folder name v0.3.0 is documented as historical provenance.
+
+## 0.4.0 — consolidated independent-audit remediation
+
+Closes all nine confirmed v0.3.0 audit findings in one cycle.
+
+- Book a closing deal whose logical trade was opened on an earlier broker date; reject a close that
+  predates its entry; persist logical-trade entry provenance. (P1-1)
+- Add `release_reservation_after_reconciliation` and restart support for broker-confirmed-absent claims so a
+  dispatched reservation can no longer deadlock the single slot; release stays audit-linked and
+  evidence-gated, never time-based. (P1-2)
+- Correct the SELL `pnl_realized_estimate()` sign and reject malformed SL/TP geometry. (P2-1)
+- Bound day-start drawdown denominators against observed equity and reject an APEX allocation jump at
+  rollover. (P2-2)
+- Restrict unauthorized rollover gaps to weekends, require an explicit authorization for weekday gaps, and
+  archive the outgoing broker day losslessly. (P2-3)
+- Count unresolved net-negative partial closes toward the loss-streak breaker and block new entries when
+  they exceed the reconciliation window or cross a broker date. (P2-4)
+- Require an explicit, auditable `db_path` for any approval and bind it from positional or keyword calls.
+  (P2-5)
+- Require entry/SL/TP prices to align to the broker tick grid. (P2-6)
+- Use the hardened connection factory (WAL, `synchronous=FULL`, foreign keys, bounded cache) for restart
+  reconciliation. (P2-7)
+- Schema version 8: `daily_risk_state_history` and logical-trade provenance timestamps; three new protected
+  constants. No existing limit relaxed; no test skipped or weakened.
+- Update architecture, capital, schema, function map, audit, security, phase-blocker and test documentation.
+- No XM/MT5, network, VPS, baseline EA, demo/live, or order routing work performed.
+
+## 0.3.0 — consolidated offline remediation
+
+- Reject broker-date rollback without mutating daily risk state; carry loss streak and active cooldown across broker-day rollover and reset the streak on breakeven.
+- Fail closed on malformed risk collections, position snapshots, symbol asset arguments and proposal identity; protect all stale-age limits.
+- Make migrations the sole schema mutation path and move SQLite schema through version 7.
+- Correct close-deal accounting: unknown gross/components remain NULL; typed signed components reconcile exactly to net and persist currency/unit.
+- Add atomic portfolio slot reservation with proposal fingerprint, lease/transition/restart behavior and concurrency regressions.
+- Define mid-price entry/SL/TP semantics; add spread once to conservative sizing; align volume grid to broker minimum.
+- Add position and proposal validation, estimate-only realized PnL naming, audit intent linkage, HMAC chain verification and append-only triggers.
+- Add dependency-free static boundary scanner, pinned CI pytest dependency and offline quality workflow.
+- Update architecture, capital, schema, audit, test, security and release documentation.
+- No XM/MT5, network, VPS, baseline EA, demo/live, or order routing work performed.
+
+## 0.2.2 — strict numeric input types
+
+- Reject bool and non-real coercible values before numeric conversion at broker property, risk gate, database mutation, and model snapshot boundaries.
+- Reject Boolean position magic identifiers before any integer coercion in the risk gate.
+- Add parameterized regressions for broker properties, risk context/proposal, database inputs and model boundaries.
+
+## 0.2.1 — broker-driven Gold contract economics
+
+- Removed the fixed XAU contract-size assumption and propagated broker-validated contract size into risk sizing.
+
+## 0.2.0 — controlled offline remediation
+
+- Added broker symbol identity binding, immutable risk policy, transactional migrations, logical close-deal identity, portable RSS test and required documentation.
+
+## Revision 4.2 — 2026-11-25
+
+Documentation/design correction: cost units and examples recalculated; q99×2.58 claim removed; any statistical allowance breach now suspends immediately; one OS-enforced writer per database with read-only research; single-file fallback and unsupported wall-clock claims withdrawn; backup/restore uses a canonical external manifest and one active-generation pointer. v0.4.0 application and tests unchanged. G1 remains blocked.

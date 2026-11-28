@@ -1,0 +1,6 @@
+Trade Simulation Engine v1.0.3 - determinism check
+result_digest=506d074860f8b2e252b0efb41b471609c98473485c790ae2f31d17e3463344a6
+rerun_digest=506d074860f8b2e252b0efb41b471609c98473485c790ae2f31d17e3463344a6
+trades=5 events=17 rejections=1
+identical_trades_events_rejections=True
+only generated wall-clock values are absent from the result; no timestamps are read.

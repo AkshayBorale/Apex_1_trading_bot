@@ -1,0 +1,17 @@
+Requirement,Implementation,Test evidence,Status / limitation
+Offline only,evidence_interface package imports and static audit,tools/static_audit.py,Static audit scope only; no runtime network provider
+No execution adapter,No execution modules; AST audit,tools/static_audit.py,No trade connectivity implemented
+Immutable envelope,models.py frozen dataclasses,tests/unit/test_canonical_schema.py,Verified in synthetic tests
+Strict schema and resource limits,schema.py; canonicalization.py,tests/unit/test_canonical_schema.py; tests/adversarial/test_malformed_inputs.py,Finite generated test coverage
+Canonical serialization and field hash,canonicalization.py; hashing.py,tests/property/test_canonical_properties.py; tests/unit/test_canonical_schema.py,No cross-language reference implementation
+Identity binding,identity.py; ExpectedIdentity,tests/security/test_identity_provenance.py,Consumer context mandatory
+Surface completeness,completeness.py; schema.py,tests/unit/test_completeness.py; tests/integration/test_surface_consumption.py,No live-source pagination contract
+Freshness and broker date,freshness.py; policy.py,tests/unit/test_freshness_sequence.py,Injected clock only
+Sequence and rollback,sequence.py; replay.py,tests/unit/test_freshness_sequence.py; tests/recovery/test_replay_store.py,Production anchor provider absent
+Trust classification and provenance,provenance.py,tests/security/test_identity_provenance.py,Synthetic key/collector only; broker root absent
+HMAC integrity,provenance.py,tests/security/test_identity_provenance.py,Production key custody absent
+SQLite replay uniqueness,replay.py,tests/recovery/test_replay_store.py,SQLite synthetic implementation; external anchor mandatory
+Recovery state machine,recovery.py; replay.py,tests/recovery/test_recovery_state_machine.py; tests/recovery/test_replay_store.py,Recovery authority/provider not deployed
+Stable failure taxonomy,enums.py; failures.py,tests/unit/test_canonical_schema.py; reports/SECURITY_TEST_RESULTS.md,All failures reject
+Existing project isolation,PREIMPLEMENTATION_INVENTORY.json; protected comparison, reports/PROTECTED_FILE_COMPARISON.json,Verification report is generated
+Independent verification,tools/independent_verification.py,reports/INDEPENDENT_VERIFICATION.json,Individual command status controls release gate

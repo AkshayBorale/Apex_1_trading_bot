@@ -1,0 +1,33 @@
+{
+  "candles_total": 44640,
+  "complete_months": 1,
+  "first_timestamp_utc": "2026-10-01T00:00:00Z",
+  "interval": "1m",
+  "last_timestamp_utc": "2026-10-31T23:59:00Z",
+  "market_type": "SPOT",
+  "missing_minutes_total": 0,
+  "months": [
+    {
+      "acquisition_status": "VERIFIED",
+      "completeness_percentage": "100.0000",
+      "expected_minutes": 44640,
+      "max_gap_minutes": 0,
+      "missing_minute_count": 0,
+      "month_key": "2026-10",
+      "observed_minutes": 44640,
+      "official_checksum_status": "VERIFIED",
+      "quality_label": "COMPLETE",
+      "record_count": 44640
+    }
+  ],
+  "months_failed_or_unavailable": 0,
+  "months_requested": 1,
+  "months_verified": 1,
+  "provider": "binance",
+  "report_type": "BINANCE_SPOT_M1_COVERAGE",
+  "requested_end_month": "2026-10",
+  "requested_start_month": "2026-10",
+  "run_timestamp_utc": "2026-11-28T15:33:20.070941Z",
+  "schema_version": "1.0",
+  "symbol": "ETHUSDT"
+}

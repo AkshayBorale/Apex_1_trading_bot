@@ -1,0 +1,18 @@
+=== SIM-01: approval with mismatched decision.intent_id ===
+trades= 1 rejections= []
+=== SIM-05: approval equity 9999 vs simulation 10000 ===
+trades= 1 rejections= []
+=== SIM-04: entry spread 2, exit spread 10 ===
+entry= 2001 exit= 2031 result= TARGET_GAP
+gross= 64.00 spread_cost= 4.00 spread_adj= 60.00
+entry spread=2, exit spread=10 -> correct round-trip cost: 12.00
+=== SIM-03: cross-midnight loss corrupts next UTC day baseline ===
+trade 2026-01-06T23:57:00+00:00 STOP_GAP net -200.00
+trade 2026-01-07T00:05:00+00:00 STOP net -40.00
+trade 2026-01-07T00:15:00+00:00 STOP net -40.00
+rejections= [('SIG_D2C', 'LOSS_STREAK_COOLDOWN'), ('SIG_D2D', 'LOSS_STREAK_COOLDOWN')] final= 9720.00
+correct day-2 open equity = 10000; -200 = 2.0% -> lock expected at the first 00:05 signal
+=== SIM-02: FoundationRiskGate side effects ===
+decision approved= True reason= All fail-closed risk gates passed; approval only (no execution)
+broker_audit_log rows after gate.decide= 1
+position_reservations rows after gate.decide= 1
