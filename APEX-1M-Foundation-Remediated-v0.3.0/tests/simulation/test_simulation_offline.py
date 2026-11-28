@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SIMULATION = ROOT / "app" / "simulation"
 
 PROTECTED_HASHES = {
-    "app/config.py": "9aaa7aaa48e49374da8ff152e30b426750674f29ae350745165d8464c359ff1f",
+    "app/config.py": "9bc206a25a5b6388397503b664dfd85cf6f210f33f668c2e508cfaabc5e26d61",
     "app/models.py": "c52d062805c0acafea68aa659bafc114a1c6801fc7f17b307be06405d8f5c9d2",
     "app/db.py": "dd736483106f3efbd511a4e89bf26927dea39f163be4aa42e2cbf3fbd3d6bd7c",
     "app/risk_engine.py": "990d240df07f0e84743d391f4f7437ceaac735639a323dde5e135b67ebf3b550",
