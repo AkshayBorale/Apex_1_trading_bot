@@ -252,7 +252,8 @@ class MarketDataEngine:
             self.global_rejections.update(["INVALID_TICK"])
             self.global_rejection_events.append((reference_time, "INVALID_TICK"))
             return False, "INVALID_TICK"
-        self._active_time = require_utc(tick.source_timestamp)
+        # Until the provider timestamp passes validation, diagnostics must use
+        # the trusted ingestion reference time, never the untrusted source time.
         symbol = tick.symbol
         self._count(symbol, "received")
         if symbol not in self.config.symbols:
@@ -261,6 +262,7 @@ class MarketDataEngine:
         if not time_result.valid:
             self._count(symbol, "future_timestamp")
             return self._reject(symbol, time_result.code)
+        self._active_time = require_utc(tick.source_timestamp)
 
         stream = (tick.source, symbol)
         sequence = tick.source_sequence
