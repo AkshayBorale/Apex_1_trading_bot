@@ -5,7 +5,7 @@ from decimal import Decimal
 import pytest
 
 from app.market_data import (
-    MarketDataEngine, MarketTick, QualityState, SymbolMetadata,
+    CandleStatus, MarketCandle, MarketDataEngine, MarketTick, QualityState, SymbolMetadata,
 )
 from app.market_data.config import MarketDataConfig
 from app.market_data.engine import HistoricalReplay
@@ -42,6 +42,20 @@ def test_live_future_tick_uses_engine_clock_only(received_at):
     assert engine.counter_events["EURUSD"] == [
         (T, "received"), (T, "future_timestamp"), (T, "rejected"),
     ]
+
+
+@pytest.mark.parametrize("future_part", ["start", "end"])
+def test_live_future_candle_diagnostics_use_engine_clock(future_part):
+    engine = make_engine(clock=lambda: T, skew=0, m5=False)
+    start = T + timedelta(minutes=1) if future_part == "start" else T - timedelta(minutes=1)
+    end = start + timedelta(minutes=1)
+    candle = MarketCandle(
+        "EURUSD", "M1", Decimal("1.1000"), Decimal("1.1002"), Decimal("1.0998"),
+        Decimal("1.1001"), start, end, "CSV_LOCAL", CandleStatus.COMPLETE,
+    )
+    assert engine.ingest_candle_live(candle) == (False, "FUTURE_TIMESTAMP")
+    assert engine.rejection_events["EURUSD"] == [(T, "FUTURE_TIMESTAMP")]
+    assert engine.counter_events["EURUSD"] == [(T, "rejected")]
 
 
 def test_replay_future_check_uses_explicit_virtual_clock_and_historical_replay_passes():
