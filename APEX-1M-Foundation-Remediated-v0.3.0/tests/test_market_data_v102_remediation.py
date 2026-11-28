@@ -37,6 +37,11 @@ def make_engine(*, clock=lambda: T, skew=2, metadata=True, reject=Decimal("100")
 def test_live_future_tick_uses_engine_clock_only(received_at):
     engine = make_engine(clock=lambda: T, skew=1, m5=False)
     assert engine.ingest_tick(make_tick(T + timedelta(seconds=2), received_at))[1] == "FUTURE_TIMESTAMP"
+    # Invalid provider time must not move diagnostics into the future.
+    assert engine.rejection_events["EURUSD"] == [(T, "FUTURE_TIMESTAMP")]
+    assert engine.counter_events["EURUSD"] == [
+        (T, "received"), (T, "future_timestamp"), (T, "rejected"),
+    ]
 
 
 def test_replay_future_check_uses_explicit_virtual_clock_and_historical_replay_passes():
