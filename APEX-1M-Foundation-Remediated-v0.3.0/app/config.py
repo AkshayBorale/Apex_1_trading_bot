@@ -153,7 +153,12 @@ def _open_directory_chain(directory: Path, *, create: bool = False) -> int:
 def _get_hmac_key_path():
     """Create/verify the private key directory and return the canonical key path."""
     key_dir = Path.home() / ".config" / "apex-1m"
-    fd = _open_directory_chain(key_dir, create=True)
+    try:
+        fd = _open_directory_chain(key_dir, create=True)
+    except RuntimeError:
+        raise
+    except OSError as exc:
+        raise RuntimeError("Unable to securely create or open HMAC key directory") from exc
     os.close(fd)
     return key_dir / _HMAC_KEY_FILENAME
 
