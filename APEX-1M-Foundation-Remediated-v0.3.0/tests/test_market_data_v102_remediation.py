@@ -47,7 +47,7 @@ def test_live_future_tick_uses_engine_clock_only(received_at):
 @pytest.mark.parametrize("future_part", ["start", "end"])
 def test_live_future_candle_diagnostics_use_engine_clock(future_part):
     engine = make_engine(clock=lambda: T, skew=0, m5=False)
-    start = T + timedelta(minutes=1) if future_part == "start" else T - timedelta(minutes=1)
+    start = T + timedelta(minutes=1) if future_part == "start" else T - timedelta(seconds=30)
     end = start + timedelta(minutes=1)
     candle = MarketCandle(
         "EURUSD", "M1", Decimal("1.1000"), Decimal("1.1002"), Decimal("1.0998"),
