@@ -201,7 +201,9 @@ class MarketDataEngine:
             self.global_rejections.update(["INVALID_CANDLE"])
             self.global_rejection_events.append((reference_time, "INVALID_CANDLE"))
             return False, "INVALID_CANDLE"
-        self._active_time = require_utc(candle.end_time)
+        # Attribute validation failures to trusted ingestion/replay time. The
+        # provider's candle timestamps become eligible for event attribution
+        # only after both boundaries pass the timestamp policy.
         symbol = candle.symbol
         if symbol not in self.config.symbols:
             return self._reject(symbol, "SYMBOL_NOT_ENABLED")
@@ -209,6 +211,7 @@ class MarketDataEngine:
             result = validate_observation_timestamp(timestamp, reference_time, self.config.clock_skew_seconds)
             if not result.valid:
                 return self._reject(symbol, result.code)
+        self._active_time = require_utc(candle.end_time)
         interval = validate_candle_interval(candle.start_time, candle.end_time, candle.timeframe)
         if not interval.valid:
             return self._reject(symbol, interval.code)
