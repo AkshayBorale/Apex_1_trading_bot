@@ -1,0 +1,4 @@
+BTCUSDT: months=24 candles=1051200 first=2024-11-01T00:00:00Z last=2026-10-31T23:59:00Z missing_minutes=0
+ETHUSDT: months=24 candles=1051200 first=2024-11-01T00:00:00Z last=2026-10-31T23:59:00Z missing_minutes=0
+
+VERIFICATION PASS: 48 manifest(s) reproduced from disk

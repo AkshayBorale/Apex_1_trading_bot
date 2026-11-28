@@ -1,0 +1,2 @@
+symbol,timeframe,open,high,low,close,start_time,end_time,status,volume
+EURUSD,M1,1.1000,1.1004,1.0999,1.1002,2026-01-01T12:00:00Z,2026-01-01T12:01:00Z,COMPLETE,12
