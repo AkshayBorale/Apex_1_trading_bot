@@ -208,7 +208,7 @@ def _cleanup_published_temp_link(directory_fd: int, key_stat) -> None:
 def _read_hmac_key_at(directory_fd: int) -> Optional[bytes]:
     try:
         fd = os.open(_HMAC_KEY_FILENAME,
-                     os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0),
+                     os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | getattr(os, "O_CLOEXEC", 0),
                      dir_fd=directory_fd)
     except FileNotFoundError:
         return None
