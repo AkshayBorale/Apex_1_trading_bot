@@ -79,49 +79,220 @@ sys.modules[__name__].__class__ = _ProtectedConfigModule
 
 # ── HMAC-SHA256 Key Management ─────────────────────────────────────────────
 # Key stored at: ~/.config/apex-1m/audit_hmac.key
-# Rotation: Never rotate without explicit override; HMAC-SHA256 verification of all payloads
+# Key custody is fail-closed: POSIX directory descriptors, no symlinks,
+# owner/mode verification, atomic publication and directory fsync.
+
+import secrets
+import stat
+
+_HMAC_KEY_FILENAME = "audit_hmac.key"
+_HMAC_TEMP_PREFIX = ".audit_hmac.key."
+_HMAC_TEMP_SUFFIX = ".tmp"
+
+
+def _directory_open_flags():
+    """Return flags required for race-resistant POSIX directory traversal."""
+    if os.name != "posix" or not all(hasattr(os, name) for name in ("O_NOFOLLOW", "O_DIRECTORY")):
+        raise RuntimeError("HMAC key custody requires POSIX O_NOFOLLOW and O_DIRECTORY support")
+    if os.open not in os.supports_dir_fd or os.mkdir not in os.supports_dir_fd:
+        raise RuntimeError("HMAC key custody requires dir_fd-safe filesystem operations")
+    return os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+
+
+def _verify_key_directory(fd: int, component: str, uid: int, is_final: bool) -> None:
+    info = os.fstat(fd)
+    if not stat.S_ISDIR(info.st_mode):
+        raise RuntimeError(f"HMAC key path component is not a directory: {component}")
+    if info.st_uid != uid:
+        raise RuntimeError(f"HMAC key directory has unexpected owner: {component}")
+    mode = stat.S_IMODE(info.st_mode)
+    if is_final:
+        if mode != 0o700:
+            raise RuntimeError("HMAC key directory must have exact mode 0700")
+    elif component == ".config":
+        if mode & 0o700 != 0o700 or mode & 0o022:
+            raise RuntimeError("HMAC .config directory must be user-accessible and not group/world-writable")
+
+
+def _open_directory_chain(directory: Path, *, create: bool = False) -> int:
+    """Open every path component without following symlinks; return final dir fd."""
+    flags = _directory_open_flags()
+    target = Path(directory).absolute()
+    if not target.is_absolute():
+        raise RuntimeError("HMAC key directory must be absolute")
+    uid = os.getuid()
+    parts = target.parts
+    fd = os.open(target.anchor, flags)
+    try:
+        for index, component in enumerate(parts[1:]):
+            try:
+                child = os.open(component, flags, dir_fd=fd)
+            except FileNotFoundError:
+                if not create:
+                    raise RuntimeError(f"HMAC key directory component is missing: {component}")
+                try:
+                    os.mkdir(component, 0o700, dir_fd=fd)
+                except FileExistsError:
+                    pass
+                child = os.open(component, flags, dir_fd=fd)
+            try:
+                is_final = index == len(parts[1:]) - 1
+                if component == ".config" or is_final:
+                    _verify_key_directory(child, component, uid, is_final)
+            except BaseException:
+                os.close(child)
+                raise
+            os.close(fd)
+            fd = child
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
 
 def _get_hmac_key_path():
+    """Create/verify the private key directory and return the canonical key path."""
     key_dir = Path.home() / ".config" / "apex-1m"
-    key_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    fd = _open_directory_chain(key_dir, create=True)
+    os.close(fd)
+    return key_dir / _HMAC_KEY_FILENAME
+
+
+def _open_hmac_key_directory(path: Path) -> int:
     try:
-        os.chmod(key_dir, 0o700)
-    except OSError:
-        pass
-    return key_dir / "audit_hmac.key"
+        return _open_directory_chain(Path(path).parent, create=False)
+    except RuntimeError:
+        raise
+    except OSError as exc:
+        raise RuntimeError("Unable to securely open HMAC key directory") from exc
+
+
+def _cleanup_published_temp_link(directory_fd: int, key_stat) -> None:
+    """Remove a crashed creator's temp hardlink only when it is the same inode."""
+    try:
+        names = os.listdir(directory_fd)
+    except OSError as exc:
+        raise RuntimeError("Unable to inspect HMAC key directory") from exc
+    for name in names:
+        if not (name.startswith(_HMAC_TEMP_PREFIX) and name.endswith(_HMAC_TEMP_SUFFIX)):
+            continue
+        try:
+            fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0),
+                         dir_fd=directory_fd)
+        except OSError:
+            continue
+        try:
+            temp_stat = os.fstat(fd)
+            same_inode = (temp_stat.st_dev == key_stat.st_dev and temp_stat.st_ino == key_stat.st_ino)
+        finally:
+            os.close(fd)
+        if same_inode:
+            try:
+                os.unlink(name, dir_fd=directory_fd)
+            except FileNotFoundError:
+                pass
+            except OSError as exc:
+                raise RuntimeError("Unable to remove stale HMAC key publication link") from exc
+
+
+def _read_hmac_key_at(directory_fd: int) -> Optional[bytes]:
+    try:
+        fd = os.open(_HMAC_KEY_FILENAME,
+                     os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0),
+                     dir_fd=directory_fd)
+    except FileNotFoundError:
+        return None
+    except OSError as exc:
+        raise RuntimeError("HMAC key is inaccessible or is a symlink; refusing to sign") from exc
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
+            raise RuntimeError("HMAC key must be a regular file")
+        if info.st_uid != os.getuid():
+            raise RuntimeError("HMAC key has unexpected owner")
+        if stat.S_IMODE(info.st_mode) != 0o600:
+            raise RuntimeError("HMAC key file must have exact mode 0600")
+        if info.st_size != 32:
+            raise RuntimeError("Invalid HMAC key length; refusing to sign audit data")
+        _cleanup_published_temp_link(directory_fd, info)
+        info = os.fstat(fd)
+        if info.st_nlink != 1:
+            raise RuntimeError("HMAC key must not have unexpected hard links")
+        key = os.read(fd, 33)
+        if len(key) != 32:
+            raise RuntimeError("Invalid HMAC key length; refusing to sign audit data")
+        return key
+    finally:
+        os.close(fd)
 
 
 def get_hmac_key() -> bytes:
-    """Return the single canonical 32-byte HMAC key, stored with mode 0600."""
+    """Return a securely stored 32-byte HMAC key; unsafe custody fails closed."""
     path = _get_hmac_key_path()
-    if path.exists():
-        key = path.read_bytes()
-        if len(key) != 32:
-            raise RuntimeError("Invalid HMAC key length; refusing to sign audit data")
-        os.chmod(path, 0o600)
-        return key
-    key = os.urandom(32)
+    directory_fd = _open_hmac_key_directory(path)
+    temp_name = None
     try:
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    except FileExistsError:
-        key = path.read_bytes()
-        if len(key) != 32:
-            raise RuntimeError("Invalid concurrently-created HMAC key")
-        os.chmod(path, 0o600)
-        return key
-    try:
-        with os.fdopen(fd, "wb") as stream:
-            stream.write(key)
-            stream.flush()
-            os.fsync(stream.fileno())
-    except BaseException:
-        try:
-            path.unlink()
-        except OSError:
-            pass
-        raise
-    return key
+        existing = _read_hmac_key_at(directory_fd)
+        if existing is not None:
+            return existing
 
+        key = os.urandom(32)
+        temp_name = _HMAC_TEMP_PREFIX + secrets.token_hex(16) + _HMAC_TEMP_SUFFIX
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+        try:
+            fd = os.open(temp_name, flags, 0o600, dir_fd=directory_fd)
+        except OSError as exc:
+            raise RuntimeError("Unable to create private temporary HMAC key") from exc
+        try:
+            if os.fchmod not in os.supports_fd:
+                raise RuntimeError("HMAC key custody requires descriptor-based chmod")
+            os.fchmod(fd, 0o600)
+            info = os.fstat(fd)
+            if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
+                    or stat.S_IMODE(info.st_mode) != 0o600):
+                raise RuntimeError("Temporary HMAC key has unsafe owner or permissions")
+            view = memoryview(key)
+            while view:
+                written = os.write(fd, view)
+                if written <= 0:
+                    raise RuntimeError("Short write while creating HMAC key")
+                view = view[written:]
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+
+        try:
+            os.link(temp_name, _HMAC_KEY_FILENAME, src_dir_fd=directory_fd,
+                    dst_dir_fd=directory_fd, follow_symlinks=False)
+        except FileExistsError:
+            # Another process published a complete, fsynced key atomically.
+            pass
+        except OSError as exc:
+            raise RuntimeError("Atomic HMAC key publication failed") from exc
+        finally:
+            try:
+                os.unlink(temp_name, dir_fd=directory_fd)
+            except FileNotFoundError:
+                pass
+            except OSError as exc:
+                raise RuntimeError("Unable to remove temporary HMAC key") from exc
+            temp_name = None
+
+        try:
+            os.fsync(directory_fd)
+        except OSError as exc:
+            raise RuntimeError("Unable to fsync HMAC key directory") from exc
+        published = _read_hmac_key_at(directory_fd)
+        if published is None:
+            raise RuntimeError("HMAC key publication did not create the canonical key")
+        return published
+    finally:
+        if temp_name is not None:
+            try:
+                os.unlink(temp_name, dir_fd=directory_fd)
+            except OSError:
+                pass
+        os.close(directory_fd)
 
 def _canonical_payload(payload: dict) -> bytes:
     if not isinstance(payload, dict):
