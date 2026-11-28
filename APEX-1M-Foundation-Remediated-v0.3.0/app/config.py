@@ -244,8 +244,6 @@ def get_hmac_key() -> bytes:
         except OSError as exc:
             raise RuntimeError("Unable to create private temporary HMAC key") from exc
         try:
-            if os.fchmod not in os.supports_fd:
-                raise RuntimeError("HMAC key custody requires descriptor-based chmod")
             os.fchmod(fd, 0o600)
             info = os.fstat(fd)
             if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
