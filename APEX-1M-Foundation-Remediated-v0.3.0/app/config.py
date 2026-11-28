@@ -187,7 +187,7 @@ def _cleanup_published_temp_link(directory_fd: int, key_stat) -> None:
         if not (name.startswith(_HMAC_TEMP_PREFIX) and name.endswith(_HMAC_TEMP_SUFFIX)):
             continue
         try:
-            fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0),
+            fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | getattr(os, "O_CLOEXEC", 0),
                          dir_fd=directory_fd)
         except OSError:
             continue
