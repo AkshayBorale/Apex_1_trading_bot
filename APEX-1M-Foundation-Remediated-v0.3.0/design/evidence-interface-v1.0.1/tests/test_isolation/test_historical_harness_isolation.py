@@ -1,9 +1,11 @@
 """R-06: legacy v0.1.2 tests execute in a disposable extraction only."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import unittest
 
 HERE=Path(__file__).resolve().parents[2]
@@ -19,11 +21,15 @@ class HistoricalHarnessIsolationTests(unittest.TestCase):
                    REPO/"APEX-1M-Trust-Validation-Harness-v0.1.2.zip"]
         before={str(p):hashlib.sha256(p.read_bytes()).hexdigest() for p in protected}
         tool=HERE/"tools/run_historical_isolated.py"
-        proc=subprocess.run([sys.executable,str(tool)],cwd=str(REPO),text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
-        self.assertEqual(proc.returncode,0,proc.stdout)
+        with tempfile.TemporaryDirectory(prefix="historical-report-") as report_dir:
+            report_path=Path(report_dir)/"HISTORICAL_V012_ISOLATION.json"
+            env=dict(os.environ,APEX_HISTORICAL_REPORT_PATH=str(report_path),PYTHONDONTWRITEBYTECODE="1")
+            proc=subprocess.run([sys.executable,str(tool)],cwd=str(REPO),env=env,text=True,
+                stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
+            self.assertEqual(proc.returncode,0,proc.stdout)
+            report=json.loads(report_path.read_text())
         after={str(p):hashlib.sha256(p.read_bytes()).hexdigest() for p in protected}
         self.assertEqual(after,before)
-        report=json.loads((HERE/"reports/HISTORICAL_V012_ISOLATION.json").read_text())
         self.assertTrue(report["originals_unchanged"])
         self.assertTrue(report["repository_baseline_files_unchanged"])
         self.assertGreater(report["repository_baseline_count"],0)
