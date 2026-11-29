@@ -6,7 +6,7 @@
 - F-4/F-7 reproduction PR: [PR #1](https://github.com/AkshayBorale/Apex_1_trading_bot/pull/1) — open, draft, unmerged.
 - F-7 trusted-clock implementation PR: [PR #3](https://github.com/AkshayBorale/Apex_1_trading_bot/pull/3) — open, draft, unmerged; targets the PR #1 remediation branch.
 - F-7 branch: `remediation/f7-trusted-clock-boundary`
-- Latest F-7 branch head at this checkpoint: `e0b648149c12a4f2a5ed766299b6e48f3759f63c`
+- Latest F-7 branch head at this checkpoint: `bfad739d19393c9e9899cfc0fad64fc4a44e7629`
 - Exact code commit validated by latest completed CI: `8ca2b4cb3be4069a1067dfe03f96d996a1026751`
 - Commits after the tested code commit are documentation/checkpoint/review-handoff updates only; no runtime or test code changed after the tested commit.
 
@@ -41,6 +41,7 @@ Implemented in PR #1. Mutation outcomes use JUnit testcase-level evidence. A mut
 - One immutable sample flows through freshness, sequence validation, result metadata, and replay persistence.
 - Recovery-permit expiry checks use the installed trusted clock; `RecoveryAuthorizationContext` no longer carries caller-supplied validation time.
 - `ChronyNTSClock` validates Chrony synchronization, selected source allowlist, NTS authentication state, source freshness/reachability, uncertainty, and wall/monotonic consistency.
+- Clock source ID, sample ID, and uncertainty are returned in `ValidationResult` but are not yet durably stored in replay-ledger columns; Claude should assess whether this is required for forensic audit.
 - Missing/unhealthy clock authority returns `CLOCK_UNTRUSTED` before replay-state reads or mutations.
 - Clock-failure tests assert unchanged ledger digest, checkpoint bytes, and external anchor.
 - `install_host_clock_from_environment()` requires an explicit `APEX_TRUSTED_NTS_SOURCES` allowlist.
@@ -72,7 +73,7 @@ Preserve both pending a content/reference audit and explicit owner approval. No 
 
 ## Next sequence
 
-1. Send `CLAUDE_F7_SECURITY_REVIEW.md` and PR #3 to Claude for independent review; ask for file/line-specific findings, not code changes.
+1. Send `CLAUDE_F7_SECURITY_REVIEW.md` and PR #3 to Claude for independent review; ask for file/line-specific findings, not code changes, including whether clock provenance must be persisted in the replay ledger.
 2. Obtain read-only Chrony/NTS host output using `CHRONY_NTS_DEPLOYMENT_REQUIREMENTS.md`.
 3. Approve the actual source allowlist and loopback-only `authdata` command access.
 4. Integrate `install_host_clock_from_environment()` into the eventual trusted service startup before any validation/recovery API.
