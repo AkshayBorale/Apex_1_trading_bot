@@ -104,6 +104,7 @@ with tempfile.TemporaryDirectory(prefix="v101-mutations-",dir=str(ROOT/"reports"
         "detected":run.returncode!=0 and " failed" in run.stdout,"output":run.stdout})
 
 # R-1 mutation: restore direct persistence in the public consume() method.
+if True:
     probe=temp/"R1_public_consume_direct_write";probe.mkdir();clone_package(probe)
     replay=probe/"evidence_interface/replay.py"
     source=replay.read_text(encoding="utf-8")
