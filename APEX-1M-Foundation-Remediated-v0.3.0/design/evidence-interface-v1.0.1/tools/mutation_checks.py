@@ -8,9 +8,9 @@ modified.  Results are written to MUTATION_RESULTS.json in that same temp
 directory and also to reports/MUTATION_RESULTS.json.
 
 Classification rules (per requirements):
-  KILLED         - mutation applied AND test fails (exit != 0)
-  SURVIVED       - mutation applied AND test passes (exit == 0) - regression missed
-  INVALID_MUTATION - mutation string not found in source (cannot apply)
+  KILLED         - baseline passes; mutated test fails at its intended assertion
+  SURVIVED       - baseline passes; mutated test still passes
+  INVALID_MUTATION - baseline fails, mutation is not applied, or failure is unrelated
 """
 
 import json
@@ -72,23 +72,22 @@ PROBES = [
      'if False and consumer_purpose == "CURRENT_RISK":',
      "tests/broker_date/test_broker_date_policy.py::BrokerDatePolicyTests::test_historical_data_cannot_authorize_current_risk_or_current_surfaces"),
 
-    # R04_evidence_id_uniqueness: force duplicate=True soDUPLICATE_EVIDENCE_ID always fires.
-    ("R04_evidence_id_uniqueness", "MULTI",
-     "duplicate = conn.execute(\"SELECT 1 FROM records WHERE stream_id=? AND evidence_id=?\", (sid, envelope.evidence_id)).fetchone()\n            if duplicate:\n                conn.rollback(); return ReplayResult(False, FailureCode.DUPLICATE_EVIDENCE_ID, sid, high)",
-     "duplicate = True  # R04 MUTATION: always true, bypasses SELECT\n            if duplicate:\n                conn.rollback(); return ReplayResult(False, FailureCode.DUPLICATE_EVIDENCE_ID, sid, high)",
-     "tests/replay_v101/test_unchanged_snapshots.py::UnchangedSnapshotReplayTests::test_exact_envelope_evidence_id_capture_id_and_old_restart_replay_are_rejected"),
+    # R04 probes bypass only the persistence-layer guard. Dedicated tests call
+    # _persist_validated directly so validation-layer checks cannot mask it.
+    ("R04_evidence_id_uniqueness", "replay.py",
+     "duplicate = conn.execute(\\"SELECT 1 FROM records WHERE stream_id=? AND evidence_id=?\\", (sid, envelope.evidence_id)).fetchone()",
+     "duplicate = None  # R04 MUTATION: bypass evidence-ID lookup",
+     "tests/replay_v101/test_unchanged_snapshots.py::UnchangedSnapshotReplayTests::test_persistence_layer_rejects_duplicate_evidence_id"),
 
-    # R04_capture_id_uniqueness: force duplicate=True so DUPLICATE_CAPTURE_ID always fires.
-    ("R04_capture_id_uniqueness", "MULTI",
-     "duplicate = conn.execute(\"SELECT 1 FROM records WHERE stream_id=? AND capture_id=?\", (sid, envelope.capture_id)).fetchone()\n            if duplicate:\n                conn.rollback(); return ReplayResult(False, FailureCode.DUPLICATE_CAPTURE_ID, sid, high)",
-     "duplicate = True  # R04 MUTATION: always true, bypasses SELECT\n            if duplicate:\n                conn.rollback(); return ReplayResult(False, FailureCode.DUPLICATE_CAPTURE_ID, sid, high)",
-     "tests/replay_v101/test_unchanged_snapshots.py::UnchangedSnapshotReplayTests::test_new_id_old_capture_and_new_capture_reused_id_are_both_rejected"),
+    ("R04_capture_id_uniqueness", "replay.py",
+     "duplicate = conn.execute(\\"SELECT 1 FROM records WHERE stream_id=? AND capture_id=?\\", (sid, envelope.capture_id)).fetchone()",
+     "duplicate = None  # R04 MUTATION: bypass capture-ID lookup",
+     "tests/replay_v101/test_unchanged_snapshots.py::UnchangedSnapshotReplayTests::test_persistence_layer_rejects_duplicate_capture_id"),
 
-    # R04_sequence_progression: force sequence gap detection.
-    ("R04_sequence_progression", "MULTI",
-     "if envelope.sequence_number != high + 1:\n                conn.rollback(); return ReplayResult(False, FailureCode.SEQUENCE_GAP, sid, high)",
-     "if True:  # R04 MUTATION: always trigger sequence gap\n                conn.rollback(); return ReplayResult(False, FailureCode.SEQUENCE_GAP, sid, high)",
-     "tests/replay_v101/test_unchanged_snapshots.py::UnchangedSnapshotReplayTests::test_sequence_gap_is_rejected_and_state_does_not_advance"),
+    ("R04_sequence_progression", "replay.py",
+     "if envelope.sequence_number != high + 1:",
+     "if False and envelope.sequence_number != high + 1:  # R04 MUTATION: bypass sequence-gap guard",
+     "tests/replay_v101/test_unchanged_snapshots.py::UnchangedSnapshotReplayTests::test_persistence_layer_rejects_sequence_gap"),
 
     # R05_key_validity_windows: neutralise all four validity window checks.
     ("R05_key_validity_windows", "recovery.py",
@@ -137,37 +136,63 @@ def run_probe_mutation(name: str, file: str, old: str, new: str,
     else:
         targets = [probe_dir / "evidence_interface" / file]
 
+    cmd = [sys.executable, "-m", "pytest", "-p", "no:cacheprovider",
+           "-q", test_node]
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+
+    # Prove the unmodified test is healthy before applying the mutation.
+    baseline = subprocess.run(cmd, cwd=str(probe_dir), env=env,
+                              text=True, stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT)
+    if baseline.returncode != 0:
+        return {"mutation": name, "changed_targets": 0,
+                "command": " ".join(cmd), "exit_code": baseline.returncode,
+                "classification": "INVALID_MUTATION",
+                "output": "BASELINE FAILED; mutation not evaluated\\n" + baseline.stdout}
+
     changed = 0
     for src in targets:
         if not src.exists():
             continue
-        text = src.read_text(encoding="utf-8")
-        if old in text:
-            text = text.replace(old, new, 1)
-            src.write_text(text, encoding="utf-8")
+        source = src.read_text(encoding="utf-8")
+        if old in source:
+            src.write_text(source.replace(old, new, 1), encoding="utf-8")
             changed += 1
 
-    if changed == 0:
-        return {"mutation": name, "changed_targets": 0,
-                "command": "N/A", "exit_code": 0,
+    if changed != 1:
+        return {"mutation": name, "changed_targets": changed,
+                "command": " ".join(cmd), "exit_code": -1,
                 "classification": "INVALID_MUTATION",
-                "output": f"Target string not found in any source file"}
+                "output": f"Expected exactly one changed target; got {changed}"}
 
-    cmd = [sys.executable, "-m", "pytest", "-p", "no:cacheprovider",
-           "-q", test_node]
-    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
     run = subprocess.run(cmd, cwd=str(probe_dir), env=env,
                          text=True, stdout=subprocess.PIPE,
                          stderr=subprocess.STDOUT)
 
-    if run.returncode != 0:
+    test_name = test_node.rsplit("::", 1)[-1]
+    expected_marker = {
+        "R04_evidence_id_uniqueness": "FailureCode.DUPLICATE_EVIDENCE_ID",
+        "R04_capture_id_uniqueness": "FailureCode.DUPLICATE_CAPTURE_ID",
+        "R04_sequence_progression": "FailureCode.SEQUENCE_GAP",
+    }.get(name)
+    intended_failure = (
+        run.returncode != 0
+        and "AssertionError" in run.stdout
+        and test_name in run.stdout
+        and (expected_marker is None or expected_marker in run.stdout)
+    )
+    if intended_failure:
         classification = "KILLED"
-    else:
+    elif run.returncode == 0:
         classification = "SURVIVED"
+    else:
+        classification = "INVALID_MUTATION"
 
     return {"mutation": name, "changed_targets": changed,
             "command": " ".join(cmd), "exit_code": run.returncode,
             "classification": classification,
+            "baseline_exit_code": baseline.returncode,
+            "expected_failure_marker": expected_marker,
             "output": run.stdout}
 
 
@@ -277,8 +302,7 @@ def run_r1_probe(probe_dir: Path) -> dict:
 
 def main() -> None:
     results = []
-    with tempfile.TemporaryDirectory(prefix="v101-mutations-",
-                                      dir=str(ROOT / "reports")) as tmp:
+    with tempfile.TemporaryDirectory(prefix="v101-mutations-") as tmp:
         tmp = Path(tmp)
         for entry in PROBES:
             name, file, old, new, test_node = entry

@@ -7,6 +7,8 @@ from pathlib import Path
 from evidence_interface.enums import FailureCode
 from evidence_interface.replay import ReplayStore
 from evidence_interface.validation import validate_and_consume_evidence
+from evidence_interface.schema import parse_envelope
+from evidence_interface.policy import reference_policy
 from tests.support import NOW,MemoryAnchor,create_test_keys,expected,make_mapping,registry,seal,synthetic_ready
 from tests.unit.test_completeness import finish
 
@@ -29,7 +31,7 @@ def snapshot(sequence,capture,stamp="2026-01-05T12:00:00.000000Z",equity="1000.0
 
 class UnchangedSnapshotReplayTests(unittest.TestCase):
     def setUp(self):
-        self.temp=tempfile.TemporaryDirectory(prefix="r04-replay-",dir=str(HERE/"reports"))
+        self.temp=tempfile.TemporaryDirectory(prefix="r04-replay-")
         self.db=Path(self.temp.name)/"state.sqlite";self.cp=Path(self.temp.name)/"state.json";self.anchor=MemoryAnchor()
         self.store=synthetic_ready(ReplayStore.initialize_synthetic_test_store(self.db,self.cp,anchor=self.anchor))
         _,_,self.trust=create_test_keys()
@@ -40,6 +42,42 @@ class UnchangedSnapshotReplayTests(unittest.TestCase):
         return validate_and_consume_evidence(raw,expected_identity=expected("account_snapshot",capture=capture),
             policy_registry=registry(),policy_version="offline-synthetic-v1",replay_store=self.store,
             trust_material=self.trust,now=now)
+
+    def persist_directly(self, raw, validated_at):
+        """Exercise ReplayStore persistence without validation-layer masking."""
+        envelope, failures = parse_envelope(raw, reference_policy())
+        self.assertIsNotNone(envelope, failures)
+        return self.store._persist_validated(envelope, validated_at=validated_at)
+
+    def test_persistence_layer_rejects_duplicate_evidence_id(self):
+        accepted = self.persist_directly(snapshot(1, "capture-1"),
+                                         "2026-01-05T12:00:00.000000Z")
+        self.assertTrue(accepted.accepted, accepted.failure)
+        duplicate = snapshot(2, "capture-2", "2026-01-05T12:00:02.000000Z",
+                             evidence_id="snapshot-1")
+        result = self.persist_directly(duplicate, "2026-01-05T12:00:02.000000Z")
+        self.assertEqual(result.failure, FailureCode.DUPLICATE_EVIDENCE_ID,
+                         f"Expected persistence-layer evidence-ID rejection; got {result.failure}")
+
+    def test_persistence_layer_rejects_duplicate_capture_id(self):
+        accepted = self.persist_directly(snapshot(1, "capture-1"),
+                                         "2026-01-05T12:00:00.000000Z")
+        self.assertTrue(accepted.accepted, accepted.failure)
+        duplicate = snapshot(2, "capture-1", "2026-01-05T12:00:02.000000Z",
+                             evidence_id="snapshot-new")
+        result = self.persist_directly(duplicate, "2026-01-05T12:00:02.000000Z")
+        self.assertEqual(result.failure, FailureCode.DUPLICATE_CAPTURE_ID,
+                         f"Expected persistence-layer capture-ID rejection; got {result.failure}")
+
+    def test_persistence_layer_rejects_sequence_gap(self):
+        accepted = self.persist_directly(snapshot(1, "capture-1"),
+                                         "2026-01-05T12:00:00.000000Z")
+        self.assertTrue(accepted.accepted, accepted.failure)
+        gap = snapshot(3, "capture-3", "2026-01-05T12:00:02.000000Z",
+                       evidence_id="snapshot-gap")
+        result = self.persist_directly(gap, "2026-01-05T12:00:02.000000Z")
+        self.assertEqual(result.failure, FailureCode.SEQUENCE_GAP,
+                         f"Expected persistence-layer sequence-gap rejection; got {result.failure}")
 
     def test_new_capture_with_identical_payload_and_valid_sequence_is_accepted(self):
         first=snapshot(1,"capture-1","2026-01-05T12:00:00.000000Z")
