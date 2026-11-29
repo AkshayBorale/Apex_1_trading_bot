@@ -266,6 +266,32 @@ New coverage added:
 
 All suites verified offline against commit `cce4916bf3d5c0347575283f888a0618e47da67b`.
 
+### 7.8 Latest verification evidence (Work Order 008)
+
+Implementation commit: `670871e5fe7f0908863b16f6302e5bf8e1e27228`.
+
+- Evidence-interface v1.0.1 tests: 310 passed (0 new since Work Order 007; crash-injection tests converted from `RuntimeError` to `os._exit(86)` abrupt process termination)
+- Application tests: 740 passed (no regression).
+- Python compilation: PASS (58 files, 0 errors).
+- Application static audit: PASS (0 findings).
+- Evidence-interface offline boundary audit: PASS (0 findings).
+- Targeted mutation probes: 19/21 detected (2 pre-existing INVALID_MUTATION probes).
+
+New coverage added:
+
+- `tests/crash_driver.py`: `CrashingStore._fault()` now calls `os._exit(86)` instead of
+  raising `RuntimeError`, simulating an abrupt process crash (kill -9, power
+  loss). The forced termination bypasses Python exception handling, finally
+  blocks, normal connection cleanup, and graceful SQLite closure.
+- Crash-injection tests: All seven crash points verified with abrupt process
+  termination (exit code 86). Assert stderr is empty on abrupt termination
+  (no Python traceback), proving exception handling was bypassed.
+- Tampered-DB crash test accepts either exit code 86 (crash reached) or 1
+  (legacy verification failed before crash point), acknowledging that a
+  tampered database fails closed before the crash point is reached.
+
+All suites verified offline against commit `670871e5fe7f0908863b16f6302e5bf8e1e27228`.
+
 ## 8. Remaining acceptance steps
 
 1. Run the documented read-only checks on the actual Oracle VPS.

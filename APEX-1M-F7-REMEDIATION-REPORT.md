@@ -27,7 +27,7 @@ F-7 is **public-API code-level mitigated; production deployment acceptance PENDI
 - Intermediate HEAD after provenance implementation: `a997a9bdaeede73498ad910bde9f33ee1c8af500`
 - Implementation commit (F-02/F-03 code): `8ed7f85fb414ffd65bfb1aefad611c23ab13c131`
 - Documentation/report commit (current HEAD before this cycle): `db788aded268418a42b80645a7bb9b154800e92c`
-- Final HEAD after this remediation cycle: `cce4916bf3d5c0347575283f888a0618e47da67b` (local and remote; push succeeded)
+- Final HEAD after this remediation cycle: `670871e5fe7f0908863b16f6302e5bf8e1e27228` (local and remote; push succeeded)
 
 ### A.4 Security findings
 
@@ -84,7 +84,7 @@ The F-7 trust boundary was audited end-to-end from public API to persistence.
 
 | Suite | Before | After |
 |---|---|---|
-|| Evidence-interface tests | 163 passed | 310 passed (+147 new: +8 provenance, +24 migration integrity/crash-restart, +8 schema/tampering, +31 WO002 schema/durability, +5 WO002 directory-fsync failure, +17 WO005 CHECK semantics + state immutability, +22 WO005 checkpoint durability + exception propagation, +8 WO006 SQL parsing hardening, +6 WO007 SQL identifier-quoting) ||
+|| Evidence-interface tests | 163 passed | 310 passed (+147 new: +8 provenance, +24 migration integrity/crash-restart, +8 schema/tampering, +31 WO002 schema/durability, +5 WO002 directory-fsync failure, +17 WO005 CHECK semantics + state immutability, +22 WO005 checkpoint durability + exception propagation, +8 WO006 SQL parsing hardening, +6 WO007 SQL identifier-quoting, +0 WO008 hard crash - converted existing crash tests from RuntimeError to os._exit) ||
 || Application tests | 740 passed | 740 passed (no regression) ||
 || Python compilation | PASS | PASS (58 files, 0 errors) ||
 || EI offline static audit | PASS (0 findings) | PASS (0 findings) ||
@@ -94,7 +94,7 @@ The F-7 trust boundary was audited end-to-end from public API to persistence.
 
 ### A.8 CI results
 
-Local equivalents of every CI step were executed and passed (tests, compile, static audit, mutation probes). The final commit `cce4916bf3d5c0347575283f888a0618e47da67b` is on `origin/remediation/f7-trusted-clock-boundary`. The GitHub Actions workflow `apex-offline-quality.yml` runs on pushes to `feature/market-data-engine-v1.0.0` and on PRs touching `APEX-1M-Foundation-Remediated-v0.3.0/**`; a PR build for PR #3 against commit `cce4916` would execute the same steps. I could not fetch the GitHub Actions run URL (no GitHub API tool / network fetch for CI artifacts), so no CI run URL is claimed.
+Local equivalents of every CI step were executed and passed (tests, compile, static audit, mutation probes). The final commit `670871e5fe7f0908863b16f6302e5bf8e1e27228` is on `origin/remediation/f7-trusted-clock-boundary`. The GitHub Actions workflow `apex-offline-quality.yml` runs on pushes to `feature/market-data-engine-v1.0.0` and on PRs touching `APEX-1M-Foundation-Remediated-v0.3.0/**`; a PR build for PR #3 against commit `670871e` would execute the same steps. I could not fetch the GitHub Actions run URL (no GitHub API tool / network fetch for CI artifacts), so no CI run URL is claimed.
 
 ### A.9 Offline and broker-isolation verification
 
@@ -178,7 +178,7 @@ This is **not a code gap**: duplicate rejection is still enforced (just via `REP
 - Starting HEAD: `7b596d6c1e68c1e03f6fde4489cb41b82b7c148a`
 - Implementation commit (F-02/F-03 code): `8ed7f85fb414ffd65bfb1aefad611c23ab13c131`
 - Documentation/report commit (current HEAD before this cycle): `db788aded268418a42b80645a7bb9b154800e92c`
-- Push: `970ec03..cce4916bf3d5c0347575283f888a0618e47da67b remediation/f7-trusted-clock-boundary -> remediation/f7-trusted-clock-boundary` (succeeded)
+- Push: `970ec03..670871e5fe7f0908863b16f6302e5bf8e1e27228 remediation/f7-trusted-clock-boundary -> remediation/f7-trusted-clock-boundary` (succeeded)
 - Commit list:
   - `a997a9b F-7: durable clock provenance and clock-boundary hardening`
   - `1114634 F-7: add security audit and remediation report`
@@ -191,6 +191,7 @@ This is **not a code gap**: duplicate rejection is still enforced (just via `REP
   - `7aa0ba4 F-03: structural CHECK constraint validation and typed durability exception propagation`
   - `5edabf2 F-03: SQL tokenizer-based CHECK constraint parsing hardening`
   - `cce4916 F-03: SQL scanner hardened for backtick and bracket-quoted identifiers`
+  - `670871e F-03: hard crash process termination for crash-injection tests`
 - Files modified:
   - `APEX-1M-Foundation-Remediated-v0.3.0/design/evidence-interface-v1.0.1/evidence_interface/clock.py`
   - `.../evidence_interface/replay.py`
@@ -238,8 +239,8 @@ This is **not a code gap**: duplicate rejection is still enforced (just via `REP
 2. **Is the caller-controlled clock poisoning path blocked?** Yes — no public API accepts `now`/clock provider; recovery uses trusted time; clock authority is one-time installed.
 3. **Is durable clock provenance required?** Yes — an investigator cannot reconstruct the authorizing clock source/sample after restart from in-memory `ValidationResult` alone.
 4. **Was it implemented if required?** Yes — three ledger columns, atomic persist, idempotent migration, digest-covered, historical NULL, fully tested.
-5. **Are all required regression tests passing?** Yes — 310 EI tests (+6 new WO007 SQL identifier-quoting tests), 740 app tests, compile, static audit, mutation probes all pass locally.
-6. **Is PR #3 ready for independent approval?** The implementation and local verification are complete; PR #3 remains open and unmerged. I could not update PR #3 via available tools (no GitHub PR-comment API); the committer/owner should update PR #3 with commit `cce4916` and these results via GitHub.
+5. **Are all required regression tests passing?** Yes — 310 EI tests (+6 new WO007 SQL identifier-quoting tests, +0 WO008 hard crash tests - converted existing crash tests from RuntimeError to os._exit), 740 app tests, compile, static audit, mutation probes all pass locally.
+6. **Is PR #3 ready for independent approval?** The implementation and local verification are complete; PR #3 remains open and unmerged. I could not update PR #3 via available tools (no GitHub PR-comment API); the committer/owner should update PR #3 with commit `670871e` and these results via GitHub.
 7. **Is production deployment ready?** No — CONDITIONAL PASS. Host Chrony/NTS configuration, allowlist, loopback authdata permission, and bootstrap integration remain unverified (no VPS access performed).
 8. **What remains blocked?** VPS access/modification, live execution, G1, Phase 2.3, broker/MT5/XM connection, PR #3/#1 merges.
 9. **Next engineering task:** Run read-only host Chrony/NTS checks, approve `APEX_TRUSTED_NTS_SOURCES`, integrate `install_host_clock_from_environment()` into the trusted service bootstrap, obtain independent review sign-off, then re-run exact-HEAD CI and decide on PASS for production.
