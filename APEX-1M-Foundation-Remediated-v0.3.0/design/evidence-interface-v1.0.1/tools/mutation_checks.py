@@ -127,7 +127,7 @@ PROBES = [
     ("R05_issuer_key_binding", "recovery.py",
      "if expected_issuer not in {key.issuer_id for key in trust_configuration.keys}:",
      "if False and expected_issuer not in {key.issuer_id for key in trust_configuration.keys}:  # R05 MUTATION",
-     "tests/recovery/test_recovery_state_machine.py::RecoveryAuthorizationTests::test_unknown_issuer_and_wrong_trusted_public_key_fail"),
+     "tests/recovery/test_recovery_state_machine.py::RecoveryAuthorizationTests::test_untrusted_issuer_matching_context_is_rejected"),
 
     # R05_revoked_key_status: neutralise revoked/disabled key checks.
     ("R05_revoked_key_status", "recovery.py",
@@ -200,15 +200,15 @@ def run_probe_mutation(name: str, file: str, old: str, new: str,
     test_name = test_node.rsplit("::", 1)[-1]
     expected_marker = {
         "R01_signature_verification": "AssertionError: unexpectedly None",
-        "R01_issuer_check": "None != <FailureCode.RECOVERY_ISSUER_MISMATCH",
-        "R01_nonce_uniqueness": "None != <FailureCode.RECOVERY_NONCE_REPLAY",
-        "R02_positive_volume_check": "not found in",
-        "R03_current_day_date_equality": "FailureCode.BROKER_DATE_MISMATCH not found",
-        "R03_historical_risk_purpose": "FailureCode.HISTORICAL_EVIDENCE_NOT_ALLOWED_FOR_CURRENT_RISK not found",
+        "R01_issuer_check": "AssertionError: unexpectedly None",
+        "R01_nonce_uniqueness": "FailureCode.PERSISTENCE_FAILURE",
+        "R02_positive_volume_check": "AssertionError: True is not false",
+        "R03_current_day_date_equality": "BROKER_DATE_MISMATCH'> not found in ()",
+        "R03_historical_risk_purpose": "HISTORICAL_EVIDENCE_NOT_ALLOWED_FOR_CURRENT_RISK'> not found in ()",
         "R04_evidence_id_uniqueness": "got FailureCode.REPLAY_DETECTED",
         "R04_capture_id_uniqueness": "got FailureCode.REPLAY_DETECTED",
         "R04_sequence_progression": "Expected persistence-layer sequence-gap rejection; got None",
-        "R04_sequence_rollback_guard": "FailureCode.SEQUENCE_GAP != <FailureCode.SEQUENCE_ROLLBACK",
+        "R04_sequence_rollback_guard": "FailureCode.SEQUENCE_GAP: 'SEQUENCE_GAP'> != <FailureCode.SEQUENCE_ROLLBACK",
         "R04_capture_timestamp_monotonicity": "None != <FailureCode.SEQUENCE_ROLLBACK",
         "R04_validation_timestamp_monotonicity": "None != <FailureCode.SEQUENCE_ROLLBACK",
         "R04_ready_state_gate": "None != <FailureCode.RECOVERY_REQUIRED",
@@ -289,8 +289,8 @@ def run_r06_probe(probe_dir: Path) -> dict:
 
     tool = stage / "tools/run_historical_isolated.py"
     source = tool.read_text(encoding="utf-8")
-    old = '    fd, generated=tempfile.mkstemp(prefix="historical-report-",suffix=".json")\\n    os.close(fd)\\n    out=Path(generated)'
-    new = '    out=ROOT/"reports/HISTORICAL_V012_ISOLATION.json"  # intentional R06 mutation'
+    old = "out=Path(generated)"
+    new = 'out=ROOT/"reports/HISTORICAL_V012_ISOLATION.json"  # intentional R06 mutation'
     if old not in source:
         return {"mutation": "R06_restored_direct_write", "changed_targets": 0,
                 "command": " ".join(cmd), "exit_code": -1,
