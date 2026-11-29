@@ -25,7 +25,7 @@ REPO = ROOT.parents[1]                               # APEX-1M-Foundation-Remedi
 
 
 # ---------------------------------------------------------------------------
-# 14 PROBES – each is (name, file, old_string, new_string, test_node)
+# 21 PROBES – each is (name, file, old_string, new_string, test_node)
 # ---------------------------------------------------------------------------
 # R01/R05 probes target the evidence_interface package inside ROOT.
 # The file parameter is the module name within evidence_interface/.
@@ -87,17 +87,47 @@ PROBES = [
      "if False and envelope.sequence_number != high + 1:  # R04 MUTATION: bypass sequence-gap guard",
      "tests/replay_v101/test_unchanged_snapshots.py::UnchangedSnapshotReplayTests::test_persistence_layer_rejects_sequence_gap"),
 
+    # Direct persistence guard probes: each bypasses exactly one guard.
+    ("R04_sequence_rollback_guard", "replay.py",
+     "if envelope.sequence_number <= high:",
+     "if False and envelope.sequence_number <= high:  # MUTATION",
+     "tests/replay_v101/test_unchanged_snapshots.py::UnchangedSnapshotReplayTests::test_persistence_rejects_sequence_rollback"),
+    ("R04_capture_timestamp_monotonicity", "replay.py",
+     "if row and (envelope.capture_timestamp <= row[1] or envelope.broker_trade_date < row[2]):",
+     "if False and row and (envelope.capture_timestamp <= row[1] or envelope.broker_trade_date < row[2]):  # MUTATION",
+     "tests/replay_v101/test_unchanged_snapshots.py::UnchangedSnapshotReplayTests::test_persistence_rejects_non_monotonic_capture_timestamp"),
+    ("R04_validation_timestamp_monotonicity", "replay.py",
+     "if row and parse_timestamp(validated_at) <= parse_timestamp(row[3]):",
+     "if False and row and parse_timestamp(validated_at) <= parse_timestamp(row[3]):  # MUTATION",
+     "tests/replay_v101/test_unchanged_snapshots.py::UnchangedSnapshotReplayTests::test_persistence_rejects_non_monotonic_validation_timestamp"),
+    ("R04_ready_state_gate", "replay.py",
+     'if state is None or state[0] != "READY":',
+     'if False and (state is None or state[0] != "READY"):  # MUTATION',
+     "tests/replay_v101/test_unchanged_snapshots.py::UnchangedSnapshotReplayTests::test_persistence_requires_ready_recovery_state"),
+    ("R04_checkpoint_anchor_digest", "replay.py",
+     'if not hmac.compare_digest(current, checkpoint["database_sha256"]) or not hmac.compare_digest(current, prior_anchor.database_sha256):',
+     'if False:  # MUTATION: bypass checkpoint and anchor digest comparison',
+     "tests/replay_v101/test_unchanged_snapshots.py::UnchangedSnapshotReplayTests::test_persistence_fails_closed_on_checkpoint_digest_mismatch"),
+    ("R04_anchor_advance_failure", "replay.py",
+     "if not self._advance_anchor(prior_anchor, digest):",
+     "if False and not self._advance_anchor(prior_anchor, digest):  # MUTATION",
+     "tests/replay_v101/test_unchanged_snapshots.py::UnchangedSnapshotReplayTests::test_persistence_fails_closed_when_anchor_advance_is_refused"),
+    ("R04_validated_at_parse", "replay.py",
+     "            parse_timestamp(validated_at)\n",
+     "            pass  # MUTATION: skip validation timestamp parsing\n",
+     "tests/replay_v101/test_unchanged_snapshots.py::UnchangedSnapshotReplayTests::test_persistence_rejects_invalid_validation_timestamp"),
+
     # R05_key_validity_windows: neutralise all four validity window checks.
     ("R05_key_validity_windows", "recovery.py",
      "if now < key_from:\n            return FailureCode.RECOVERY_KEY_NOT_YET_VALID\n        if now >= key_until:\n            return FailureCode.RECOVERY_KEY_EXPIRED\n        if issued < key_from:\n            return FailureCode.RECOVERY_KEY_NOT_YET_VALID\n        if issued >= key_until:\n            return FailureCode.RECOVERY_KEY_EXPIRED",
      "if False:\n            return FailureCode.RECOVERY_KEY_NOT_YET_VALID\n        if False:\n            return FailureCode.RECOVERY_KEY_EXPIRED\n        if False:\n            return FailureCode.RECOVERY_KEY_NOT_YET_VALID\n        if False:\n            return FailureCode.RECOVERY_KEY_EXPIRED",
      "tests/recovery/test_recovery_state_machine.py::RecoveryKeyRegistryTests::test_key_validity_and_permit_validity_windows_are_independent"),
 
-    # R05_key_lookup_binding: permit a key selected by key_id without issuer binding.
-    ("R05_key_lookup_binding", "recovery.py",
-     "matches = [key for key in self.keys if key.issuer_id == issuer_id and key.key_id == key_id]",
-     "matches = [key for key in self.keys if key.key_id == key_id]  # R05 MUTATION: drop issuer binding",
-     "tests/recovery/test_recovery_state_machine.py::RecoveryAuthorizationTests::test_trusted_key_cannot_sign_for_another_issuer_even_when_signature_is_valid"),
+    # R05_issuer_key_binding: bypass the trusted-issuer allowlist independently of R01.
+    ("R05_issuer_key_binding", "recovery.py",
+     "if expected_issuer not in {key.issuer_id for key in trust_configuration.keys}:",
+     "if False and expected_issuer not in {key.issuer_id for key in trust_configuration.keys}:  # R05 MUTATION",
+     "tests/recovery/test_recovery_state_machine.py::RecoveryAuthorizationTests::test_unknown_issuer_and_wrong_trusted_public_key_fail"),
 
     # R05_revoked_key_status: neutralise revoked/disabled key checks.
     ("R05_revoked_key_status", "recovery.py",
@@ -178,6 +208,13 @@ def run_probe_mutation(name: str, file: str, old: str, new: str,
         "R04_evidence_id_uniqueness": "got FailureCode.REPLAY_DETECTED",
         "R04_capture_id_uniqueness": "got FailureCode.REPLAY_DETECTED",
         "R04_sequence_progression": "Expected persistence-layer sequence-gap rejection; got None",
+        "R04_sequence_rollback_guard": "FailureCode.SEQUENCE_GAP != <FailureCode.SEQUENCE_ROLLBACK",
+        "R04_capture_timestamp_monotonicity": "None != <FailureCode.SEQUENCE_ROLLBACK",
+        "R04_validation_timestamp_monotonicity": "None != <FailureCode.SEQUENCE_ROLLBACK",
+        "R04_ready_state_gate": "None != <FailureCode.RECOVERY_REQUIRED",
+        "R04_checkpoint_anchor_digest": "None != <FailureCode.RECOVERY_REQUIRED",
+        "R04_anchor_advance_failure": "None != <FailureCode.RECOVERY_REQUIRED",
+        "R04_validated_at_parse": "None != <FailureCode.INVALID_TIMESTAMP",
         "R05_key_validity_windows": "RECOVERY_KEY_NOT_YET_VALID",
         "R05_issuer_key_binding": "None != <FailureCode.RECOVERY_ISSUER_MISMATCH",
         "R05_revoked_key_status": "RECOVERY_KEY_DISABLED",
