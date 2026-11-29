@@ -11,8 +11,6 @@ from .provenance import provenance_failures
 from .schema import parse_envelope, surface_contract
 from .sequence import sequence_failures
 
-# Identity capability: callers must use the validated ingestion pipeline.
-_REPLAY_PERSISTENCE_AUTHORIZATION = object()
 
 _FALLBACK_TIME = "1970-01-01T00:00:00.000000Z"
 
@@ -110,10 +108,9 @@ def validate_and_consume_evidence(data, *, expected_identity, policy_registry, p
             broker_date_context=broker_date_context)
         if not result.accepted:
             return result
-        consumed = replay_store._consume_after_validation(
+        consumed = replay_store._persist_validated(
             envelope,
-            validated_at=now.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ"),
-            authorization=_REPLAY_PERSISTENCE_AUTHORIZATION)
+            validated_at=now.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ"))
         if not consumed.accepted:
             return replace(result, outcome=Outcome.REJECTED, accepted=False,
                 failed_checks=tuple(dict.fromkeys(result.failed_checks + (consumed.failure,))),
