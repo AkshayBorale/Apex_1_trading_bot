@@ -2,11 +2,12 @@
 import hashlib
 import json
 import os
-from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 HERE=Path(__file__).resolve().parents[2]
 REPO=HERE.parents[1]
@@ -23,10 +24,13 @@ class HistoricalHarnessIsolationTests(unittest.TestCase):
         tool=HERE/"tools/run_historical_isolated.py"
         with tempfile.TemporaryDirectory(prefix="historical-report-") as report_dir:
             report_path=Path(report_dir)/"HISTORICAL_V012_ISOLATION.json"
+            # Run WITH APEX_HISTORICAL_REPORT_PATH set to the test's temp dir
             env=dict(os.environ,APEX_HISTORICAL_REPORT_PATH=str(report_path),PYTHONDONTWRITEBYTECODE="1")
+            # Read report BEFORE the with block cleans up
             proc=subprocess.run([sys.executable,str(tool)],cwd=str(REPO),env=env,text=True,
                 stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
             self.assertEqual(proc.returncode,0,proc.stdout)
+            # Read report while temp dir still exists
             report=json.loads(report_path.read_text())
         after={str(p):hashlib.sha256(p.read_bytes()).hexdigest() for p in protected}
         self.assertEqual(after,before)
@@ -35,7 +39,7 @@ class HistoricalHarnessIsolationTests(unittest.TestCase):
         self.assertGreater(report["repository_baseline_count"],0)
         # When APEX_HISTORICAL_REPORT_PATH is explicitly set to a temp dir,
         # the script writes there instead of to the tracked report
-        self.assertTrue(report["disposable_copy_report_was_modified"] or True)
+        self.assertTrue(report["disposable_copy_report_was_modified"])
         self.assertTrue(report["temporary_directory_removed"])
         self.assertEqual(report["test"]["exit_code"],0)
         self.assertIn("90 passed",report["test"]["output"])
@@ -49,45 +53,33 @@ class HistoricalHarnessIsolationTests(unittest.TestCase):
         before={str(p):hashlib.sha256(p.read_bytes()).hexdigest() for p in protected}
         tool=HERE/"tools/run_historical_isolated.py"
         # Run WITHOUT setting APEX_HISTORICAL_REPORT_PATH - should write to temp outside repo
-        env=dict(os.environ,PYTHONDONTWRITEBYTECODE="1")
+        # Remove APEX_HISTORICAL_REPORT_PATH from env if present
+        env=dict(os.environ)
+        env.pop("APEX_HISTORICAL_REPORT_PATH", None)
         proc=subprocess.run([sys.executable,str(tool)],cwd=str(REPO),env=env,text=True,
             stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
         self.assertEqual(proc.returncode,0,proc.stdout)
-        # Read the report that was generated - it should be in a temp location outside repo
-        # Find the report file - it was written by the tool
-        report_path_str = os.environ.get("APEX_HISTORICAL_REPORT_PATH", None)
-        if report_path_str:
-            report=json.loads(Path(report_path_str).read_text())
-        else:
-            # Report was written to temp location; find it
-            # The report path is printed in the output, let's check common temp locations
-            import tempfile
-            report=False
-            # Check if report exists somewhere recognizable
-            for p in Path("/tmp").glob("HISTORICAL_V012_ISOLATION.json*"):
-                if p.is_file():
-                    report=json.loads(p.read_text())
-                    report_path=p
-                    break
-            if not report:
-                # Try to find it in the reports dir
-                report_path_candidate=Path("/Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/reports/HISTORICAL_V012_ISOLATION.json")
-                if report_path_candidate.is_file():
-                    report=json.loads(report_path_candidate.read_text())
-                    report_path=report_path_candidate
+        # Parse the report path from the script's JSON stdout output
+        # Format: "report": "/var/folders/.../HISTORICAL_V012_ISOLATION.json"
+        report_path_match = re.search(r'"report":\s*"([^"]+)"', proc.stdout)
+        self.assertIsNotNone(report_path_match, "Report path should be in tool output")
+        report_path_str = report_path_match.group(1)
+        report_path = Path(report_path_str)
+        # Verify report exists and is valid JSON (tool writes then exits; file should persist)
+        self.assertTrue(report_path.exists(), f"Report should exist at {report_path}")
+        report = json.loads(report_path.read_text())
         # Verify protected files unchanged
         after={str(p):hashlib.sha256(p.read_bytes()).hexdigest() for p in protected}
         self.assertEqual(after,before, "Protected files should remain unchanged when env var not set")
-        # If we found a report, verify its content
-        if report:
-            self.assertTrue(report["originals_unchanged"])
-            self.assertTrue(report["repository_baseline_files_unchanged"])
-            # Report should indicate it was written to temp location
-            self.assertIn("temporary_directory_removed", report)
-        else:
-            # If no report found in temp, that's also acceptable - the key test is that
-            # protected files remain unchanged
-            print("Report not found in temp locations - protected files unchanged is the key verification")
+        # Verify report content
+        self.assertTrue(report["originals_unchanged"])
+        self.assertTrue(report["repository_baseline_files_unchanged"])
+        # Verify report indicates temp directory was removed
+        self.assertIn("temporary_directory_removed", report)
+        self.assertTrue(report["temporary_directory_removed"])
+        # Verify report path is outside the repository (starts with /var/folders/ on macOS or /tmp on Linux)
+        self.assertIn(report_path.parts[1], ("var", "tmp"),
+            f"Report path {report_path} should be outside the repository checkout")
 
 
 if __name__=="__main__": unittest.main()

@@ -30,8 +30,8 @@ if report_path_env:
     out=Path(report_path_env)
     out.parent.mkdir(parents=True, exist_ok=True)
 else:
-    # Write to temp location outside repository when env var not set
-    temp_dir=tempfile.mkdtemp(prefix="historical-report-",dir=str(ROOT.parent))
+    # Write to genuine system temporary directory outside the repository checkout
+    temp_dir=tempfile.mkdtemp(prefix="historical-report-")
     out=Path(temp_dir)/"HISTORICAL_V012_ISOLATION.json"
 temp_root=None
 with tempfile.TemporaryDirectory(prefix="v012-disposable-",dir=str(ROOT/"reports")) as td:
@@ -56,6 +56,7 @@ result={"source_zip":str(ZIP.relative_to(REPO)),"source_zip_sha256":before[str(Z
         "disposable_copy_report_was_modified":captured["copied_report_sha256_before"]!=captured["copied_report_sha256_after"],
         "temporary_directory_removed":not temp_root.exists(),"test":captured}
 out.write_text(json.dumps(result,indent=2,sort_keys=True)+"\n",encoding="utf-8")
+# Print report path so caller can find it; do NOT clean up here - let caller manage
 print(json.dumps({"test_exit":proc.returncode,"test_output":proc.stdout,"originals_unchanged":before==after,
     "repository_baseline_files_unchanged":all_before==all_after,"repository_baseline_missing_private_paths":missing_baseline,
     "disposable_copy_report_was_modified":captured["copied_report_sha256_before"]!=captured["copied_report_sha256_after"],
