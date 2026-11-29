@@ -191,3 +191,32 @@ class RecoveryKeyRegistryTests(unittest.TestCase):
 
 
 if __name__=="__main__": unittest.main()
+
+
+    def test_key_validity_window_before_valid_from(self):
+        """Test that keys with valid_from in the future are rejected.
+        This test must fail if the now < key_from check is bypassed."""
+        from evidence_interface.recovery import RecoveryTrustConfiguration, replace
+        from tests.recovery.test_recovery_state_machine import FailureCode
+        key = self.trust.keys[0]
+        key_future = replace(key, valid_from="2026-01-06T00:00:00.000000Z")
+        trust = RecoveryTrustConfiguration((key_future,))
+        permit = self.permit(target_state="RECOVERY_VERIFIED")
+        result = self.validate(trust, permit=permit)
+        # Key with future valid_from should be rejected
+        self.assertIn(FailureCode.RECOVERY_KEY_NOT_YET_VALID, result.failed_checks)
+
+
+
+        """Test that keys with valid_from in the future are rejected.
+        This test must fail if the now < key_from check is bypassed."""
+        from evidence_interface.recovery import RecoveryTrustConfiguration, replace
+        from tests.recovery.test_recovery_state_machine import FailureCode
+        key = self.trust.keys[0]
+        key_future = replace(key, valid_from="2026-01-06T00:00:00.000000Z")
+        trust = RecoveryTrustConfiguration((key_future,))
+        permit = self.permit(target_state="RECOVERY_VERIFIED")
+        result = self.validate(trust, permit=permit)
+        # Key with future valid_from should be rejected
+        self.assertIn(FailureCode.RECOVERY_KEY_NOT_YET_VALID, result.failed_checks)
+
