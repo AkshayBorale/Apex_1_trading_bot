@@ -26,6 +26,9 @@ class TestClockAuthority:
     def __init__(self, value=NOW):
         self._wall = value
         self._monotonic = 0
+        self.sample_calls = 0
+        import threading
+        self._lock = threading.Lock()
 
     def set(self, value):
         if not isinstance(value, datetime) or value.tzinfo is None or value.utcoffset() is None:
@@ -34,12 +37,14 @@ class TestClockAuthority:
 
     def sample(self):
         import hashlib
-        self._monotonic += 1_000_000_000
-        wall_ns = int(self._wall.timestamp() * 1_000_000_000)
-        sample_id = hashlib.sha256(
-            ("SYNTHETIC_TEST_CLOCK|" + str(wall_ns) + "|" + str(self._monotonic)).encode("ascii")
-        ).hexdigest()
-        return ClockSample(self._wall, self._monotonic, "SYNTHETIC_TEST_CLOCK", 0.0, sample_id, True)
+        with self._lock:
+            self.sample_calls += 1
+            self._monotonic += 1_000_000_000
+            wall_ns = int(self._wall.timestamp() * 1_000_000_000)
+            sample_id = hashlib.sha256(
+                ("SYNTHETIC_TEST_CLOCK|" + str(wall_ns) + "|" + str(self._monotonic)).encode("ascii")
+            ).hexdigest()
+            return ClockSample(self._wall, self._monotonic, "SYNTHETIC_TEST_CLOCK", 0.0, sample_id, True)
 
 
 def set_test_clock(value):
