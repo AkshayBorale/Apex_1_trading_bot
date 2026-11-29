@@ -55,9 +55,16 @@ class MalformedInputTests(unittest.TestCase):
         self.assertEqual(result.safe_diagnostic, "RuntimeError")
         self.assertNotIn("private diagnostic", result.safe_diagnostic)
 
-    def test_deterministic_result_for_same_bytes_context_and_clock(self):
+    def test_same_bytes_and_context_keep_decision_stable_but_sample_ids_are_unique(self):
         raw = seal(make_mapping())
-        self.assertEqual(self.validate(raw), self.validate(raw))
+        first = self.validate(raw)
+        second = self.validate(raw)
+        self.assertEqual(first.outcome, second.outcome)
+        self.assertEqual(first.accepted, second.accepted)
+        self.assertEqual(first.failed_checks, second.failed_checks)
+        self.assertEqual(first.validation_timestamp, second.validation_timestamp)
+        self.assertEqual(first.clock_source_id, second.clock_source_id)
+        self.assertNotEqual(first.clock_sample_id, second.clock_sample_id)
 
     def test_crypto_metadata_is_excluded_only_to_avoid_circular_hashing(self):
         m = make_mapping(); original = __import__("evidence_interface.hashing", fromlist=["content_digest"]).content_digest(m)
