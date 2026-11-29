@@ -190,33 +190,34 @@ class RecoveryKeyRegistryTests(unittest.TestCase):
         self.assert_key_rejected(RecoveryTrustConfiguration((revoked,)),expected=FailureCode.RECOVERY_KEY_REVOKED)
 
 
-if __name__=="__main__": unittest.main()
+
 
 
     def test_key_validity_window_before_valid_from(self):
         """Test that keys with valid_from in the future are rejected.
         This test must fail if the now < key_from check is bypassed."""
-        from evidence_interface.recovery import RecoveryTrustConfiguration, replace
+        from dataclasses import replace
+        from evidence_interface.recovery import RecoveryTrustConfiguration
         from tests.recovery.test_recovery_state_machine import FailureCode
         key = self.trust.keys[0]
         key_future = replace(key, valid_from="2026-01-06T00:00:00.000000Z")
         trust = RecoveryTrustConfiguration((key_future,))
-        permit = self.permit(target_state="RECOVERY_VERIFIED")
-        result = self.validate(trust, permit=permit)
+        # Use assert_key_rejected which is defined in this class
+        from tests.recovery.test_recovery_state_machine import RecoveryKeyRegistryTests
+        # Create a permit using signed_recovery_permit
+        from tests.support import signed_recovery_permit
+        permit = signed_recovery_permit(self.store, self.private, target_state=RecoveryState.RECOVERY_VERIFIED,
+            nonce="nonce-validity-future", permit_id="permit-validity-future")
+        # Validate with the future key - should fail with RECOVERY_KEY_NOT_YET_VALID
+        ctx = recovery_context(trust, issuer="reviewer-synthetic", key_id="synthetic-recovery-key")
+        old_state = self.store.recovery_state()
+        failure = self.store.transition_recovery(RecoveryState.RECOVERY_VERIFIED, permit=permit, authorization=ctx)
+        new_state = self.store.recovery_state()
         # Key with future valid_from should be rejected
-        self.assertIn(FailureCode.RECOVERY_KEY_NOT_YET_VALID, result.failed_checks)
+        self.assertIsNotNone(failure)
+        self.assertEqual(failure, FailureCode.RECOVERY_KEY_NOT_YET_VALID)
+        # State should not change
+        self.assertEqual(new_state, old_state)
 
-
-
-        """Test that keys with valid_from in the future are rejected.
-        This test must fail if the now < key_from check is bypassed."""
-        from evidence_interface.recovery import RecoveryTrustConfiguration, replace
-        from tests.recovery.test_recovery_state_machine import FailureCode
-        key = self.trust.keys[0]
-        key_future = replace(key, valid_from="2026-01-06T00:00:00.000000Z")
-        trust = RecoveryTrustConfiguration((key_future,))
-        permit = self.permit(target_state="RECOVERY_VERIFIED")
-        result = self.validate(trust, permit=permit)
-        # Key with future valid_from should be rejected
-        self.assertIn(FailureCode.RECOVERY_KEY_NOT_YET_VALID, result.failed_checks)
-
+if __name__ == "__main__":
+    unittest.main()
