@@ -177,7 +177,7 @@ class ChronyNTSClock:
         sources_output = self._command("sources")
         authdata_output = self._command("authdata")
         wall_ns = time.time_ns()
-        mono_ns = self._monotonic_ns()
+        mono_ns = time.monotonic_ns()
         if type(wall_ns) is not int or wall_ns <= 0 or type(mono_ns) is not int or mono_ns < probe_start:
             raise ClockFault("CLOCK_SAMPLE_INVALID")
         if mono_ns - probe_start > int(self.max_probe_seconds * 1_000_000_000):
