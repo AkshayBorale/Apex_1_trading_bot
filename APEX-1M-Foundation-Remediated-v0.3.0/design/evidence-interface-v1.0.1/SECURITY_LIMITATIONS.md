@@ -2,7 +2,7 @@
 
 This is a synthetic offline interface. Ed25519 recovery permits demonstrate signature mechanics but do not establish production operator identity, trusted hardware, process integrity, production key custody, or real broker authorization. A process attacker who can replace trusted-key configuration or code can compromise local authorization.
 
-No broker trust root, XM signing contract, authenticated local collector, production HMAC custody, or production monotonic-anchor provider exists in this package. The reference anchor is test-only. These constraints remain fail closed and are outside R-01 through R-06. `cryptography` is isolated to v1.0.1 requirements and was not installed or added to project-wide requirements.
+No broker trust root, XM signing contract, authenticated local collector, production HMAC custody, or production monotonic-anchor provider exists in this package. The reference replay anchor is test-only. A Chrony/NTS host-clock adapter is implemented in code, but no production host configuration or approved NTS source allowlist has been verified or installed by this package. These constraints remain fail closed. `cryptography` is isolated to v1.0.1 requirements and was not installed or added to project-wide requirements.
 
 ## Replay persistence trust boundary (R-1 remediation)
 
@@ -11,15 +11,14 @@ The v1.0.1 replay store's public `consume()` method rejects direct persistence. 
 The synthetic offline package has no production-facing ingestion integration. This change does not authorize broker connectivity, MT5/XM access, live execution, or Phase 2.3.
 
 
-## Caller-supplied clock limitation (F-7)
+## F-7 trusted-clock boundary — code mitigation and deployment gate
 
-The validation API currently accepts a caller-supplied `now` value. The package validates that it is timezone-aware and uses it consistently for freshness and persisted validation ordering, but it does not independently establish that the value is close to wall-clock time. A trusted in-process caller can therefore submit a far-future `now` together with matching future evidence timestamps; that accepted record advances the stream's validation-time watermark and can cause later legitimate records to be rejected as rollback.
+The public `validate_evidence()` and `validate_and_consume_evidence()` APIs no longer accept a caller-supplied `now` value or clock provider. They obtain one immutable sample from a process-installed clock authority. The same sample is used for freshness, sequence validation, result metadata, and the persisted replay validation timestamp. Recovery-permit expiry checks also obtain time from the installed authority; `RecoveryAuthorizationContext` no longer carries a caller-supplied validation time.
 
-This is a known limitation of the synthetic v1.0.1 interface, not an independent clock guarantee. The phrase "independent clock" must not be used to describe this API. Before any Phase 2.3 integration, the adapter must inject a trusted clock source that:
-- is not supplied by evidence payloads or untrusted callers;
-- validates timezone and monotonicity;
-- enforces a configurable maximum skew against a trusted wall clock;
-- fails closed on clock discontinuity or implausible future/past values; and
-- has dedicated tests for future-time poisoning and recovery from clock faults.
+The host adapter, `ChronyNTSClock`, reads `tracking`, `sources`, and `authdata` from the local Chrony command interface at `127.0.0.1`. It requires an explicit source allowlist, NTS authentication state, recent reachability, bounded stratum/offset/dispersion/uncertainty, and agreement between wall-clock and monotonic progression. Clock faults latch until an explicit healthy recovery call. Missing or unhealthy authority returns `CLOCK_UNTRUSTED` before replay state is read or mutated. Tests assert unchanged ledger digest, checkpoint, and external anchor.
 
-Until that work is separately reviewed and authorized, this interface remains offline synthetic-only. G1 remains blocked; Phase 2.3 is not authorized.
+The trusted host bootstrap requires `APEX_TRUSTED_NTS_SOURCES` and must be called before validation/recovery APIs. There is no default allowlist. The actual Oracle VPS Chrony configuration, NTS source list, and loopback `opencommands authdata` permission have not been inspected or changed. The package has no production ingestion/service bootstrap integration. Therefore the caller-clock injection path is blocked at the code API, but production deployment acceptance remains **PENDING**.
+
+The package trusts code executing inside its own process. Python private helpers and module state are not a privilege boundary; do not load untrusted plugins or dynamic code into this process. If hostile same-process code is in scope, isolate validation and persistence behind a separate OS process and authenticated IPC.
+
+F-7 must not be marked production-accepted until the actual host checks, approved allowlist, service bootstrap integration, and independent security review are complete. G1 remains blocked; Phase 2.3 is not authorized; execution remains synthetic/offline and SHADOW_SIM-only.
