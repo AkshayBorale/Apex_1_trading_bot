@@ -62,11 +62,11 @@ def test_clock_failure_precedes_any_replay_state_read_or_mutation(monkeypatch, t
 def test_one_immutable_clock_sample_flows_through_validation_and_replay_persistence(tmp_path):
     authority = clock_module._CLOCK_AUTHORITY
     assert authority is not None
-    authority.sample_calls = 0
     anchor = MemoryAnchor()
     store = synthetic_ready(ReplayStore.initialize_synthetic_test_store(
         tmp_path / "ledger.sqlite", tmp_path / "ledger.checkpoint.json", anchor=anchor
     ))
+    authority.sample_calls = 0
     _, _, trust = create_test_keys()
     wire = seal(make_mapping())
     result = validate_and_consume_evidence(
