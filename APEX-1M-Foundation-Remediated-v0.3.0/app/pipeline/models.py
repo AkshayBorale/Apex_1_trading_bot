@@ -77,8 +77,15 @@ class SymbolResult:
 class PipelineResult:
     """Complete typed outcome of one pipeline run.
 
-    Immutable.  The identity chain (snapshot -> signal -> approval -> trade)
-    is preserved so a reviewer can trace every simulated trade to its source.
+    Immutable.  The identity chain (snapshot -> candidate -> signal -> approval
+    -> trade -> report) is preserved so a reviewer can trace every simulated
+    trade to its source.
+
+    ``run_id`` is a SHA-256 digest of (symbol, evaluation_time, equity, mode).
+    ``result_digest`` is a SHA-256 digest of the identity chain and decisions
+    (run_id, symbol, evaluation_time, signal_id, approval_id, trade ids,
+    final equity, config/strategy versions).  Identical inputs produce
+    identical digests (deterministic replay).
     """
 
     run_id: str
@@ -102,6 +109,7 @@ class PipelineResult:
     simulation_config_version: str
     metadata_version: Optional[str]
     reporting_status: str
+    report: Optional[dict] = None  # structured simulation report (summarize output)
     result_digest: Optional[str] = None
 
     def __post_init__(self) -> None:  # noqa: D401
@@ -110,3 +118,5 @@ class PipelineResult:
         for name in ("candidate_ids", "signal_ids", "approval_ids", "trade_outcomes",
                      "rejection_reasons", "data_provenance"):
             object.__setattr__(self, name, tuple(getattr(self, name)))
+        if self.report is not None and not isinstance(self.report, dict):
+            raise ValueError("report must be a dict or None")

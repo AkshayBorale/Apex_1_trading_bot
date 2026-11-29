@@ -87,9 +87,8 @@ def build_research_approval(
     if not isinstance(account_currency, str) or not account_currency.strip():
         raise ValueError("account_currency required")
 
-    problem = approval_identity_problem(signal, None)
-    # approval_identity_problem checks a RiskApproval; here we validate the
-    # identity fields that will become the approval directly.
+    # Identity is validated inline below: decision.intent_id must equal
+    # signal.signal_id so the approval is bound to the exact signal.
     if decision.intent_id != signal.signal_id:
         raise ValueError(
             f"decision.intent_id {decision.intent_id!r} != signal.signal_id "

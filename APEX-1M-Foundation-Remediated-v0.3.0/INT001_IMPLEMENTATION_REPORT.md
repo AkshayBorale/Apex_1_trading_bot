@@ -82,9 +82,17 @@ The INT-001 orchestration layer is implemented as a single new, additive package
 
 ---
 
-## 7. Git state (no commit made)
+## 7. Git state
 
-Branch `feature/int001-shadow-pipeline` at `344ee02`. Working tree: 229 untracked files under `APEX-1M-Foundation-Remediated-v0.3.0/` — 16 intentional additions (6 source, 7 tests, 3 INT001 docs) and 213 generated `*.pyc` bytecode files (not source; see §8 of static audit report). No tracked file modified. Nothing committed, pushed, merged, reset, or deleted.
+Commit `116835e076b53018630b34b2a1fcb0` (`feat(pipeline): integrate end-to-end SHADOW_SIM workflow`)
+is the initial INT-001 implementation on `feature/int001-shadow-pipeline` (at `344ee02`). The
+remediation work (positive end-to-end test, portfolio-wide risk state, skip-accounting fix,
+reporting capture, documentation reconciliation) is on branch
+`remediation/int001-p1-portfolio-risk` and is committed separately. Nothing on the published
+`116835e` commit was amended or force-pushed; PR #1 and PR #3 remain open, draft, and unmerged.
+
+Nothing committed, pushed, merged, reset, or deleted on `feature/int001-shadow-pipeline` beyond
+commit `116835e`.
 
 ---
 

@@ -30,7 +30,7 @@ EVAL_TIME = BASE_TIME + timedelta(minutes=30)
 
 
 def _run(signal, approval=None, equity=Decimal("10000.00")):
-    engine = make_market_data_engine(count=1200, scenario="trending")
+    engine = make_market_data_engine(count=3600, scenario="trending")
     from app.pipeline.orchestrator import forward_quote_bars
 
     bars = forward_quote_bars(engine, signal.symbol, signal.evaluation_time)

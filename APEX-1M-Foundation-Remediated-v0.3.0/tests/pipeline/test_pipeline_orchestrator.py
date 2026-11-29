@@ -27,6 +27,7 @@ from .conftest import (
     make_market_data_engine,
     make_pipeline_config,
     make_signal,
+    make_trend_market_data_engine,
     run_simulation_direct,
 )
 
@@ -147,3 +148,69 @@ class TestOrchestrateSymbolConvenience:
         assert result.symbol == "XAUUSD"
         assert result.run_mode == "SHADOW_SIM"
         assert result.state in (PipelineState.NO_TRADE, PipelineState.SIMULATION_COMPLETED)
+
+
+class TestPositiveEndToEnd:
+    """A genuine SELECTED candidate through the real StrategyEngine, run end to
+    end through PipelineOrchestrator.run() with no manually constructed signal
+    and no direct run_simulation_direct() substitution."""
+
+    def test_real_selected_signal_runs_full_pipeline(self):
+        engine, eval_time = make_trend_market_data_engine()
+        config = make_pipeline_config("XAUUSD")
+        orchestrator = PipelineOrchestrator(
+            engine, StrategyEngine(), TradeSimulationEngine(SimulationConfig()),
+            config, engine.clock,
+        )
+        result = orchestrator.run("XAUUSD", eval_time)
+
+        # Pipeline reaches simulation through the real strategy stage.
+        assert result.state == PipelineState.SIMULATION_COMPLETED
+        assert result.run_mode == "SHADOW_SIM"
+        assert result.market_data_status == "VALID"
+        assert result.snapshot_identity is not None
+        assert result.snapshot_quality is not None
+
+        # The strategy stage produced exactly one signal from the real ScanResult.
+        assert len(result.signal_ids) == 1
+        assert len(result.candidate_ids) == 1
+        assert result.strategy_version == "1.0.1"
+
+        # The pipeline issued a RESEARCH_SYNTHETIC approval (never operational).
+        assert len(result.approval_ids) == 1
+        assert result.approval_origin == ApprovalOrigin.RESEARCH_SYNTHETIC.value
+
+        # At least one simulated trade reaches a terminal outcome.
+        assert len(result.trade_outcomes) >= 1
+        for trade in result.trade_outcomes:
+            assert trade.signal_id == result.signal_ids[0]
+            assert trade.approval_source == "SYNTHETIC_RESEARCH_POLICY"
+            assert trade.approval_origin == ApprovalOrigin.RESEARCH_SYNTHETIC.value
+            assert trade.strategy_version == "1.0.1"
+            assert trade.config_version == "apex-strategy-config-1.0.1"
+
+        # Identity chain: snapshot -> candidate -> signal -> approval -> trade -> report.
+        assert result.result_digest is not None
+        assert result.result_digest.startswith("PIPE_")
+        assert result.report is not None
+        assert result.report["label"] == "SYNTHETIC / HYPOTHETICAL"
+        # The report's result_digest is the simulation result's own digest;
+        # the pipeline's result_digest is over the identity chain. Both exist.
+        assert isinstance(result.report["result_digest"], str)
+        assert len(result.report["result_digest"]) > 0
+        trade_ids_in_report = {t["trade_id"] for t in result.report["trades"]}
+        assert trade_ids_in_report == {t.trade_id for t in result.trade_outcomes}
+        assert result.reporting_status == "OK"
+
+    def test_unknown_symbol_is_data_rejected(self):
+        engine, eval_time = make_trend_market_data_engine()
+        config = make_pipeline_config("XAUUSD")
+        orchestrator = PipelineOrchestrator(
+            engine, StrategyEngine(), TradeSimulationEngine(SimulationConfig()),
+            config, engine.clock,
+        )
+        result = orchestrator.run("UNKNOWN_SYMBOL", eval_time)
+        assert result.state == PipelineState.DATA_REJECTED
+        assert result.simulation_result is None
+        assert result.trade_outcomes == ()
+        assert len(result.rejection_reasons) >= 1

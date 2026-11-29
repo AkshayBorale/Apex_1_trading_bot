@@ -1,12 +1,14 @@
-## INT-001 shadow simulation pipeline — 2026-11-30
+## INT-001 shadow simulation pipeline — 2026-11-30 (commit `116835e076b53018630b34b2a1fcb0`)
 
-- Added `app/pipeline/` orchestration package: `orchestrator.py`, `models.py`, `errors.py`, `config.py`, `approval.py`, `__init__.py` — thin offline Market Data → Strategy → synthetic research approval → Trade Simulation → reporting layer; SHADOW_SIM only, no fallback.
-- Added `tests/pipeline/` suite (30 tests, 4 pre-existing skips): orchestrator wiring and identity chain, rejection matrix, determinism, Foundation DB isolation, execution-mode enforcement.
+- Added `app/pipeline/` orchestration package: `orchestrator.py`, `models.py`, `errors.py`, `config.py`, `approval.py`, `__init__.py` — thin offline Market Data → Strategy → synthetic research approval → Trade Simulation → reporting layer; SHADOW_SIM only, no fallback. Orchestrator captures `summarize()` output into `PipelineResult.report` (SYNTHETIC / HYPOTHETICAL) and enforces `symbol in config.symbols`.
+- Added `tests/pipeline/` suite (39 tests, 1 legitimate skip): orchestrator wiring and identity chain, rejection matrix, determinism, Foundation DB isolation, execution-mode enforcement, plus a real positive end-to-end test (`TestPositiveEndToEnd`: genuine SELECTED through real `StrategyEngine.evaluate_engine_snapshot`, pipeline-issued signal and RESEARCH_SYNTHETIC approval, ≥1 terminal trade, identity chain, structured report).
+- Added `tests/pipeline/test_pipeline_portfolio.py` — portfolio-wide risk state: `run_portfolio()` submits all selected signals across symbols to a single `TradeSimulationEngine.run()` (shared risk ledger); tests prove one concurrent position across symbols, shared daily trade cap, and order-independent risk outcomes.
 - No component API altered; `app/db.py`, `app/risk_engine.py`, `app/config.py`, `app/models.py`, `app/symbol_validator.py`, `app/market_data/*`, `app/strategy/*`, `app/simulation/*` unchanged.
 - Zero broker/MT5/XM/network/order-submission code; pipeline never imports `app.risk_engine` or `app.db`; `OPERATIONAL_FOUNDATION` never issued; no new database tables.
-- Full suite: 770 passed, 4 skipped; compileall clean; `tools/static_audit.py` PASS (86 modules).
+- Full suite: 779 passed, 1 skipped (skip = no market data for `UNKNOWN`, retained, not removed to improve count); compileall clean; `tools/static_audit.py` PASS (86 modules).
 - Deterministic replay and Foundation DB isolation verified with recorded evidence (`INT001_REPLAY_DETERMINISM_REPORT.md`, `INT001_DATABASE_ISOLATION_REPORT.md`).
-- SHADOW_SIM-only unchanged. G1 remains BLOCKED; Phase 2.3 remains NOT AUTHORIZED. Acceptance pending project lead review; no commit made on `feature/int001-shadow-pipeline`.
+- Remediation work (positive end-to-end test, portfolio-wide risk state, skip-accounting fix, reporting capture, documentation reconciliation) is on branch `remediation/int001-p1-portfolio-risk`, committed separately; nothing on commit `116835e` was amended or force-pushed.
+- SHADOW_SIM-only unchanged. G1 remains BLOCKED; Phase 2.3 remains NOT AUTHORIZED. Acceptance pending project lead review; PR #1 and PR #3 remain open, draft, and unmerged.
 
 ## R-1 remediation follow-up — 2026-11-29
 
