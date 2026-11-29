@@ -11,6 +11,7 @@ correction (legacy DB verified against checkpoint+anchor BEFORE mutation).
 import hashlib
 import json
 import sqlite3
+from pathlib import Path
 
 import pytest
 
@@ -976,3 +977,172 @@ def test_schema_missing_check_rejected(tmp_path):
         """)
     with pytest.raises(RecoveryRequired):
         ReplayStore(db, cp, anchor=anchor)
+
+def test_schema_check_singleton_eq_1_accepted(tmp_path):
+    """Valid CHECK(singleton = 1) must be accepted by migration."""
+    db, cp, anchor = _build_schema_variant_store(
+        tmp_path,
+        recovery_state_ddl_override="""
+          CREATE TABLE recovery_state(singleton INTEGER PRIMARY KEY CHECK(singleton = 1), state TEXT NOT NULL, generation INTEGER NOT NULL, proof_sha256 TEXT, proof_highwater INTEGER NOT NULL, transition_id TEXT);
+        """)
+    # Valid CHECK constraint: migration proceeds.
+    store = ReplayStore(db, cp, anchor=anchor)
+    assert store.high_watermark(
+        "broker|server|account|-|-|account_snapshot") == 1
+
+
+def test_schema_check_weakened_or_rejected(tmp_path):
+    """CHECK(singleton = 1 OR 1 = 1) is logically weakened and must fail closed.
+
+    Substring matching would incorrectly accept this because it contains
+    "singleton = 1". Semantic validation detects that singleton=2 is
+    accepted by the weakened constraint, so migration is refused.
+    """
+    db, cp, anchor = _build_schema_variant_store(
+        tmp_path,
+        recovery_state_ddl_override="""
+          CREATE TABLE recovery_state(singleton INTEGER PRIMARY KEY CHECK(singleton = 1 OR 1 = 1), state TEXT NOT NULL, generation INTEGER NOT NULL, proof_sha256 TEXT, proof_highwater INTEGER NOT NULL, transition_id TEXT);
+        """)
+    with pytest.raises(RecoveryRequired):
+        ReplayStore(db, cp, anchor=anchor)
+    # State must be unchanged.
+    assert _legacy_columns(db) == {
+        "stream_id", "sequence", "evidence_id", "capture_id",
+        "content_hash", "payload_sha256", "capture_timestamp",
+        "broker_trade_date", "validation_timestamp",
+    }
+
+
+def test_schema_check_weakened_in_rejected(tmp_path):
+    """CHECK(singleton IN (1, 2)) is logically weakened and must fail closed.
+
+    The constraint accepts singleton=2 which violates the expected
+    semantics. Semantic validation rejects it.
+    """
+    db, cp, anchor = _build_schema_variant_store(
+        tmp_path,
+        recovery_state_ddl_override="""
+          CREATE TABLE recovery_state(singleton INTEGER PRIMARY KEY CHECK(singleton IN (1, 2)), state TEXT NOT NULL, generation INTEGER NOT NULL, proof_sha256 TEXT, proof_highwater INTEGER NOT NULL, transition_id TEXT);
+        """)
+    with pytest.raises(RecoveryRequired):
+        ReplayStore(db, cp, anchor=anchor)
+    assert _legacy_columns(db) == {
+        "stream_id", "sequence", "evidence_id", "capture_id",
+        "content_hash", "payload_sha256", "capture_timestamp",
+        "broker_trade_date", "validation_timestamp",
+    }
+
+
+def test_schema_check_weakened_always_true_rejected(tmp_path):
+    """CHECK(1 = 1) accepts everything and must fail closed."""
+    db, cp, anchor = _build_schema_variant_store(
+        tmp_path,
+        recovery_state_ddl_override="""
+          CREATE TABLE recovery_state(singleton INTEGER PRIMARY KEY CHECK(1 = 1), state TEXT NOT NULL, generation INTEGER NOT NULL, proof_sha256 TEXT, proof_highwater INTEGER NOT NULL, transition_id TEXT);
+        """)
+    with pytest.raises(RecoveryRequired):
+        ReplayStore(db, cp, anchor=anchor)
+    assert _legacy_columns(db) == {
+        "stream_id", "sequence", "evidence_id", "capture_id",
+        "content_hash", "payload_sha256", "capture_timestamp",
+        "broker_trade_date", "validation_timestamp",
+    }
+
+
+# ---------------------------------------------------------------------------
+# Problem C: State immutability for rejected migrations
+# ---------------------------------------------------------------------------
+
+def _capture_full_state(db, cp, anchor):
+    """Capture complete state of database, checkpoint, and anchor."""
+    import sqlite3
+    conn = sqlite3.connect(str(db))
+    try:
+        db_bytes = Path(db).read_bytes()
+        schema_sql = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' ORDER BY name"
+        ).fetchall()
+        digest = hashlib.sha256(
+            json.dumps([
+                conn.execute(
+                    "SELECT stream_id,sequence,evidence_id,capture_id,content_hash,payload_sha256,capture_timestamp,broker_trade_date,validation_timestamp FROM records ORDER BY stream_id,sequence"
+                ).fetchall(),
+                conn.execute(
+                    "SELECT state,generation,proof_sha256,proof_highwater,transition_id FROM recovery_state WHERE singleton=1"
+                ).fetchone(),
+                conn.execute(
+                    "SELECT nonce,permit_id,transition_id FROM recovery_nonces ORDER BY nonce"
+                ).fetchall(),
+            ], ensure_ascii=True, separators=(",", ":")).encode("ascii")
+        ).hexdigest()
+    finally:
+        conn.close()
+    cp_bytes = cp.read_bytes() if cp.is_file() else None
+    anchor_state = anchor.read()
+    return {
+        "db_bytes": db_bytes,
+        "schema_sql": schema_sql,
+        "digest": digest,
+        "checkpoint_bytes": cp_bytes,
+        "anchor_generation": anchor_state.generation if anchor_state else None,
+        "anchor_digest": anchor_state.database_sha256 if anchor_state else None,
+    }
+
+
+def test_rejected_migration_preserves_all_state(tmp_path):
+    """A rejected malformed-schema migration must not mutate any state holder.
+
+    Captures database, checkpoint, and anchor before migration, then verifies
+    all are unchanged after a failed migration attempt.
+    """
+    db, cp, anchor = _build_schema_variant_store(
+        tmp_path,
+        recovery_state_ddl_override="""
+          CREATE TABLE recovery_state(singleton INTEGER PRIMARY KEY CHECK(1 = 1), state TEXT NOT NULL, generation INTEGER NOT NULL, proof_sha256 TEXT, proof_highwater INTEGER NOT NULL, transition_id TEXT);
+        """)
+    before = _capture_full_state(db, cp, anchor)
+
+    with pytest.raises(RecoveryRequired):
+        ReplayStore(db, cp, anchor=anchor)
+
+    after = _capture_full_state(db, cp, anchor)
+
+    # Database bytes must be unchanged.
+    assert after["db_bytes"] == before["db_bytes"], "database bytes changed"
+    # Schema must be unchanged.
+    assert after["schema_sql"] == before["schema_sql"], "schema changed"
+    # Database digest must be unchanged.
+    assert after["digest"] == before["digest"], "database digest changed"
+    # Checkpoint bytes must be unchanged.
+    assert after["checkpoint_bytes"] == before["checkpoint_bytes"], "checkpoint changed"
+    # Anchor generation and digest must be unchanged.
+    assert after["anchor_generation"] == before["anchor_generation"], "anchor generation changed"
+    assert after["anchor_digest"] == before["anchor_digest"], "anchor digest changed"
+
+
+def test_rejected_migration_wrong_type_preserves_all_state(tmp_path):
+    """A rejected wrong-column-type migration must not mutate any state holder."""
+    db, cp, anchor = _build_schema_variant_store(
+        tmp_path,
+        records_ddl_override="""
+          CREATE TABLE records(
+            stream_id TEXT NOT NULL, sequence TEXT NOT NULL,
+            evidence_id TEXT NOT NULL, capture_id TEXT NOT NULL,
+            content_hash TEXT NOT NULL, payload_sha256 TEXT NOT NULL, capture_timestamp TEXT NOT NULL,
+            broker_trade_date TEXT NOT NULL, validation_timestamp TEXT NOT NULL,
+            UNIQUE(stream_id, sequence), UNIQUE(stream_id, evidence_id),
+            UNIQUE(stream_id, capture_id));
+        """)
+    before = _capture_full_state(db, cp, anchor)
+
+    with pytest.raises(RecoveryRequired):
+        ReplayStore(db, cp, anchor=anchor)
+
+    after = _capture_full_state(db, cp, anchor)
+
+    assert after["db_bytes"] == before["db_bytes"], "database bytes changed"
+    assert after["schema_sql"] == before["schema_sql"], "schema changed"
+    assert after["digest"] == before["digest"], "database digest changed"
+    assert after["checkpoint_bytes"] == before["checkpoint_bytes"], "checkpoint changed"
+    assert after["anchor_generation"] == before["anchor_generation"], "anchor generation changed"
+    assert after["anchor_digest"] == before["anchor_digest"], "anchor digest changed"

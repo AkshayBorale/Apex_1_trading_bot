@@ -17,6 +17,21 @@ class RecoveryRequired(RuntimeError):
     pass
 
 
+class CheckpointDurabilityError(RecoveryRequired):
+    """Raised when a checkpoint file was replaced but directory durability
+    could not be confirmed. The checkpoint is visible at its path but may
+    not survive a power loss because the directory entry update was not
+    fsynced.
+
+    Fail closed: do not report successful durability when the directory
+    fsync failed. The caller must treat the checkpoint state as uncertain.
+    """
+    def __init__(self, message, path=None, operation=None):
+        super().__init__(message)
+        self.path = path
+        self.operation = operation
+
+
 @dataclass(frozen=True)
 class ReplayResult:
     accepted: bool
@@ -146,9 +161,15 @@ class ReplayStore:
             fd = os.open(str(self.checkpoint_path.parent), os.O_RDONLY)
             try: os.fsync(fd)
             finally: os.close(fd)
-        except OSError:
-            # Directory fsync is not portable; a subsequent mismatch remains fail-closed.
-            pass
+        except OSError as exc:
+            # The atomic os.replace() already completed and the file content
+            # is durable via the preceding file fsync. However, the directory
+            # entry update may not survive a power loss. Fail closed: do not
+            # report successful durability when directory fsync failed.
+            raise CheckpointDurabilityError(
+                "checkpoint directory fsync failed after replacement; "
+                "durability unconfirmed",
+                path=str(self.checkpoint_path), operation="directory_fsync") from exc
 
     def _fault(self, _point):
         """Overridden only by deterministic test subclasses for crash-boundary injection."""
@@ -413,19 +434,82 @@ class ReplayStore:
 
         # CHECK constraints present in the table's CREATE SQL.
         if check_conditions is not None:
-            sql_row = conn.execute(
-                "SELECT sql FROM sqlite_master WHERE type='table' AND name=?",
-                (table,)).fetchone()
-            if sql_row is None:
+            self._verify_check_constraints_semantics(conn, table, check_conditions)
+
+    def _verify_check_constraints_semantics(self, conn, table, check_conditions):
+        """Verify CHECK constraints semantically, not by substring matching.
+
+        Substring matching is unsafe: ``CHECK(singleton = 1 OR 1 = 1)``
+        contains ``singleton = 1`` but is logically weakened. Instead, the
+        actual CHECK expression is extracted from the table's CREATE SQL and
+        tested behaviorally: a row that should violate the constraint is
+        inserted, and the constraint must reject it.
+
+        Fail closed: any parse failure, unexpected acceptance of a violating
+        row, or unexpected rejection of a valid row raises RecoveryRequired.
+        """
+        import re
+
+        sql_row = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name=?",
+            (table,)).fetchone()
+        if sql_row is None:
+            raise RecoveryRequired("legacy %s table definition missing" % table)
+        table_sql = sql_row[0] or ""
+
+        # Extract the CHECK expression from the CREATE TABLE SQL.
+        # Match CHECK(...) without nested parens (sufficient for the legacy
+        # schema's simple CHECK expressions like singleton=1).
+        check_match = re.search(
+            r'CHECK\s*\(([^()]*)\)', table_sql, re.IGNORECASE)
+        if not check_match:
+            raise RecoveryRequired(
+                "legacy %s missing CHECK constraint" % table)
+        actual_check_expr = check_match.group(1).strip()
+
+        for condition in check_conditions:
+            # Parse the expected condition: "column = value"
+            cond_match = re.match(
+                r'(\w+)\s*=\s*(\d+)',
+                condition.replace(" ", ""))
+            if not cond_match:
+                # Cannot parse the expected condition - fail closed.
                 raise RecoveryRequired(
-                    "legacy %s table definition missing" % table)
-            table_sql = sql_row[0] or ""
-            normalized = " ".join(table_sql.split()).upper()
-            for condition in check_conditions:
-                normalized_condition = " ".join(condition.split()).upper()
-                if normalized_condition not in normalized:
+                    "cannot parse expected CHECK condition: %s" % condition)
+            col_name = cond_match.group(1)
+            expected_value = cond_match.group(2)
+            violating_value = str(int(expected_value) + 1)
+
+            # Create a temporary test table mirroring the column with the
+            # actual CHECK expression, then test it behaviorally.
+            test_table = "_check_semantic_test_%s" % table
+            try:
+                conn.execute(
+                    "CREATE TABLE %s (%s INTEGER, CHECK(%s))"
+                    % (test_table, col_name, actual_check_expr))
+                # A violating value must be rejected.
+                try:
+                    conn.execute(
+                        "INSERT INTO %s (%s) VALUES (%s)"
+                        % (test_table, col_name, violating_value))
                     raise RecoveryRequired(
-                        "legacy %s missing CHECK condition: %s" % (table, condition))
+                        "legacy %s CHECK constraint is semantically weak: "
+                        "accepted %s=%s but expected %s"
+                        % (table, col_name, violating_value, condition))
+                except sqlite3.IntegrityError:
+                    pass  # Good - constraint rejected the violating value.
+                # The expected value must be accepted.
+                try:
+                    conn.execute(
+                        "INSERT INTO %s (%s) VALUES (%s)"
+                        % (test_table, col_name, expected_value))
+                except sqlite3.IntegrityError:
+                    raise RecoveryRequired(
+                        "legacy %s CHECK constraint is too strict: "
+                        "rejected %s=%s which should satisfy %s"
+                        % (table, col_name, expected_value, condition))
+            finally:
+                conn.execute("DROP TABLE IF EXISTS %s" % test_table)
 
     def _get_unique_constraints(self, conn, table):
         """Return list of frozensets of column names for UNIQUE constraints.
