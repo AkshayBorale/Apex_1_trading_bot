@@ -1,1 +1,1 @@
-Mutation probes: 3/3 detected
+Historical Stage 2 v1.0.0 mutation snapshot: 3/3 detected. This file predates evidence-interface v1.0.1 and is not current mutation or acceptance evidence. Current v1.0.1 exact-commit results are recorded in reports/TEST_RESULTS.md and the linked GitHub Actions run.

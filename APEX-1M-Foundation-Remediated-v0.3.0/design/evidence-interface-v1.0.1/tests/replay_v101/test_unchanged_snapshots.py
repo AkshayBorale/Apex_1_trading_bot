@@ -11,6 +11,9 @@ from evidence_interface.replay import ReplayStore
 from evidence_interface.validation import validate_and_consume_evidence
 from evidence_interface.schema import parse_envelope
 from evidence_interface.policy import reference_policy
+from evidence_interface.sequence import stream_identity
+from evidence_interface.canonicalization import canonical_json
+from evidence_interface.hashing import content_digest
 from tests.support import NOW,MemoryAnchor,create_test_keys,expected,make_mapping,registry,seal,synthetic_ready
 from tests.unit.test_completeness import finish
 
@@ -54,7 +57,7 @@ class UnchangedSnapshotReplayTests(unittest.TestCase):
     def ledger_state(self, raw):
         envelope, failures = parse_envelope(raw, reference_policy())
         self.assertIsNotNone(envelope, failures)
-        sid = __import__("evidence_interface.sequence", fromlist=["stream_identity"]).stream_identity(envelope)
+        sid = stream_identity(envelope)
         with sqlite3.connect(self.db) as conn:
             count = conn.execute("SELECT COUNT(*) FROM records WHERE stream_id=?", (sid,)).fetchone()[0]
         return count, self.store.high_watermark(sid)
@@ -96,7 +99,7 @@ class UnchangedSnapshotReplayTests(unittest.TestCase):
         self.assertTrue(self.persist_directly(first, "2026-01-05T12:00:00.000000Z").accepted)
         envelope, failures = parse_envelope(first, reference_policy())
         self.assertIsNotNone(envelope, failures)
-        sid = __import__("evidence_interface.sequence", fromlist=["stream_identity"]).stream_identity(envelope)
+        sid = stream_identity(envelope)
         with sqlite3.connect(self.db) as conn:
             row = conn.execute("SELECT * FROM records WHERE stream_id=?", (sid,)).fetchone()
             duplicate_evidence = (sid, 2, row[2], "capture-new", row[4], row[5],
@@ -219,7 +222,7 @@ class UnchangedSnapshotReplayTests(unittest.TestCase):
         r2=self.consume(second,"capture-2",datetime(2026,1,5,12,0,1,tzinfo=timezone.utc))
         self.assertTrue(r2.accepted,r2.failed_checks)
         self.store=ReplayStore(self.db,self.cp,anchor=self.anchor)
-        self.assertEqual(self.store.prior_state_for(__import__("evidence_interface.schema",fromlist=["parse_envelope"]).parse_envelope(second, __import__("evidence_interface.policy",fromlist=["reference_policy"]).reference_policy())[0]).high_watermark,2)
+        self.assertEqual(self.store.prior_state_for(parse_envelope(second, reference_policy())[0]).high_watermark,2)
 
     def test_exact_envelope_evidence_id_capture_id_and_old_restart_replay_are_rejected(self):
         raw=snapshot(1,"capture-1")
@@ -234,7 +237,7 @@ class UnchangedSnapshotReplayTests(unittest.TestCase):
         result=self.consume(changed_payload,"capture-2",datetime(2026,1,5,12,0,2,tzinfo=timezone.utc))
         self.assertIn(FailureCode.DUPLICATE_EVIDENCE_ID,result.failed_checks)
         self.store=ReplayStore(self.db,self.cp,anchor=self.anchor)
-        self.assertEqual(self.store.high_watermark(__import__("evidence_interface.sequence",fromlist=["stream_identity"]).stream_identity(__import__("evidence_interface.schema",fromlist=["parse_envelope"]).parse_envelope(raw,__import__("evidence_interface.policy",fromlist=["reference_policy"]).reference_policy())[0])),1)
+        self.assertEqual(self.store.high_watermark(stream_identity(parse_envelope(raw, reference_policy())[0])),1)
 
     def test_same_payload_with_invalid_sequence_stale_time_or_identity_is_rejected(self):
         raw=snapshot(1,"capture-1")
@@ -258,21 +261,19 @@ class UnchangedSnapshotReplayTests(unittest.TestCase):
         result=self.consume(gap,"capture-3",datetime(2026,1,5,12,0,2,tzinfo=timezone.utc))
         self.assertIn(FailureCode.SEQUENCE_GAP,result.failed_checks)
         self.store=ReplayStore(self.db,self.cp,anchor=self.anchor)
-        parsed=__import__("evidence_interface.schema",fromlist=["parse_envelope"]).parse_envelope(raw,__import__("evidence_interface.policy",fromlist=["reference_policy"]).reference_policy())[0]
-        self.assertEqual(self.store.high_watermark(__import__("evidence_interface.sequence",fromlist=["stream_identity"]).stream_identity(parsed)),1)
+        parsed=parse_envelope(raw, reference_policy())[0]
+        self.assertEqual(self.store.high_watermark(stream_identity(parsed)),1)
 
     def test_same_payload_with_wrong_server_and_invalid_provenance_is_rejected(self):
         raw=snapshot(1,"capture-1");self.assertTrue(self.consume(raw,"capture-1",NOW).accepted)
-        m=__import__("json").loads(snapshot(2,"capture-2","2026-01-05T12:00:01.000000Z",evidence_id="wrong-server"))
+        m=json.loads(snapshot(2,"capture-2","2026-01-05T12:00:01.000000Z",evidence_id="wrong-server"))
         m["server_id"]="server-2";m["content_hash"]="0"*64
-        from evidence_interface.hashing import content_digest
-        from evidence_interface.canonicalization import canonical_json
         m["content_hash"]=content_digest(m)
         result=validate_and_consume_evidence(canonical_json(m),expected_identity=expected("account_snapshot",capture="capture-2"),
             policy_registry=registry(),policy_version="offline-synthetic-v1",replay_store=self.store,trust_material=self.trust,
             now=datetime(2026,1,5,12,0,1,tzinfo=timezone.utc))
         self.assertIn(FailureCode.SERVER_MISMATCH,result.failed_checks)
-        m=__import__("json").loads(snapshot(2,"capture-2","2026-01-05T12:00:01.000000Z",evidence_id="class-d"))
+        m=json.loads(snapshot(2,"capture-2","2026-01-05T12:00:01.000000Z",evidence_id="class-d"))
         m["evidence_class"]="D_CALLER_SUPPLIED_UNTRUSTED";m["collector_id"]=None;m["collector_version"]=None;m["content_hash"]=content_digest(m)
         result=validate_and_consume_evidence(canonical_json(m),expected_identity=expected("account_snapshot",capture="capture-2"),
             policy_registry=registry(),policy_version="offline-synthetic-v1",replay_store=self.store,trust_material=self.trust,
@@ -286,8 +287,8 @@ class UnchangedSnapshotReplayTests(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=8) as pool: results=list(pool.map(call,range(8)))
         self.assertEqual(sum(r.accepted for r in results),1)
         self.store=ReplayStore(self.db,self.cp,anchor=self.anchor)
-        parsed=__import__("evidence_interface.schema",fromlist=["parse_envelope"]).parse_envelope(raw,__import__("evidence_interface.policy",fromlist=["reference_policy"]).reference_policy())[0]
-        self.assertEqual(self.store.high_watermark(__import__("evidence_interface.sequence",fromlist=["stream_identity"]).stream_identity(parsed)),1)
+        parsed=parse_envelope(raw, reference_policy())[0]
+        self.assertEqual(self.store.high_watermark(stream_identity(parsed)),1)
 
     def test_new_id_old_capture_and_new_capture_reused_id_are_both_rejected(self):
         raw=snapshot(1,"capture-1");self.assertTrue(self.consume(raw,"capture-1",NOW).accepted)

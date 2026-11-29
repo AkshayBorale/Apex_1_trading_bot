@@ -180,7 +180,10 @@ class ReplayStore:
                 return ReplayResult(False, code, sid)
             envelope = parsed
             sid = stream_identity(envelope)
-            parse_timestamp(validated_at)
+            try:
+                parse_timestamp(validated_at)
+            except (ValueError, TypeError):
+                return ReplayResult(False, FailureCode.INVALID_TIMESTAMP, sid)
             conn = self._connect()
             conn.execute("BEGIN IMMEDIATE")
             current = self._database_digest(conn)
@@ -224,13 +227,19 @@ class ReplayStore:
             return ReplayResult(True, None, sid, envelope.sequence_number)
         except (ValueError, TypeError):
             if conn is not None and conn.in_transaction: conn.rollback()
-            return ReplayResult(False, FailureCode.INVALID_TIMESTAMP, sid)
+            # Only the caller-supplied validated_at parse above is an input
+            # timestamp error. Other type/value failures are persistence faults.
+            return ReplayResult(False, FailureCode.PERSISTENCE_FAILURE, sid)
         except RecoveryRequired:
             if conn is not None and conn.in_transaction: conn.rollback()
             return ReplayResult(False, FailureCode.RECOVERY_REQUIRED, sid)
-        except sqlite3.IntegrityError:
+        except sqlite3.IntegrityError as exc:
             if conn is not None and conn.in_transaction: conn.rollback()
-            return ReplayResult(False, FailureCode.REPLAY_DETECTED, sid)
+            # Preserve REPLAY_DETECTED for actual uniqueness collisions; do not
+            # mislabel NOT NULL/CHECK/schema failures as replay attempts.
+            if "UNIQUE constraint failed" in str(exc) or "PRIMARY KEY" in str(exc):
+                return ReplayResult(False, FailureCode.REPLAY_DETECTED, sid)
+            return ReplayResult(False, FailureCode.PERSISTENCE_FAILURE, sid)
         except (sqlite3.DatabaseError, OSError, RuntimeError):
             if conn is not None and conn.in_transaction: conn.rollback()
             return ReplayResult(False, FailureCode.PERSISTENCE_FAILURE, sid)

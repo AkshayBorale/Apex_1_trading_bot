@@ -1,15 +1,19 @@
 # v1.0.1 test results
 
-## Latest verified CI run
+> **Historical snapshot warning:** The original 7c5d639 test counts below are retained for provenance only. They are not current acceptance evidence. The authoritative exact-commit run is the GitHub Actions run linked below.
 
-- Workflow: [APEX-1M offline verification and release candidate](https://github.com/AkshayBorale/Apex_1_trading_bot/actions/runs/46208802806)
-- Source commit: `7c5d639d6e4c3b87d17ccb2bc901a66b71f8a1b7`
-- Runner: GitHub Actions, Ubuntu, Python 3.12
-- Application suite: **740 passed**, 0 failures, 3.79 seconds
-- Evidence-interface v1.0.1 suite: **119 passed**, 0 failures, 1.97 seconds
-- `compileall`: passed
-- Offline runtime-boundary static audit: passed
+## Current remediation verification snapshot
+
+- Workflow: [APEX-1M offline verification and release candidate](https://github.com/AkshayBorale/Apex_1_trading_bot/actions/runs/46258975164)
+- Source commit: `0457af160e635041d807c6c0bacf9b6085a68cb6`
+- Application suite: **740 passed**
+- Evidence-interface v1.0.1 suite: **134 passed**
+- Mutation checks: **21/21 targeted mutations classified KILLED**
+- Evidence-interface offline AST audit: passed
+- Release-candidate archive: built and independently verified
 - Scope: synthetic/offline tests only; no broker, MT5, XM, VPS or live execution
+
+The current snapshot above is superseded whenever the branch receives another commit. Consult the exact-commit Actions run before treating these results as current.
 
 ## Historical pre-R-1 local snapshot
 

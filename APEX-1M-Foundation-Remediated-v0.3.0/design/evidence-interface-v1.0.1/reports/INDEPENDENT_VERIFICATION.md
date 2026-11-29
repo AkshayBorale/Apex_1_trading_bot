@@ -1,3 +1,5 @@
+> **Historical snapshot — v1.0.0 only.** The local macOS paths and test results below are retained as historical provenance. They are not current v1.0.1 acceptance evidence and must not be used to claim current verification. See `TEST_RESULTS.md` for the latest exact-commit CI snapshot.
+
 # Independent verification
 
 Every command is recorded separately. Full stdout is stored in the matching `*_*.txt` report and JSON. Test counts are parsed from the actual pytest output.

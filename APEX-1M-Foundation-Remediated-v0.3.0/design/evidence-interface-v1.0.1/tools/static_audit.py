@@ -7,7 +7,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 FORBIDDEN_IMPORTS = {
     "socket", "http", "urllib", "requests", "websocket", "MetaTrader5", "mt5",
-    "httpx", "aiohttp", "smtplib", "ftplib", "telnetlib", "asyncio",
+    "httpx", "aiohttp", "smtplib", "ftplib", "telnetlib", "asyncio", "ssl", "importlib",
 }
 FORBIDDEN_CALLS = {
     "urlopen", "create_connection", "open_connection", "start_server",
