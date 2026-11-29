@@ -1,4 +1,7 @@
 """F-7: public validation and persistence are bound to the installed clock authority."""
+import sqlite3
+from pathlib import Path
+
 import pytest
 
 from evidence_interface import clock as clock_module
@@ -56,32 +59,28 @@ def test_clock_failure_precedes_any_replay_state_read_or_mutation(monkeypatch, t
     assert store.high_watermark(stream_identity(parsed)) == 0
 
 
-def test_one_immutable_clock_sample_flows_through_validation_and_replay_persistence():
+def test_one_immutable_clock_sample_flows_through_validation_and_replay_persistence(tmp_path):
     authority = clock_module._CLOCK_AUTHORITY
     assert authority is not None
     authority.sample_calls = 0
     anchor = MemoryAnchor()
-    db = __import__("pathlib").Path("unused")
-    import tempfile
-    with tempfile.TemporaryDirectory(prefix="f7-clock-") as td:
-        from pathlib import Path
-        store = synthetic_ready(ReplayStore.initialize_synthetic_test_store(
-            Path(td) / "ledger.sqlite", Path(td) / "ledger.checkpoint.json", anchor=anchor
-        ))
-        _, _, trust = create_test_keys()
-        wire = seal(make_mapping())
-        result = validate_and_consume_evidence(
-            wire, expected_identity=expected(), policy_registry=registry(),
-            policy_version="offline-synthetic-v1", replay_store=store, trust_material=trust,
-        )
-        assert result.accepted, result.failed_checks
-        assert authority.sample_calls == 1
-        assert result.clock_source_id == "SYNTHETIC_TEST_CLOCK"
-        assert result.clock_sample_id and len(result.clock_sample_id) == 64
-        assert result.clock_uncertainty_ms == 0.0
-        with __import__("sqlite3").connect(store.db_path) as conn:
-            row = conn.execute("SELECT validation_timestamp FROM records").fetchone()
-        assert row[0] == result.validation_timestamp
+    store = synthetic_ready(ReplayStore.initialize_synthetic_test_store(
+        tmp_path / "ledger.sqlite", tmp_path / "ledger.checkpoint.json", anchor=anchor
+    ))
+    _, _, trust = create_test_keys()
+    wire = seal(make_mapping())
+    result = validate_and_consume_evidence(
+        wire, expected_identity=expected(), policy_registry=registry(),
+        policy_version="offline-synthetic-v1", replay_store=store, trust_material=trust,
+    )
+    assert result.accepted, result.failed_checks
+    assert authority.sample_calls == 1
+    assert result.clock_source_id == "SYNTHETIC_TEST_CLOCK"
+    assert result.clock_sample_id and len(result.clock_sample_id) == 64
+    assert result.clock_uncertainty_ms == 0.0
+    with sqlite3.connect(store.db_path) as conn:
+        row = conn.execute("SELECT validation_timestamp FROM records").fetchone()
+    assert row[0] == result.validation_timestamp
 
 
 def test_public_validation_api_does_not_accept_a_caller_supplied_clock():
