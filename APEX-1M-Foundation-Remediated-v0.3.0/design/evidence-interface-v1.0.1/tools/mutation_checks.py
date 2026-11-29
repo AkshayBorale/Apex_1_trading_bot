@@ -46,10 +46,10 @@ PROBES = [
      "if False and permit.issuer_id != expected_issuer:",
      "tests/recovery/test_recovery_state_machine.py::RecoveryAuthorizationTests::test_trusted_key_cannot_sign_for_another_issuer_even_when_signature_is_valid"),
 
-    # R01_nonce_uniqueness: force nonce_used=True so every permit looks replayed.
+    # R01_nonce_uniqueness: disable the replayed-nonce guard.
     ("R01_nonce_uniqueness", "recovery.py",
      "if nonce_used:\n            return FailureCode.RECOVERY_NONCE_REPLAY",
-     "if True:\n            return FailureCode.RECOVERY_NONCE_REPLAY",
+     "if False and nonce_used:\n            return FailureCode.RECOVERY_NONCE_REPLAY",
      "tests/recovery/test_recovery_state_machine.py::RecoveryAuthorizationTests::test_replayed_nonce_and_reused_permit_are_persistently_rejected"),
 
     # R02_positive_volume_check: allow zero volume.
@@ -169,15 +169,25 @@ def run_probe_mutation(name: str, file: str, old: str, new: str,
 
     test_name = test_node.rsplit("::", 1)[-1]
     expected_marker = {
-        "R04_evidence_id_uniqueness": "FailureCode.DUPLICATE_EVIDENCE_ID",
-        "R04_capture_id_uniqueness": "FailureCode.DUPLICATE_CAPTURE_ID",
-        "R04_sequence_progression": "FailureCode.SEQUENCE_GAP",
+        "R01_signature_verification": "AssertionError: unexpectedly None",
+        "R01_issuer_check": "None != <FailureCode.RECOVERY_ISSUER_MISMATCH",
+        "R01_nonce_uniqueness": "None != <FailureCode.RECOVERY_NONCE_REPLAY",
+        "R02_positive_volume_check": "not found in",
+        "R03_current_day_date_equality": "FailureCode.BROKER_DATE_MISMATCH not found",
+        "R03_historical_risk_purpose": "FailureCode.HISTORICAL_EVIDENCE_NOT_ALLOWED_FOR_CURRENT_RISK not found",
+        "R04_evidence_id_uniqueness": "got FailureCode.REPLAY_DETECTED",
+        "R04_capture_id_uniqueness": "got FailureCode.REPLAY_DETECTED",
+        "R04_sequence_progression": "Expected persistence-layer sequence-gap rejection; got None",
+        "R05_key_validity_windows": "RECOVERY_KEY_NOT_YET_VALID",
+        "R05_issuer_key_binding": "None != <FailureCode.RECOVERY_ISSUER_MISMATCH",
+        "R05_revoked_key_status": "RECOVERY_KEY_DISABLED",
     }.get(name)
     intended_failure = (
         run.returncode != 0
         and "AssertionError" in run.stdout
         and test_name in run.stdout
-        and (expected_marker is None or expected_marker in run.stdout)
+        and expected_marker is not None
+        and expected_marker in run.stdout
     )
     if intended_failure:
         classification = "KILLED"
@@ -195,7 +205,7 @@ def run_probe_mutation(name: str, file: str, old: str, new: str,
 
 
 def run_r06_probe(probe_dir: Path) -> dict:
-    """R06: prove the historical isolation test detects a real report-path regression."""
+    """R06: test that historical reports cannot be written into the checkout."""
     harness_zip = REPO / "APEX-1M-Trust-Validation-Harness-v0.1.2.zip"
     if not harness_zip.is_file():
         return {"mutation": "R06_restored_direct_write", "changed_targets": 0,
@@ -206,18 +216,32 @@ def run_r06_probe(probe_dir: Path) -> dict:
     stage = probe_dir / "design/evidence-interface-v1.0.1"
     shutil.copytree(ROOT, stage, ignore=shutil.ignore_patterns(
         "__pycache__", ".pytest_cache", "v101-mutations-*"))
-    # The harness test and runner resolve paths from the disposable repository root.
     staged_zip = probe_dir / harness_zip.name
     shutil.copy2(harness_zip, staged_zip)
     with zipfile.ZipFile(staged_zip) as archive:
         archive.extractall(probe_dir)
 
+    protected = ["trust-validation-harness-v0.1.2/reports/internal-exception-probe.json",
+                 "trust-validation-harness-v0.1.2/reports/CHANGE_MANIFEST.json",
+                 staged_zip.name]
+    import hashlib
+    rows = []
+    for rel in protected:
+        item = probe_dir / rel
+        if not item.is_file():
+            return {"mutation": "R06_restored_direct_write", "changed_targets": 0,
+                    "command": "not run", "exit_code": -1,
+                    "classification": "INVALID_MUTATION",
+                    "output": f"Required disposable baseline file missing: {rel}"}
+        rows.append({"path": rel, "sha256": hashlib.sha256(item.read_bytes()).hexdigest(),
+                     "size_bytes": item.stat().st_size, "classification": "MUTATION_SANDBOX"})
+    (stage / "reports/PREIMPLEMENTATION_INVENTORY.json").write_text(
+        json.dumps({"entries": rows}, indent=2), encoding="utf-8")
+
     test_node = str(stage / "tests/test_isolation/test_historical_harness_isolation.py")
-    cmd = [sys.executable, "-m", "pytest", "-p", "no:cacheprovider",
-           "-q", test_node]
+    cmd = [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "-q", test_node]
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
     env.pop("APEX_HISTORICAL_REPORT_PATH", None)
-
     baseline = subprocess.run(cmd, cwd=str(probe_dir), env=env, text=True,
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     if baseline.returncode != 0:
@@ -228,25 +252,25 @@ def run_r06_probe(probe_dir: Path) -> dict:
 
     tool = stage / "tools/run_historical_isolated.py"
     source = tool.read_text(encoding="utf-8")
-    old = '    temp_dir=tempfile.mkdtemp(prefix="historical-report-")\\n    out=Path(temp_dir)/"HISTORICAL_V012_ISOLATION.json"'
-    new = '    out=ROOT/"reports/HISTORICAL_V012_ISOLATION.json"  # intentional R06 regression'
+    old = '    fd, generated=tempfile.mkstemp(prefix="historical-report-",suffix=".json")\\n    os.close(fd)\\n    out=Path(generated)'
+    new = '    out=ROOT/"reports/HISTORICAL_V012_ISOLATION.json"  # intentional R06 mutation'
     if old not in source:
         return {"mutation": "R06_restored_direct_write", "changed_targets": 0,
                 "command": " ".join(cmd), "exit_code": -1,
                 "classification": "INVALID_MUTATION",
-                "output": "R06 mutation target not found in historical runner"}
+                "output": "R06 report-isolation mutation target not found"}
     tool.write_text(source.replace(old, new, 1), encoding="utf-8")
     mutated = subprocess.run(cmd, cwd=str(probe_dir), env=env, text=True,
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    expected = "must be outside repository"
-    intended = (mutated.returncode != 0 and expected in mutated.stdout
+    marker = "must be outside repository"
+    intended = (mutated.returncode != 0 and marker in mutated.stdout
                 and "test_default_behavior_writes_to_temp_when_env_unset" in mutated.stdout)
     classification = "KILLED" if intended else (
         "SURVIVED" if mutated.returncode == 0 else "INVALID_MUTATION")
     return {"mutation": "R06_restored_direct_write", "changed_targets": 1,
             "command": " ".join(cmd), "exit_code": mutated.returncode,
             "baseline_exit_code": baseline.returncode,
-            "expected_failure_marker": expected,
+            "expected_failure_marker": marker,
             "classification": classification, "output": mutated.stdout}
 
 def run_r1_probe(probe_dir: Path) -> dict:
