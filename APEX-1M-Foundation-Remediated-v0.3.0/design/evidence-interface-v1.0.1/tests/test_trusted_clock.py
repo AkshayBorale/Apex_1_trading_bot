@@ -167,3 +167,18 @@ def test_nts_first_key_id_zero_is_valid_when_authentication_state_is_healthy(mon
     clock = build_clock(monkeypatch, FakeChrony(authdata=authdata))
     sample = clock.sample()
     assert sample.source_id == SOURCE
+
+
+
+def test_host_clock_recovery_requires_a_fresh_healthy_chrony_sample(monkeypatch):
+    from evidence_interface import clock as clock_module
+    from evidence_interface.bootstrap import recover_host_clock_after_verified_health
+
+    clock = build_clock(monkeypatch, FakeChrony())
+    first = clock.sample()
+    clock._fault_latched = True
+    monkeypatch.setattr(clock_module, "_CLOCK_AUTHORITY", clock)
+    recovered = recover_host_clock_after_verified_health()
+    assert recovered.wall_utc > first.wall_utc
+    assert clock._fault_latched is False
+    assert clock.sample().wall_utc > recovered.wall_utc
