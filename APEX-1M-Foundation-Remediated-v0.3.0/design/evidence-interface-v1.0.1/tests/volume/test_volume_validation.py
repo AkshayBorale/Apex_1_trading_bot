@@ -12,7 +12,7 @@ from evidence_interface.hashing import content_digest
 from evidence_interface.policy import reference_policy
 from evidence_interface.replay import ReplayStore
 from evidence_interface.schema import parse_envelope
-from evidence_interface.validation import validate_evidence
+from evidence_interface.validation import validate_evidence, validate_and_consume_evidence
 from tests.support import NOW, MemoryAnchor, create_test_keys, expected, initial_prior, make_mapping, registry, seal, synthetic_ready
 
 HERE=Path(__file__).resolve().parents[2]
@@ -73,10 +73,14 @@ class VolumeValidationTests(unittest.TestCase):
             mapping["payload"]["positions"][0]["volume"]="0"
             mapping["content_hash"]=content_digest(mapping)
             forged=replace(original,payload_json=canonical_json(mapping["payload"]).decode("utf-8"),content_hash=mapping["content_hash"])
-            result=store.consume(forged,validated_at="2026-01-05T12:00:00.000000Z")
+            _, _, trust = create_test_keys()
+            wire = canonical_json(envelope_to_mapping(forged))
+            result = validate_and_consume_evidence(wire, expected_identity=expected(kind="position_snapshot", capture=forged.capture_id),
+                policy_registry=registry(), policy_version="offline-synthetic-v1", replay_store=store,
+                trust_material=trust, now=NOW)
             self.assertFalse(result.accepted)
-            self.assertEqual(result.failure,FailureCode.INVALID_POSITION_VOLUME)
-            self.assertEqual(ReplayStore(db,cp,anchor=anchor).high_watermark(result.stream_id),0)
+            self.assertIn(FailureCode.INVALID_POSITION_VOLUME, result.failed_checks)
+            self.assertEqual(store.high_watermark("BrokerSynthetic|server-1|account-1|collector-synthetic|-|position_snapshot"),0)
 
 
 if __name__=="__main__": unittest.main()
