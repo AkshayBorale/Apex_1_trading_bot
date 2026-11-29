@@ -280,7 +280,7 @@ class UnchangedSnapshotReplayTests(unittest.TestCase):
         m["evidence_class"]="D_CALLER_SUPPLIED_UNTRUSTED";m["collector_id"]=None;m["collector_version"]=None;m["content_hash"]=content_digest(m)
         result=validate_and_consume_evidence(canonical_json(m),expected_identity=expected("account_snapshot",capture="capture-2"),
             policy_registry=registry(),policy_version="offline-synthetic-v1",replay_store=self.store,trust_material=self.trust,
-            now=datetime(2026,1,5,12,0,1,tzinfo=timezone.utc))
+            )
         self.assertIn(FailureCode.UNTRUSTED_EVIDENCE_CLASS,result.failed_checks)
 
     def test_concurrent_duplicate_capture_commits_at_most_once(self):
@@ -301,27 +301,26 @@ class UnchangedSnapshotReplayTests(unittest.TestCase):
         self.assertIn(FailureCode.DUPLICATE_EVIDENCE_ID,self.consume(old_id_new_capture,"capture-2",datetime(2026,1,5,12,0,1,tzinfo=timezone.utc)).failed_checks)
 
 
-    def test_known_future_now_poisoning_reproduces_validation_watermark_lockout(self):
-        """Document F-7: caller-supplied future time poisons later legitimate records.
-
-        This is an expected-vulnerability reproduction, not a security pass.
-        The synthetic v1.0.1 API has no independent trusted clock yet.
-        """
+    def test_public_api_rejects_caller_supplied_future_clock_without_state_mutation(self):
+        """F-7 mitigation: no public API accepts a caller-controlled validation time."""
         future = datetime(2099, 6, 1, 0, 0, 0, tzinfo=timezone.utc)
         future_record = snapshot(
             1, "capture-future", "2099-06-01T00:00:00.000000Z",
             evidence_id="snapshot-future-clock")
-        accepted = self.consume(future_record, "capture-future", future)
-        self.assertTrue(accepted.accepted, accepted.failed_checks)
+        with self.assertRaises(TypeError):
+            validate_and_consume_evidence(
+                future_record, expected_identity=expected("account_snapshot", capture="capture-future"),
+                policy_registry=registry(), policy_version="offline-synthetic-v1",
+                replay_store=self.store, trust_material=self.trust, now=future,
+            )
+        self.assertEqual(self.ledger_state(future_record), (0, 0))
 
-        legitimate_now = datetime(2026, 1, 5, 12, 0, 2, tzinfo=timezone.utc)
         legitimate_record = snapshot(
-            2, "capture-legitimate", "2026-01-05T12:00:02.000000Z",
-            evidence_id="snapshot-legitimate-after-future-clock")
-        rejected = self.consume(
-            legitimate_record, "capture-legitimate", legitimate_now)
-        self.assertIn(FailureCode.SEQUENCE_ROLLBACK, rejected.failed_checks)
-        self.assertEqual(self.ledger_state(future_record), (1, 1))
+            1, "capture-legitimate", "2026-01-05T12:00:00.000000Z",
+            evidence_id="snapshot-legitimate-after-clock-attack")
+        accepted = self.consume(legitimate_record, "capture-legitimate", NOW)
+        self.assertTrue(accepted.accepted, accepted.failed_checks)
+        self.assertEqual(self.ledger_state(legitimate_record), (1, 1))
 
 
 if __name__=="__main__": unittest.main()
