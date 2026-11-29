@@ -147,6 +147,11 @@ class ReplayStore:
     def _advance_anchor(self, prior, digest):
         try:
             return self.anchor.advance(prior.generation, prior.database_sha256, digest)
+        except RecoveryRequired:
+            # Let typed recovery exceptions (including CheckpointDurabilityError
+            # and AnchorDurabilityError) propagate without wrapping, so callers
+            # can distinguish durability failures from generic anchor failures.
+            raise
         except Exception as exc:
             raise RecoveryRequired("external anchor update failed") from exc
 
@@ -437,16 +442,23 @@ class ReplayStore:
             self._verify_check_constraints_semantics(conn, table, check_conditions)
 
     def _verify_check_constraints_semantics(self, conn, table, check_conditions):
-        """Verify CHECK constraints semantically, not by substring matching.
+        """Verify CHECK constraints structurally, not by behavioral sampling.
 
-        Substring matching is unsafe: ``CHECK(singleton = 1 OR 1 = 1)``
-        contains ``singleton = 1`` but is logically weakened. Instead, the
-        actual CHECK expression is extracted from the table's CREATE SQL and
-        tested behaviorally: a row that should violate the constraint is
-        inserted, and the constraint must reject it.
+        Behavioral testing (inserting a few sample values) is insufficient:
+        a constraint like ``CHECK(singleton IN (0, 1))`` or
+        ``CHECK(singleton != 2)`` accepts ``singleton = 1`` and rejects
+        ``singleton = 2`` yet still permits other singleton values, breaking
+        the invariant that recovery-state singleton must be exactly 1.
 
-        Fail closed: any parse failure, unexpected acceptance of a violating
-        row, or unexpected rejection of a valid row raises RecoveryRequired.
+        Instead, ALL CHECK expressions are extracted from the table's CREATE
+        SQL and each is compared against the canonical authorized form
+        ``singleton = 1`` (with normal SQL formatting variations such as
+        quoted identifiers, whitespace, and case differences). Only exact
+        structural matches are accepted; all weakened, expanded, or
+        alternative expressions are rejected.
+
+        Fail closed: any parse failure, unrecognized expression, or missing
+        CHECK constraint raises RecoveryRequired.
         """
         import re
 
@@ -457,15 +469,14 @@ class ReplayStore:
             raise RecoveryRequired("legacy %s table definition missing" % table)
         table_sql = sql_row[0] or ""
 
-        # Extract the CHECK expression from the CREATE TABLE SQL.
+        # Extract ALL CHECK expressions from the CREATE TABLE SQL.
         # Match CHECK(...) without nested parens (sufficient for the legacy
         # schema's simple CHECK expressions like singleton=1).
-        check_match = re.search(
+        check_matches = re.findall(
             r'CHECK\s*\(([^()]*)\)', table_sql, re.IGNORECASE)
-        if not check_match:
+        if not check_matches:
             raise RecoveryRequired(
                 "legacy %s missing CHECK constraint" % table)
-        actual_check_expr = check_match.group(1).strip()
 
         for condition in check_conditions:
             # Parse the expected condition: "column = value"
@@ -478,38 +489,25 @@ class ReplayStore:
                     "cannot parse expected CHECK condition: %s" % condition)
             col_name = cond_match.group(1)
             expected_value = cond_match.group(2)
-            violating_value = str(int(expected_value) + 1)
 
-            # Create a temporary test table mirroring the column with the
-            # actual CHECK expression, then test it behaviorally.
-            test_table = "_check_semantic_test_%s" % table
-            try:
-                conn.execute(
-                    "CREATE TABLE %s (%s INTEGER, CHECK(%s))"
-                    % (test_table, col_name, actual_check_expr))
-                # A violating value must be rejected.
-                try:
-                    conn.execute(
-                        "INSERT INTO %s (%s) VALUES (%s)"
-                        % (test_table, col_name, violating_value))
+            # Canonical patterns for the authorized constraint.
+            canonical_col = col_name.lower()
+            patterns = [
+                r'^%s\s*=\s*%s$' % (canonical_col, expected_value),
+                r'^%s\s*=\s*%s$' % (expected_value, canonical_col),
+            ]
+
+            # Every CHECK expression must match the canonical form.
+            # If any CHECK expression is weakened or alternative, reject.
+            for raw_expr in check_matches:
+                # Normalize: remove double quotes, lowercase, collapse whitespace.
+                normalized = raw_expr.replace('"', '').lower()
+                normalized = re.sub(r'\s+', ' ', normalized).strip()
+                if not any(re.match(p, normalized) for p in patterns):
                     raise RecoveryRequired(
-                        "legacy %s CHECK constraint is semantically weak: "
-                        "accepted %s=%s but expected %s"
-                        % (table, col_name, violating_value, condition))
-                except sqlite3.IntegrityError:
-                    pass  # Good - constraint rejected the violating value.
-                # The expected value must be accepted.
-                try:
-                    conn.execute(
-                        "INSERT INTO %s (%s) VALUES (%s)"
-                        % (test_table, col_name, expected_value))
-                except sqlite3.IntegrityError:
-                    raise RecoveryRequired(
-                        "legacy %s CHECK constraint is too strict: "
-                        "rejected %s=%s which should satisfy %s"
-                        % (table, col_name, expected_value, condition))
-            finally:
-                conn.execute("DROP TABLE IF EXISTS %s" % test_table)
+                        "legacy %s CHECK constraint is not the authorized "
+                        "expression %s = %s: got %s"
+                        % (table, col_name, expected_value, raw_expr.strip()))
 
     def _get_unique_constraints(self, conn, table):
         """Return list of frozensets of column names for UNIQUE constraints.

@@ -1146,3 +1146,224 @@ def test_rejected_migration_wrong_type_preserves_all_state(tmp_path):
     assert after["checkpoint_bytes"] == before["checkpoint_bytes"], "checkpoint changed"
     assert after["anchor_generation"] == before["anchor_generation"], "anchor generation changed"
     assert after["anchor_digest"] == before["anchor_digest"], "anchor digest changed"
+
+
+# ---------------------------------------------------------------------------
+# Review A: CHECK constraint semantic validation bypass
+# ---------------------------------------------------------------------------
+# These tests confirm that weakened CHECK constraints are rejected and only
+# the authorized CHECK(singleton = 1) is accepted. The structural validator
+# (not behavioral sampling) is used, so no finite set of inserted values
+# can bypass it.
+
+def test_check_constraint_singleton_eq_1_accepted(tmp_path):
+    """Authentic CHECK(singleton = 1) must be accepted."""
+    db, cp, anchor = _build_schema_variant_store(
+        tmp_path,
+        recovery_state_ddl_override="""
+          CREATE TABLE recovery_state(singleton INTEGER PRIMARY KEY CHECK(singleton = 1), state TEXT NOT NULL, generation INTEGER NOT NULL, proof_sha256 TEXT, proof_highwater INTEGER NOT NULL, transition_id TEXT);
+        """)
+    store = ReplayStore(db, cp, anchor=anchor)
+    assert store.high_watermark("broker|server|account|-|-|account_snapshot") == 1
+
+
+def test_check_constraint_quoted_identifier_accepted(tmp_path):
+    """CHECK("singleton" = 1) with quoted identifier must be accepted (SQLite normalizes)."""
+    db, cp, anchor = _build_schema_variant_store(
+        tmp_path,
+        recovery_state_ddl_override="""
+          CREATE TABLE recovery_state(singleton INTEGER PRIMARY KEY CHECK("singleton" = 1), state TEXT NOT NULL, generation INTEGER NOT NULL, proof_sha256 TEXT, proof_highwater INTEGER NOT NULL, transition_id TEXT);
+        """)
+    store = ReplayStore(db, cp, anchor=anchor)
+    assert store.high_watermark("broker|server|account|-|-|account_snapshot") == 1
+
+
+def test_check_constraint_reversed_accepted(tmp_path):
+    """CHECK(1 = singleton) with reversed operand order must be accepted."""
+    db, cp, anchor = _build_schema_variant_store(
+        tmp_path,
+        recovery_state_ddl_override="""
+          CREATE TABLE recovery_state(singleton INTEGER PRIMARY KEY CHECK(1 = singleton), state TEXT NOT NULL, generation INTEGER NOT NULL, proof_sha256 TEXT, proof_highwater INTEGER NOT NULL, transition_id TEXT);
+        """)
+    store = ReplayStore(db, cp, anchor=anchor)
+    assert store.high_watermark("broker|server|account|-|-|account_snapshot") == 1
+
+
+def test_check_constraint_whitespace_case_accepted(tmp_path):
+    """CHECK with extra whitespace and different case must be accepted."""
+    db, cp, anchor = _build_schema_variant_store(
+        tmp_path,
+        recovery_state_ddl_override="""
+          CREATE TABLE recovery_state(singleton INTEGER PRIMARY KEY CHECK(  singleton  =  1  ), state TEXT NOT NULL, generation INTEGER NOT NULL, proof_sha256 TEXT, proof_highwater INTEGER NOT NULL, transition_id TEXT);
+        """)
+    store = ReplayStore(db, cp, anchor=anchor)
+    assert store.high_watermark("broker|server|account|-|-|account_snapshot") == 1
+
+
+def test_check_constraint_weakened_in_0_1_rejected(tmp_path):
+    """CHECK(singleton IN (0, 1)) allows singleton=0 and must be rejected."""
+    db, cp, anchor = _build_schema_variant_store(
+        tmp_path,
+        recovery_state_ddl_override="""
+          CREATE TABLE recovery_state(singleton INTEGER PRIMARY KEY CHECK(singleton IN (0, 1)), state TEXT NOT NULL, generation INTEGER NOT NULL, proof_sha256 TEXT, proof_highwater INTEGER NOT NULL, transition_id TEXT);
+        """)
+    with pytest.raises(RecoveryRequired):
+        ReplayStore(db, cp, anchor=anchor)
+
+
+def test_check_constraint_weakened_in_1_2_rejected(tmp_path):
+    """CHECK(singleton IN (1, 2)) allows singleton=2 and must be rejected."""
+    db, cp, anchor = _build_schema_variant_store(
+        tmp_path,
+        recovery_state_ddl_override="""
+          CREATE TABLE recovery_state(singleton INTEGER PRIMARY KEY CHECK(singleton IN (1, 2)), state TEXT NOT NULL, generation INTEGER NOT NULL, proof_sha256 TEXT, proof_highwater INTEGER NOT NULL, transition_id TEXT);
+        """)
+    with pytest.raises(RecoveryRequired):
+        ReplayStore(db, cp, anchor=anchor)
+
+
+def test_check_constraint_weakened_or_1_eq_1_rejected(tmp_path):
+    """CHECK(singleton = 1 OR 1 = 1) is always true and must be rejected."""
+    db, cp, anchor = _build_schema_variant_store(
+        tmp_path,
+        recovery_state_ddl_override="""
+          CREATE TABLE recovery_state(singleton INTEGER PRIMARY KEY CHECK(singleton = 1 OR 1 = 1), state TEXT NOT NULL, generation INTEGER NOT NULL, proof_sha256 TEXT, proof_highwater INTEGER NOT NULL, transition_id TEXT);
+        """)
+    with pytest.raises(RecoveryRequired):
+        ReplayStore(db, cp, anchor=anchor)
+
+
+def test_check_constraint_weakened_neq_2_rejected(tmp_path):
+    """CHECK(singleton != 2) allows singleton=0,3,... and must be rejected."""
+    db, cp, anchor = _build_schema_variant_store(
+        tmp_path,
+        recovery_state_ddl_override="""
+          CREATE TABLE recovery_state(singleton INTEGER PRIMARY KEY CHECK(singleton != 2), state TEXT NOT NULL, generation INTEGER NOT NULL, proof_sha256 TEXT, proof_highwater INTEGER NOT NULL, transition_id TEXT);
+        """)
+    with pytest.raises(RecoveryRequired):
+        ReplayStore(db, cp, anchor=anchor)
+
+
+def test_check_constraint_weakened_le_1_rejected(tmp_path):
+    """CHECK(singleton <= 1) allows singleton=0,-1,... and must be rejected."""
+    db, cp, anchor = _build_schema_variant_store(
+        tmp_path,
+        recovery_state_ddl_override="""
+          CREATE TABLE recovery_state(singleton INTEGER PRIMARY KEY CHECK(singleton <= 1), state TEXT NOT NULL, generation INTEGER NOT NULL, proof_sha256 TEXT, proof_highwater INTEGER NOT NULL, transition_id TEXT);
+        """)
+    with pytest.raises(RecoveryRequired):
+        ReplayStore(db, cp, anchor=anchor)
+
+
+def test_check_constraint_weakened_eq_1_or_eq_0_rejected(tmp_path):
+    """CHECK(singleton = 1 OR singleton = 0) allows singleton=0 and must be rejected."""
+    db, cp, anchor = _build_schema_variant_store(
+        tmp_path,
+        recovery_state_ddl_override="""
+          CREATE TABLE recovery_state(singleton INTEGER PRIMARY KEY CHECK(singleton = 1 OR singleton = 0), state TEXT NOT NULL, generation INTEGER NOT NULL, proof_sha256 TEXT, proof_highwater INTEGER NOT NULL, transition_id TEXT);
+        """)
+    with pytest.raises(RecoveryRequired):
+        ReplayStore(db, cp, anchor=anchor)
+
+
+def test_check_constraint_weakened_always_true_rejected(tmp_path):
+    """CHECK(1 = 1) accepts everything and must be rejected."""
+    db, cp, anchor = _build_schema_variant_store(
+        tmp_path,
+        recovery_state_ddl_override="""
+          CREATE TABLE recovery_state(singleton INTEGER PRIMARY KEY CHECK(1 = 1), state TEXT NOT NULL, generation INTEGER NOT NULL, proof_sha256 TEXT, proof_highwater INTEGER NOT NULL, transition_id TEXT);
+        """)
+    with pytest.raises(RecoveryRequired):
+        ReplayStore(db, cp, anchor=anchor)
+
+
+def test_check_constraint_missing_rejected(tmp_path):
+    """Missing CHECK constraint must be rejected."""
+    db, cp, anchor = _build_schema_variant_store(
+        tmp_path,
+        recovery_state_ddl_override="""
+          CREATE TABLE recovery_state(singleton INTEGER PRIMARY KEY, state TEXT NOT NULL, generation INTEGER NOT NULL, proof_sha256 TEXT, proof_highwater INTEGER NOT NULL, transition_id TEXT);
+        """)
+    with pytest.raises(RecoveryRequired):
+        ReplayStore(db, cp, anchor=anchor)
+
+
+def test_check_constraint_weakened_is_not_2_rejected(tmp_path):
+    """CHECK(singleton IS NOT 2) allows singleton=0,3,... and must be rejected."""
+    db, cp, anchor = _build_schema_variant_store(
+        tmp_path,
+        recovery_state_ddl_override="""
+          CREATE TABLE recovery_state(singleton INTEGER PRIMARY KEY CHECK(singleton IS NOT 2), state TEXT NOT NULL, generation INTEGER NOT NULL, proof_sha256 TEXT, proof_highwater INTEGER NOT NULL, transition_id TEXT);
+        """)
+    with pytest.raises(RecoveryRequired):
+        ReplayStore(db, cp, anchor=anchor)
+
+
+def test_check_constraint_weakened_is_null_rejected(tmp_path):
+    """CHECK(singleton = 1 OR singleton IS NULL) allows NULL singleton and must be rejected."""
+    db, cp, anchor = _build_schema_variant_store(
+        tmp_path,
+        recovery_state_ddl_override="""
+          CREATE TABLE recovery_state(singleton INTEGER PRIMARY KEY CHECK(singleton = 1 OR singleton IS NULL), state TEXT NOT NULL, generation INTEGER NOT NULL, proof_sha256 TEXT, proof_highwater INTEGER NOT NULL, transition_id TEXT);
+        """)
+    with pytest.raises(RecoveryRequired):
+        ReplayStore(db, cp, anchor=anchor)
+
+
+def test_check_constraint_multiple_check_rejected(tmp_path):
+    """Multiple CHECK constraints must be rejected (non-canonical form)."""
+    db, cp, anchor = _build_schema_variant_store(
+        tmp_path,
+        recovery_state_ddl_override="""
+          CREATE TABLE recovery_state(singleton INTEGER PRIMARY KEY CHECK(singleton = 1) CHECK(singleton > 0), state TEXT NOT NULL, generation INTEGER NOT NULL, proof_sha256 TEXT, proof_highwater INTEGER NOT NULL, transition_id TEXT);
+        """)
+    with pytest.raises(RecoveryRequired):
+        ReplayStore(db, cp, anchor=anchor)
+
+
+# ---------------------------------------------------------------------------
+# Review C: State immutability for rejected CHECK constraints
+# ---------------------------------------------------------------------------
+
+def test_rejected_check_constraint_preserves_all_state(tmp_path):
+    """A rejected weakened CHECK constraint must not mutate any state holder."""
+    db, cp, anchor = _build_schema_variant_store(
+        tmp_path,
+        recovery_state_ddl_override="""
+          CREATE TABLE recovery_state(singleton INTEGER PRIMARY KEY CHECK(singleton != 2), state TEXT NOT NULL, generation INTEGER NOT NULL, proof_sha256 TEXT, proof_highwater INTEGER NOT NULL, transition_id TEXT);
+        """)
+    before = _capture_full_state(db, cp, anchor)
+
+    with pytest.raises(RecoveryRequired):
+        ReplayStore(db, cp, anchor=anchor)
+
+    after = _capture_full_state(db, cp, anchor)
+
+    assert after["db_bytes"] == before["db_bytes"], "database bytes changed"
+    assert after["schema_sql"] == before["schema_sql"], "schema changed"
+    assert after["digest"] == before["digest"], "database digest changed"
+    assert after["checkpoint_bytes"] == before["checkpoint_bytes"], "checkpoint changed"
+    assert after["anchor_generation"] == before["anchor_generation"], "anchor generation changed"
+    assert after["anchor_digest"] == before["anchor_digest"], "anchor digest changed"
+
+
+def test_rejected_missing_check_preserves_all_state(tmp_path):
+    """A rejected missing-CHECK migration must not mutate any state holder."""
+    db, cp, anchor = _build_schema_variant_store(
+        tmp_path,
+        recovery_state_ddl_override="""
+          CREATE TABLE recovery_state(singleton INTEGER PRIMARY KEY, state TEXT NOT NULL, generation INTEGER NOT NULL, proof_sha256 TEXT, proof_highwater INTEGER NOT NULL, transition_id TEXT);
+        """)
+    before = _capture_full_state(db, cp, anchor)
+
+    with pytest.raises(RecoveryRequired):
+        ReplayStore(db, cp, anchor=anchor)
+
+    after = _capture_full_state(db, cp, anchor)
+
+    assert after["db_bytes"] == before["db_bytes"], "database bytes changed"
+    assert after["schema_sql"] == before["schema_sql"], "schema changed"
+    assert after["digest"] == before["digest"], "database digest changed"
+    assert after["checkpoint_bytes"] == before["checkpoint_bytes"], "checkpoint changed"
+    assert after["anchor_generation"] == before["anchor_generation"], "anchor generation changed"
+    assert after["anchor_digest"] == before["anchor_digest"], "anchor digest changed"

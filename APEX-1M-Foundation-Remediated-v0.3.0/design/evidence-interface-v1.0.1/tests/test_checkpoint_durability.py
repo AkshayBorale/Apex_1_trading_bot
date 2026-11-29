@@ -334,3 +334,170 @@ def test_checkpoint_restart_after_directory_fsync_failure(tmp_path):
     # an uncertain checkpoint state is not silently accepted.
     with pytest.raises(RecoveryRequired):
         ReplayStore(db, cp, anchor=anchor)
+
+
+# ---------------------------------------------------------------------------
+# Review B: Checkpoint durability and exception propagation
+# ---------------------------------------------------------------------------
+# These tests confirm that typed durability exceptions (CheckpointDurabilityError,
+# AnchorDurabilityError) propagate through _advance_anchor without being wrapped
+# in a generic RecoveryRequired, preserving failure context for callers.
+
+
+def test_advance_anchor_preserves_anchor_durability_error(tmp_path):
+    """_advance_anchor re-raises AnchorDurabilityError without wrapping.
+
+    When the anchor's advance() raises AnchorDurabilityError (directory fsync
+    failed after replace), the typed exception must propagate so callers can
+    distinguish durability failures from generic anchor failures.
+    """
+    from tests.support import AnchorDurabilityError
+    db, cp, anchor, store = _build_store(tmp_path)
+
+    # Mock anchor.advance to raise AnchorDurabilityError
+    original_advance = anchor.advance
+
+    def raising_advance(expected_generation, expected_sha256, new_sha256):
+        raise AnchorDurabilityError(
+            "anchor directory fsync failed", path=str(cp), operation="directory_fsync")
+    anchor.advance = raising_advance
+
+    try:
+        prior = AnchorState(0, "a" * 64)
+        with pytest.raises(AnchorDurabilityError) as exc_info:
+            store._advance_anchor(prior, "b" * 64)
+        assert exc_info.value.operation == "directory_fsync"
+        assert isinstance(exc_info.value, RecoveryRequired)
+    finally:
+        anchor.advance = original_advance
+
+
+def test_advance_anchor_preserves_checkpoint_durability_error(tmp_path):
+    """_advance_anchor re-raises CheckpointDurabilityError without wrapping.
+
+    CheckpointDurabilityError is a subclass of RecoveryRequired and must
+    propagate through _advance_anchor without being wrapped.
+    """
+    db, cp, anchor, store = _build_store(tmp_path)
+
+    # Mock anchor.advance to raise CheckpointDurabilityError
+    original_advance = anchor.advance
+
+    def raising_advance(expected_generation, expected_sha256, new_sha256):
+        raise CheckpointDurabilityError(
+            "checkpoint directory fsync failed", path=str(cp), operation="directory_fsync")
+    anchor.advance = raising_advance
+
+    try:
+        prior = AnchorState(0, "a" * 64)
+        with pytest.raises(CheckpointDurabilityError) as exc_info:
+            store._advance_anchor(prior, "b" * 64)
+        assert exc_info.value.operation == "directory_fsync"
+        assert isinstance(exc_info.value, RecoveryRequired)
+    finally:
+        anchor.advance = original_advance
+
+
+def test_advance_anchor_wraps_generic_exception(tmp_path):
+    """_advance_anchor wraps generic Exception as RecoveryRequired.
+
+    An unexpected exception from anchor.advance() is wrapped in
+    RecoveryRequired with exception chaining, preserving the original
+    cause for debugging.
+    """
+    from tests.support import AnchorDurabilityError
+    from evidence_interface.replay import CheckpointDurabilityError
+
+    db, cp, anchor, store = _build_store(tmp_path)
+
+    # Mock anchor.advance to raise a generic exception
+    original_advance = anchor.advance
+
+    def raising_advance(expected_generation, expected_sha256, new_sha256):
+        raise ValueError("unexpected anchor error")
+    anchor.advance = raising_advance
+
+    try:
+        prior = AnchorState(0, "a" * 64)
+        with pytest.raises(RecoveryRequired) as exc_info:
+            store._advance_anchor(prior, "b" * 64)
+        assert "external anchor update failed" in str(exc_info.value)
+        # Original exception is chained as the cause
+        assert exc_info.value.__cause__ is not None
+        assert isinstance(exc_info.value.__cause__, ValueError)
+        # But it is NOT a typed durability exception
+        assert not isinstance(exc_info.value, AnchorDurabilityError)
+        assert not isinstance(exc_info.value, CheckpointDurabilityError)
+    finally:
+        anchor.advance = original_advance
+
+
+def test_advance_anchor_no_false_success_on_durability_failure(tmp_path):
+    """_advance_anchor never returns success when durability fails.
+
+    Both AnchorDurabilityError and CheckpointDurabilityError cause
+    _advance_anchor to fail, never returning success.
+    """
+    from tests.support import AnchorDurabilityError
+
+    db, cp, anchor, store = _build_store(tmp_path)
+
+    # Test AnchorDurabilityError
+    original_advance = anchor.advance
+
+    def raising_advance(expected_generation, expected_sha256, new_sha256):
+        raise AnchorDurabilityError("durability failed", path=str(cp), operation="directory_fsync")
+    anchor.advance = raising_advance
+
+    try:
+        prior = AnchorState(0, "a" * 64)
+        raised = False
+        try:
+            store._advance_anchor(prior, "b" * 64)
+        except (AnchorDurabilityError, CheckpointDurabilityError, RecoveryRequired):
+            raised = True
+        assert raised, "_advance_anchor should not return success on durability failure"
+    finally:
+        anchor.advance = original_advance
+
+    # Test CheckpointDurabilityError
+    def raising_advance2(expected_generation, expected_sha256, new_sha256):
+        raise CheckpointDurabilityError("durability failed", path=str(cp), operation="directory_fsync")
+    anchor.advance = raising_advance2
+
+    try:
+        prior = AnchorState(0, "a" * 64)
+        raised = False
+        try:
+            store._advance_anchor(prior, "b" * 64)
+        except (AnchorDurabilityError, CheckpointDurabilityError, RecoveryRequired):
+            raised = True
+        assert raised, "_advance_anchor should not return success on durability failure"
+    finally:
+        anchor.advance = original_advance
+
+
+def test_checkpoint_durability_error_exception_chaining(tmp_path):
+    """CheckpointDurabilityError preserves the original OSError as __cause__.
+
+    When directory fsync fails with OSError, CheckpointDurabilityError
+    chains it via 'from exc' so the root cause is preserved.
+    """
+    db, cp, anchor, store = _build_store(tmp_path)
+
+    call_count = {"n": 0}
+
+    def failing_dir_fsync(fd):
+        call_count["n"] += 1
+        if call_count["n"] >= 2:
+            raise OSError("directory fsync failed")
+        _orig_fsync(fd)
+
+    with patch("os.fsync", side_effect=failing_dir_fsync):
+        with pytest.raises(CheckpointDurabilityError) as exc_info:
+            store._write_checkpoint("m" * 64)
+
+    # Original OSError is chained as the cause
+    assert exc_info.value.__cause__ is not None
+    assert isinstance(exc_info.value.__cause__, OSError)
+    assert "directory fsync failed" in str(exc_info.value.__cause__)
