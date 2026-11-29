@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from evidence_interface import clock as clock_module
 from evidence_interface.clock import ChronyNTSClock, ClockFault
 
 
@@ -36,21 +37,18 @@ class FakeChrony:
         return SimpleNamespace(returncode=0, stdout=self.outputs[command], stderr="")
 
 
-def build_clock(fake, wall_values=None, mono_values=None, **kwargs):
+def build_clock(monkeypatch, fake, wall_values=None, mono_values=None):
     wall_values = iter(wall_values or [1_767_600_000_000_000_000] * 10)
     mono_values = iter(mono_values or [1_000_000_000 * i for i in range(10)])
-    return ChronyNTSClock(
-        approved_sources={SOURCE},
-        command_runner=fake,
-        wall_time_ns=lambda: next(wall_values),
-        monotonic_ns=lambda: next(mono_values),
-        **kwargs,
-    )
+    monkeypatch.setattr(clock_module.subprocess, "run", fake)
+    monkeypatch.setattr(clock_module.time, "time_ns", lambda: next(wall_values))
+    monkeypatch.setattr(clock_module.time, "monotonic_ns", lambda: next(mono_values))
+    return ChronyNTSClock(approved_sources={SOURCE})
 
 
-def test_healthy_nts_source_returns_bounded_sample_and_uses_loopback_only():
+def test_healthy_nts_source_returns_bounded_sample_and_uses_loopback_only(monkeypatch):
     fake = FakeChrony()
-    clock = build_clock(fake)
+    clock = build_clock(monkeypatch, fake)
     sample = clock.sample()
     assert sample.synchronized is True
     assert sample.source_id == SOURCE
@@ -73,21 +71,21 @@ def test_healthy_nts_source_returns_bounded_sample_and_uses_loopback_only():
         ({"authdata": AUTHDATA.replace("NTS     6", "NTS     0")}, "CHRONY_SELECTED_SOURCE_NOT_NTS_AUTHENTICATED"),
     ],
 )
-def test_unhealthy_or_untrusted_chrony_state_fails_closed(changes, reason):
+def test_unhealthy_or_untrusted_chrony_state_fails_closed(monkeypatch, changes, reason):
     fake = FakeChrony()
     fake.outputs.update(changes)
-    clock = build_clock(fake)
+    clock = build_clock(monkeypatch, fake)
     with pytest.raises(ClockFault, match=reason):
         clock.sample()
 
 
-def test_missing_selected_source_fails_closed():
-    clock = build_clock(FakeChrony(sources=SOURCES.replace("^*", "^?")))
+def test_missing_selected_source_fails_closed(monkeypatch):
+    clock = build_clock(monkeypatch, FakeChrony(sources=SOURCES.replace("^*", "^?")))
     with pytest.raises(ClockFault, match="CHRONY_SELECTED_SOURCE_AMBIGUOUS"):
         clock.sample()
 
 
-def test_wall_clock_discontinuity_latches_until_explicit_recovery():
+def test_wall_clock_discontinuity_latches_until_explicit_recovery(monkeypatch):
     fake = FakeChrony()
     wall = [
         1_767_600_000_000_000_000,
@@ -97,7 +95,7 @@ def test_wall_clock_discontinuity_latches_until_explicit_recovery():
     ]
     mono = [1_000_000_000, 2_000_000_000, 3_000_000_000, 4_000_000_000,
             5_000_000_000, 6_000_000_000, 6_500_000_000, 7_000_000_000]
-    clock = build_clock(fake, wall_values=wall, mono_values=mono)
+    clock = build_clock(monkeypatch, fake, wall_values=wall, mono_values=mono)
     clock.sample()
     with pytest.raises(ClockFault, match="CLOCK_DISCONTINUITY"):
         clock.sample()
