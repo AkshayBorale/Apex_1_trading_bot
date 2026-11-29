@@ -10,14 +10,15 @@ from evidence_interface.hashing import content_digest
 from evidence_interface.canonicalization import canonical_json
 from evidence_interface.models import ExpectedIdentity, TrustedKey, TrustMaterial
 from evidence_interface.validation import validate_evidence
-from tests.support import NOW, create_test_keys, expected, initial_prior, make_mapping, registry, seal
+from tests.support import NOW, create_test_keys, expected, initial_prior, make_mapping, registry, seal, set_test_clock
 
 
 def run(raw, ident=None, cls="account_snapshot", reg=None, trust=None, now=NOW):
+    set_test_clock(now)
     obj = json.loads(raw)
     kind = obj["evidence_type"]
     prior = initial_prior(kind, broker=obj["broker_id"], server=obj["server_id"], account=obj["account_id"], collector=obj["collector_id"], symbol=obj["symbol_id"])
-    return validate_evidence(raw, expected_identity=ident or expected(cls), policy_registry=reg or registry(allow_synthetic_a=True), policy_version="offline-synthetic-v1", prior_state=prior, trust_material=trust, now=now)
+    return validate_evidence(raw, expected_identity=ident or expected(cls), policy_registry=reg or registry(allow_synthetic_a=True), policy_version="offline-synthetic-v1", prior_state=prior, trust_material=trust)
 
 
 class IdentityProvenanceTests(unittest.TestCase):
