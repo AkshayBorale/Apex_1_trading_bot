@@ -96,7 +96,7 @@ def test_wall_clock_discontinuity_latches_until_explicit_recovery():
         1_767_600_003_000_000_000,
     ]
     mono = [1_000_000_000, 2_000_000_000, 3_000_000_000, 4_000_000_000,
-            5_000_000_000, 6_000_000_000, 7_000_000_000, 8_000_000_000]
+            5_000_000_000, 6_000_000_000, 6_500_000_000, 7_000_000_000]
     clock = build_clock(fake, wall_values=wall, mono_values=mono)
     clock.sample()
     with pytest.raises(ClockFault, match="CLOCK_DISCONTINUITY"):
