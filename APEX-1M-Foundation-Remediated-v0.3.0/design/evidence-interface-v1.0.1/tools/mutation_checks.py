@@ -216,7 +216,7 @@ def run_probe_mutation(name: str, file: str, old: str, new: str,
         "R04_anchor_advance_failure": "None != <FailureCode.RECOVERY_REQUIRED",
         "R04_validated_at_parse": "None != <FailureCode.INVALID_TIMESTAMP",
         "R05_key_validity_windows": "RECOVERY_KEY_NOT_YET_VALID",
-        "R05_issuer_key_binding": "None != <FailureCode.RECOVERY_ISSUER_MISMATCH",
+        "R05_issuer_key_binding": "FailureCode.RECOVERY_KEY_UNKNOWN: 'RECOVERY_KEY_UNKNOWN'> != <FailureCode.RECOVERY_ISSUER_MISMATCH",
         "R05_revoked_key_status": "RECOVERY_KEY_DISABLED",
     }.get(name)
     intended_failure = (
