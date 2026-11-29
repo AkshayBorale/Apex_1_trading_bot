@@ -110,7 +110,10 @@ def validate_and_consume_evidence(data, *, expected_identity, policy_registry, p
             broker_date_context=broker_date_context)
         if not result.accepted:
             return result
-        consumed = replay_store._consume_after_validation(envelope,\n            validated_at=now.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ"),\n            authorization=_REPLAY_PERSISTENCE_AUTHORIZATION)
+        consumed = replay_store._consume_after_validation(
+            envelope,
+            validated_at=now.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ"),
+            authorization=_REPLAY_PERSISTENCE_AUTHORIZATION)
         if not consumed.accepted:
             return replace(result, outcome=Outcome.REJECTED, accepted=False,
                 failed_checks=tuple(dict.fromkeys(result.failed_checks + (consumed.failure,))),
