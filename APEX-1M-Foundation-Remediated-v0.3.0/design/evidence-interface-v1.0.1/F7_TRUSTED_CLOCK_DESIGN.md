@@ -139,9 +139,39 @@ The tests cover public caller-clock rejection, missing authority, no-write behav
 
 The run is offline synthetic verification only.
 
-### 7.3 Latest verification evidence (this remediation cycle)
+### 7.2 F-03/F-7 implementation evidence
 
-After the FileBackedAnchor durability fix and strengthened schema validation tests (Task B/C/D of Work Order 002), all suites were re-run against the final branch HEAD. See the remediation report section C for exact commands, counts, and results.
+Implementation commit: `8ed7f85fb414ffd65bfb1aefad611c23ab13c131`.
+Documentation/report commit: `db788aded268418a42b80645a7bb9b154800e92c`.
+
+- Evidence-interface v1.0.1 tests: 223 passed (+60 new: durable clock provenance, migration integrity/tampering, crash-restart, schema validation).
+- Application tests: 740 passed (no regression).
+- Python compilation: PASS (56 files, 0 errors).
+- Application static audit: PASS (0 findings).
+- Evidence-interface offline boundary audit: PASS (0 findings).
+- Targeted mutation probes: 19/21 detected (2 pre-existing INVALID_MUTATION probes: R04_evidence_id_uniqueness, R04_capture_id_uniqueness — identically non-KILLED in baseline, not code defects).
+
+The tests cover public caller-clock rejection, missing authority, no-write behavior on clock failure, one-sample consistency through persistence, Chrony/NTS status parsing, source allowlisting, NTS authentication state, offset/dispersion bounds, wall/monotonic discontinuities, fault latching, explicit recovery, recovery-permit clock failure, durable clock provenance persistence, migration integrity (tampered legacy DB rejection), crash-safe migration (7 fault-injection points), and schema constraint verification.
+
+The run is offline synthetic verification only.
+
+### 7.3 Latest verification evidence (Work Order 003)
+
+Implementation commit: `880cf48372127f82114e42719c1bd9459dbcec86`.
+
+- Evidence-interface v1.0.1 tests: 259 passed (+36 since Work Order 002: +5 directory-fsync failure, +5 schema negative tests converted to fail-closed, +24 schema structural verification already counted)
+- Application tests: 740 passed (no regression).
+- Python compilation: PASS (57 files, 0 errors).
+- Application static audit: PASS (0 findings).
+- Evidence-interface offline boundary audit: PASS (0 findings).
+- Targeted mutation probes: 19/21 detected (2 pre-existing INVALID_MUTATION probes).
+
+New coverage added:
+- `_verify_legacy_schema()` structural validation: column types, NOT NULL, primary keys, UNIQUE constraint column sets, CHECK constraints — all fail closed with `RecoveryRequired`.
+- `FileBackedAnchor._fsync_parent_directory()` raises `AnchorDurabilityError` (subclass of `RecoveryRequired`) instead of silently swallowing `OSError` after `os.replace()`.
+- Directory-fsync failure regression tests for `initialize()` and `advance()`: error not swallowed, no false success, no blind retry, deterministic reopen behavior.
+
+All suites verified offline against commit `880cf48372127f82114e42719c1bd9459dbcec86`.
 
 ## 8. Remaining acceptance steps
 
