@@ -173,8 +173,7 @@ def run_probe_mutation(name: str, file: str, old: str, new: str,
 
 def run_r06_probe(probe_dir: Path) -> dict:
     """R06: disposable repo copy with v0.1.2 harness ZIP."""
-    harness_zip = REPO / "APEX-1M-Foundation-Remediated-v0.3.0" / \
-                  "APEX-1M-Trust-Validation-Harness-v0.1.2.zip"
+    harness_zip = REPO / "APEX-1M-Trust-Validation-Harness-v0.1.2.zip"
     if not harness_zip.exists():
         return {"mutation": "R06_restored_direct_write", "changed_targets": 1,
                 "command": "skipped", "exit_code": -1,
@@ -243,10 +242,12 @@ def run_r1_probe(probe_dir: Path) -> dict:
                 "output": "replay.py not found in cloned package"}
 
     source = replay.read_text(encoding="utf-8")
-    vulnerable = ("    def consume(self, envelope, *, validated_at):\n"
-                  "        return ReplayResult(False, FailureCode.INVALID_CONFIGURATION, \"\")")
-    restored = ("    def consume(self, envelope, *, validated_at):\n"
-                "        return self._persist_validated(envelope, validated_at=validated_at)")
+    vulnerable = ('    def consume(self, envelope, *, validated_at):\n'
+                  '        """Reject direct persistence; use validate_and_consume_evidence() instead."""\n'
+                  '        return ReplayResult(False, FailureCode.INVALID_CONFIGURATION, "")')
+    restored = ('    def consume(self, envelope, *, validated_at):\n'
+                '        """Direct persistence bypasses the validation/CAS boundary (old v1.0.0 behaviour)."""\n'
+                '        return self._persist_validated(envelope, validated_at=validated_at)')
 
     if vulnerable not in source:
         return {"mutation": "R1_public_consume_direct_write", "changed_targets": 0,
@@ -287,6 +288,7 @@ def main() -> None:
                 print(f"{name}: {r['classification']} (exit {r['exit_code']})")
                 continue
             if name == "R1_public_consume_direct_write":
+                clone_package(tmp)
                 r = run_r1_probe(tmp)
                 results.append(r)
                 print(f"{name}: {r['classification']} (exit {r['exit_code']})")
