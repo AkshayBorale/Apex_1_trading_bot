@@ -25,7 +25,7 @@ F-7 is **public-API code-level mitigated; production deployment acceptance PENDI
 
 - Starting HEAD: `7b596d6c1e68c1e03f6fde4489cb41b82b7c148a` (confirmed equal to `origin/remediation/f7-trusted-clock-boundary` tip at start of work; no unexpected subsequent changes)
 - Intermediate HEAD after provenance implementation: `a997a9bdaeede73498ad910bde9f33ee1c8af500`
-- Final HEAD after migration-integrity remediation: `1114634d18c5898f45e4e535d6e88bfb6770c816` (local and remote; push succeeded)
+- Final HEAD after migration-integrity remediation: `a66771d1dfa6111c7cf6d08c9753b742883873b9` (local and remote; push succeeded)
 
 ### A.4 Security findings
 
@@ -92,7 +92,7 @@ The F-7 trust boundary was audited end-to-end from public API to persistence.
 
 ### A.8 CI results
 
-Local equivalents of every CI step were executed and passed (tests, compile, static audit, mutation probes). The final commit `1114634d18c5898f45e4e535d6e88bfb6770c816` was pushed to `origin/remediation/f7-trusted-clock-boundary`. The GitHub Actions workflow `apex-offline-quality.yml` runs on pushes to `feature/market-data-engine-v1.0.0` and on PRs touching `APEX-1M-Foundation-Remediated-v0.3.0/**`; a PR build for PR #3 against commit `1114634d` would execute the same steps. I could not fetch the GitHub Actions run URL (no GitHub API tool / network fetch for CI artifacts), so no CI run URL is claimed.
+Local equivalents of every CI step were executed and passed (tests, compile, static audit, mutation probes). The final commit `a66771d1dfa6111c7cf6d08c9753b742883873b9` was pushed to `origin/remediation/f7-trusted-clock-boundary`. The GitHub Actions workflow `apex-offline-quality.yml` runs on pushes to `feature/market-data-engine-v1.0.0` and on PRs touching `APEX-1M-Foundation-Remediated-v0.3.0/**`; a PR build for PR #3 against commit `a66771d` would execute the same steps. I could not fetch the GitHub Actions run URL (no GitHub API tool / network fetch for CI artifacts), so no CI run URL is claimed.
 
 ### A.9 Offline and broker-isolation verification
 
@@ -166,10 +166,10 @@ python3 -m pytest -p no:cacheprovider -q tests                      # 740 passed
 `Detected 19/21 targeted mutations` — all 19 real probes KILLED. The 2 non-KILLED probes are pre-existing harness string-mismatches, not code defects.
 
 ### CI run URL
-Not available (no GitHub Actions fetch tool). Local CI-step equivalents all pass against commit `1114634d18c5898f45e4e535d6e88bfb6770c816` on `origin/remediation/f7-trusted-clock-boundary`.
+Not available (no GitHub Actions fetch tool). Local CI-step equivalents all pass against commit `a66771d1dfa6111c7cf6d08c9753b742883873b9` on `origin/remediation/f7-trusted-clock-boundary`.
 
 ### Final commit SHA
-`1114634d18c5898f45e4e535d6e88bfb6770c816`
+`a66771d1dfa6111c7cf6d08c9753b742883873b9`
 
 ### Artifact ID and checksum
 No GitHub Actions artifact produced/fetched locally. No new artifact SHA claimed.
@@ -180,11 +180,12 @@ No GitHub Actions artifact produced/fetched locally. No new artifact SHA claimed
 
 - Branch: `remediation/f7-trusted-clock-boundary`
 - Starting HEAD: `7b596d6c1e68c1e03f6fde4489cb41b82b7c148a`
-- Final HEAD: `1114634d18c5898f45e4e535d6e88bfb6770c816`
-- Push: `a997a9b..1114634 remediation/f7-trusted-clock-boundary -> remediation/f7-trusted-clock-boundary` (succeeded)
+- Final HEAD: `a66771d1dfa6111c7cf6d08c9753b742883873b9`
+- Push: `1114634..a66771d remediation/f7-trusted-clock-boundary -> remediation/f7-trusted-clock-boundary` (succeeded)
 - Commit list:
   - `a997a9b F-7: durable clock provenance and clock-boundary hardening`
-  - `1114634 F-7: migration integrity remediation (F-02/F-03)` plus report
+  - `1114634 F-7: add security audit and remediation report`
+  - `a66771d F-7: migration integrity remediation (F-02/F-03)`
 - Files modified:
   - `APEX-1M-Foundation-Remediated-v0.3.0/design/evidence-interface-v1.0.1/evidence_interface/clock.py`
   - `.../evidence_interface/replay.py`
@@ -233,7 +234,7 @@ No GitHub Actions artifact produced/fetched locally. No new artifact SHA claimed
 3. **Is durable clock provenance required?** Yes — an investigator cannot reconstruct the authorizing clock source/sample after restart from in-memory `ValidationResult` alone.
 4. **Was it implemented if required?** Yes — three ledger columns, atomic persist, idempotent migration, digest-covered, historical NULL, fully tested.
 5. **Are all required regression tests passing?** Yes — 195 EI tests, 740 app tests, compile, static audit, mutation probes all pass locally.
-6. **Is PR #3 ready for independent approval?** The implementation and local verification are complete; PR #3 remains open and unmerged. I could not update PR #3 via available tools (no GitHub PR-comment API); the committer/owner should update PR #3 with commit `1114634d` and these results via GitHub.
+6. **Is PR #3 ready for independent approval?** The implementation and local verification are complete; PR #3 remains open and unmerged. I could not update PR #3 via available tools (no GitHub PR-comment API); the committer/owner should update PR #3 with commit `a66771d` and these results via GitHub.
 7. **Is production deployment ready?** No — CONDITIONAL PASS. Host Chrony/NTS configuration, allowlist, loopback authdata permission, and bootstrap integration remain unverified (no VPS access performed).
 8. **What remains blocked?** VPS access/modification, live execution, G1, Phase 2.3, broker/MT5/XM connection, PR #3/#1 merges.
 9. **Next engineering task:** Run read-only host Chrony/NTS checks, approve `APEX_TRUSTED_NTS_SOURCES`, integrate `install_host_clock_from_environment()` into the trusted service bootstrap, obtain independent review sign-off, then re-run exact-HEAD CI and decide on PASS for production.
