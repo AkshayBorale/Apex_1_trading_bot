@@ -1,6 +1,6 @@
 # F-7 Trusted Clock Boundary — Design Gate
 
-**Status:** DESIGN ONLY — not implemented, not independently verified, and not a security pass.
+**Status:** PARTIAL HOST-ADAPTER IMPLEMENTATION — not integrated into validation, not independently verified, and not a security pass.
 
 ## 1. Confirmed defect
 
@@ -63,15 +63,31 @@ A monotonic counter generally cannot be compared across host reboot/process rest
 
 Recovery from a clock fault must be an explicit, auditable operation after the adapter reports healthy time. It must not erase replay state or lower a watermark.
 
-## 6. Current implementation limitation
+## 6. Host adapter implementation status
 
-This repository contains no production trusted-time provider, no authenticated time-source configuration, and no production host adapter. The existing synthetic anchor is a replay-state test anchor, not a clock trust root. Therefore this repository alone cannot honestly claim an independently trusted clock.
+A first host adapter has been added at `evidence_interface/clock.py` as `ChronyNTSClock`. It is a partial implementation, not an end-to-end mitigation.
 
-A production-quality F-7 mitigation requires both:
-- an adapter implementation bound to a deployment-approved trusted time source; and
-- interface tests proving the adapter cannot be overridden by untrusted evidence/request inputs.
+The selected integration candidate is Chrony with NTS on the recorded Ubuntu 26.04 target. Ubuntu 26.04 release notes state Chrony is the default time daemon for new installations and NTS is enabled by default with Ubuntu time servers. This is a compatibility basis only; the actual VPS configuration has not been inspected or verified.
 
-Until those dependencies exist, the correct status remains **KNOWN LIMITATION / NOT MITIGATED**.
+The adapter:
+- calls a fixed `/usr/bin/chronyc` executable with a fixed `127.0.0.1` target;
+- reads `tracking`, `sources`, and `authdata`;
+- requires one selected, reachable, recent source in an explicit allowlist;
+- requires NTS mode and nonzero key/algorithm metadata for that selected source;
+- enforces stratum, system offset, root dispersion and Chrony's absolute uncertainty bound;
+- compares wall-clock progression to a monotonic counter;
+- latches faults until an explicit healthy recovery call; and
+- has no public clock/command-runner injection parameters.
+
+The local Chrony command interface must allow read-only monitoring from loopback and expose `authdata` via `opencommands authdata`. The deployment guide is `CHRONY_NTS_DEPLOYMENT_REQUIREMENTS.md`. The host configuration and approved source allowlist are not yet known. No VPS configuration has been changed.
+
+**Critical remaining gap:** `validate_evidence()` and `validate_and_consume_evidence()` still accept caller-supplied `now`. The new adapter is not yet wired into the validator or replay persistence. Therefore F-7 remains **KNOWN LIMITATION / NOT MITIGATED**.
+
+The synthetic replay anchor remains a replay-state test anchor, not a clock trust root. A production-quality mitigation still requires:
+- read-only verification and approval of the actual deployment's NTS source allowlist and loopback command access;
+- a trusted host bootstrap that owns the adapter and does not accept clock providers from evidence/API callers;
+- one immutable sample passed through freshness, sequence, result construction and replay persistence; and
+- tests proving every clock failure causes no replay-store, checkpoint or anchor mutation.
 
 ## 7. Required test matrix
 
