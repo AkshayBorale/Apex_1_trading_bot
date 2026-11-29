@@ -3,7 +3,10 @@ import base64
 import copy
 import hashlib
 import hmac
+import json
+import os
 from datetime import date, datetime, timezone
+from pathlib import Path
 from evidence_interface.canonicalization import canonical_json
 from evidence_interface.enums import EvidenceClass
 from evidence_interface.hashing import content_digest, signed_material
@@ -186,6 +189,61 @@ class MemoryAnchor:
         with self._lock:
             if self._state is None or self._state.generation != expected_generation or self._state.database_sha256 != expected_sha256: return False
             self._state = AnchorState(expected_generation + 1, new_sha256); return True
+
+
+class FileBackedAnchor:
+    """File-backed persistent external monotonic anchor.
+
+    Survives process termination and restart, which in-memory anchors cannot.
+    All state transitions are compare-and-swap; the anchor is never blindly
+    reset or rewritten. Used by the F-03 crash-restart tests.
+    """
+    def __init__(self, path):
+        from threading import RLock
+        self._path = Path(path)
+        # Reentrant lock: advance() reads the current state (via read()) while
+        # already holding the lock, so a plain Lock would self-deadlock.
+        self._lock = RLock()
+
+    def read(self):
+        with self._lock:
+            if not self._path.exists():
+                return None
+            try:
+                data = json.loads(self._path.read_text(encoding="utf-8"))
+            except (OSError, UnicodeError, json.JSONDecodeError):
+                return None
+            return AnchorState(int(data["generation"]), str(data["database_sha256"]))
+
+    def initialize(self, digest):
+        with self._lock:
+            if self._path.exists():
+                return False
+            self._path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self._path.with_name(self._path.name + ".pending")
+            with tmp.open("w", encoding="utf-8") as f:
+                f.write(json.dumps({"generation": 0, "database_sha256": digest},
+                                   sort_keys=True, separators=(",", ":")) + "\n")
+                f.flush(); os.fsync(f.fileno())
+            os.replace(str(tmp), str(self._path))
+            return True
+
+    def advance(self, expected_generation, expected_sha256, new_sha256):
+        with self._lock:
+            data = self.read()
+            if data is None:
+                return False
+            if data.generation != expected_generation or data.database_sha256 != expected_sha256:
+                return False
+            self._path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self._path.with_name(self._path.name + ".pending")
+            with tmp.open("w", encoding="utf-8") as f:
+                f.write(json.dumps({"generation": expected_generation + 1,
+                                    "database_sha256": new_sha256},
+                                   sort_keys=True, separators=(",", ":")) + "\n")
+                f.flush(); os.fsync(f.fileno())
+            os.replace(str(tmp), str(self._path))
+            return True
 
 
 def registry(*, allow_synthetic_a=False, ages=None, broker_origin_required=False):

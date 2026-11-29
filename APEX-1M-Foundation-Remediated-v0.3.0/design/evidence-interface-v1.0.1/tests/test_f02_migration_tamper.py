@@ -453,3 +453,184 @@ def test_migration_is_idempotent(tmp_path):
     finally:
         conn.close()
     assert row == (None, None, None)
+
+
+def test_tampered_payload_sha256_rejected(tmp_path):
+    """Tampering the payload_sha256 column changes the ledger digest and is
+    rejected during migration (digest no longer matches checkpoint/anchor)."""
+    db, cp, anchor = _legacy_store(tmp_path)
+    original_checkpoint = cp.read_bytes()
+    original_anchor = anchor.read()
+
+    conn = sqlite3.connect(str(db))
+    try:
+        conn.execute(
+            "UPDATE records SET payload_sha256 = 'dddd' WHERE payload_sha256 = 'bbbb'"
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    with pytest.raises(RecoveryRequired):
+        ReplayStore(db, cp, anchor=anchor)
+
+    assert _legacy_columns(db) == {
+        "stream_id", "sequence", "evidence_id", "capture_id",
+        "content_hash", "payload_sha256", "capture_timestamp",
+        "broker_trade_date", "validation_timestamp",
+    }
+    assert cp.read_bytes() == original_checkpoint
+    assert anchor.read() == original_anchor
+
+
+# ---------------------------------------------------------------------------
+# Schema structure and constraint validation
+# ---------------------------------------------------------------------------
+
+def _schema_snapshot(db_path):
+    """Return (tables, columns_by_table) for the store database."""
+    conn = sqlite3.connect(str(db_path))
+    try:
+        tables = {row[0] for row in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+        columns = {}
+        for table in ("records", "recovery_state", "recovery_nonces"):
+            if table in tables:
+                columns[table] = {row[1] for row in conn.execute(
+                    "PRAGMA table_info(%s)" % table).fetchall()}
+            else:
+                columns[table] = set()
+    finally:
+        conn.close()
+    return tables, columns
+
+
+def _assert_valid_schema(db_path):
+    """Assert the store has the expected schema structure.
+
+    records may legitimately carry the 3 clock-provenance columns after
+    migration, so we check those as a subset; recovery_state and
+    recovery_nonces are not altered by migration and are checked exactly.
+    """
+    tables, columns = _schema_snapshot(db_path)
+    required_tables = {"records", "recovery_state", "recovery_nonces"}
+    assert required_tables <= tables, "missing tables: %s" % (
+        required_tables - tables,)
+    legacy_records = {
+        "stream_id", "sequence", "evidence_id", "capture_id",
+        "content_hash", "payload_sha256", "capture_timestamp",
+        "broker_trade_date", "validation_timestamp",
+    }
+    assert legacy_records <= columns["records"], (
+        "unexpected records columns: %s" % columns["records"])
+    assert columns["recovery_state"] == {
+        "singleton", "state", "generation", "proof_sha256",
+        "proof_highwater", "transition_id",
+    }
+    assert columns["recovery_nonces"] == {
+        "nonce", "permit_id", "transition_id",
+    }
+
+
+def test_records_schema_structure_and_constraints(tmp_path):
+    """The legacy records table has the expected columns and constraints."""
+    db, cp, anchor = _legacy_store(tmp_path)
+    store = ReplayStore(db, cp, anchor=anchor)
+    assert store.high_watermark(
+        "broker|server|account|-|-|account_snapshot") == 1
+
+    conn = sqlite3.connect(str(db))
+    try:
+        notnull = {row[1] for row in conn.execute(
+            "PRAGMA table_info(records)").fetchall() if row[3] == 1}
+        uniques = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' "
+            "AND name='records'").fetchone()[0]
+    finally:
+        conn.close()
+    assert {"stream_id", "sequence", "evidence_id", "capture_id",
+            "content_hash", "payload_sha256", "capture_timestamp",
+            "broker_trade_date", "validation_timestamp"} <= notnull
+    assert "UNIQUE" in uniques.upper()
+
+
+def test_recovery_state_and_nonces_schema(tmp_path):
+    """recovery_state and recovery_nonces have the expected structure."""
+    db, cp, anchor = _legacy_store(tmp_path)
+    ReplayStore(db, cp, anchor=anchor)
+    _assert_valid_schema(db)
+
+    conn = sqlite3.connect(str(db))
+    try:
+        sql_state = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' "
+            "AND name='recovery_state'").fetchone()[0]
+        sql_nonces = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' "
+            "AND name='recovery_nonces'").fetchone()[0]
+    finally:
+        conn.close()
+    assert "CHECK(SINGLETON=1)" in sql_state.upper()
+    assert "UNIQUE" in sql_nonces.upper() and "PRIMARY KEY" in sql_nonces.upper()
+
+
+def test_schema_missing_column_rejected(tmp_path):
+    """A records table missing a required column is refused (fail closed)."""
+    db, cp, anchor = _legacy_store(tmp_path)
+    original_checkpoint = cp.read_bytes()
+    original_anchor = anchor.read()
+
+    conn = sqlite3.connect(str(db))
+    try:
+        conn.execute(
+            "ALTER TABLE records DROP COLUMN payload_sha256")
+        conn.commit()
+    finally:
+        conn.close()
+
+    with pytest.raises(RecoveryRequired):
+        ReplayStore(db, cp, anchor=anchor)
+
+    assert cp.read_bytes() == original_checkpoint
+    assert anchor.read() == original_anchor
+
+
+def test_schema_missing_table_rejected(tmp_path):
+    """A store missing a required table is refused (fail closed)."""
+    db, cp, anchor = _legacy_store(tmp_path)
+    original_checkpoint = cp.read_bytes()
+    original_anchor = anchor.read()
+
+    conn = sqlite3.connect(str(db))
+    try:
+        conn.execute("DROP TABLE recovery_nonces")
+        conn.commit()
+    finally:
+        conn.close()
+
+    with pytest.raises(RecoveryRequired):
+        ReplayStore(db, cp, anchor=anchor)
+
+    assert cp.read_bytes() == original_checkpoint
+    assert anchor.read() == original_anchor
+
+
+def test_schema_partial_records_table_rejected(tmp_path):
+    """A records table with unexpected/partial columns is refused (fail closed)."""
+    db, cp, anchor = _legacy_store(tmp_path)
+    original_checkpoint = cp.read_bytes()
+    original_anchor = anchor.read()
+
+    conn = sqlite3.connect(str(db))
+    try:
+        conn.execute(
+            "ALTER TABLE records ADD COLUMN extra_column TEXT")
+        conn.commit()
+    finally:
+        conn.close()
+
+    with pytest.raises(RecoveryRequired):
+        ReplayStore(db, cp, anchor=anchor)
+
+    assert cp.read_bytes() == original_checkpoint
+    assert anchor.read() == original_anchor

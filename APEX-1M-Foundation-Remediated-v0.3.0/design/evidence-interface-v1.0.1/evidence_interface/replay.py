@@ -346,12 +346,17 @@ class ReplayStore:
                 conn.commit()
                 return
 
-            # --- Legacy store: verify BEFORE any mutation ---
+            # --- Legacy store: verify schema and digest BEFORE any mutation ---
+            # Schema recognition first: refuse ambiguous or partial schemas so a
+            # missing column/table is reported as RecoveryRequired, not a raw
+            # OperationalError from the digest query.
+            self._verify_legacy_schema(conn)
+            self._fault("after_legacy_verify")
+
             # Legacy digest uses exactly the 9 pre-provenance columns.
             legacy_digest = self._legacy_database_digest(conn)
             checkpoint = self._read_checkpoint()
             prior_anchor = self._anchor_snapshot()
-            self._fault("after_legacy_verify")
 
             if not hmac.compare_digest(legacy_digest, checkpoint["database_sha256"]):
                 conn.rollback()
@@ -362,8 +367,6 @@ class ReplayStore:
                 raise RecoveryRequired(
                     "legacy database digest does not match external anchor")
 
-            # Schema recognition: refuse ambiguous or partial schemas.
-            self._verify_legacy_schema(conn)
             self._fault("before_schema_change")
 
             # Add provenance columns (NULL for historical rows - honestly never fabricated).

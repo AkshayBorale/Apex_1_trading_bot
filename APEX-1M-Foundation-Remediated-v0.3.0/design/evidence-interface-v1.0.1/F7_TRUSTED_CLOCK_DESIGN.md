@@ -71,12 +71,33 @@ An investigator must be able to reconstruct which trusted clock source and which
 
 The migration verifies the legacy database against its checkpoint and external anchor **before** any schema mutation. The legacy-format digest (the original nine records columns plus recovery state and nonces) is calculated and compared to both the checkpoint digest and the external anchor digest. If either comparison fails, `RecoveryRequired` is raised and no changes are made: the SQLite schema is not altered, the checkpoint is not rewritten, the external anchor is not advanced, and historical records are not touched. A legacy table is not accepted merely because the provenance columns are absent — required legacy tables, columns, and recovery-state structure are validated, and ambiguous or partial schemas are refused (fail closed).
 
-Crash safety (F-03): the SQLite schema change is committed first, while historical rows keep NULL provenance. The checkpoint sidecar and independent external anchor are updated only after the database transaction commits, so a crash leaves the database in a known, verifiable state:
-- Crash before the schema commit: the database is rolled back; a subsequent startup re-verifies the legacy store and re-runs the migration.
-- Crash after the schema commit but before the checkpoint/anchor update: the database has provenance columns but the checkpoint/anchor still reflect the legacy digest; a subsequent startup detects the digest mismatch and fails closed with `RecoveryRequired`.
-- Crash after the checkpoint update but before the anchor advance: the checkpoint reflects the new digest but the anchor still reflects the legacy digest; a subsequent startup detects the mismatch and fails closed.
+#### Migration state machine and crash recovery
 
-Migration is idempotent: if provenance columns already exist, `_verify_existing()` validates current state without re-migrating. Historical provenance remains NULL and is never fabricated.
+Migration progresses through these ordered stages. A `_fault()` injection point exists at each stage for deterministic crash testing; a real process crash at any stage leaves the store in one of the states below, all of which are safe on restart.
+
+| Stage | `_fault` point | State after crash | Restart behavior |
+|---|---|---|---|
+| Legacy verification | `before_legacy_verify` | DB/checkpoint/anchor all legacy (unchanged) | Re-verify legacy, run migration normally |
+| Legacy verified | `after_legacy_verify` | DB/checkpoint/anchor all legacy (unchanged) | Re-verify legacy, run migration normally |
+| Schema alteration | `before_schema_change` | DB/checkpoint/anchor all legacy (unchanged; ALTER TABLE not yet issued) | Re-verify legacy, run migration normally |
+| Schema change | `after_schema_change_before_commit` | DB still legacy (ALTER TABLE rolled back with uncommitted transaction) | Re-verify legacy, run migration normally |
+| Schema committed | `after_db_commit_before_checkpoint` | DB migrated (12 columns, NULL provenance); checkpoint/anchor still legacy | Restart detects digest mismatch → `RecoveryRequired` (fail closed) |
+| Checkpoint written | `after_checkpoint_before_anchor` | DB migrated; checkpoint = new digest; anchor still legacy | Restart detects digest/anchor mismatch → `RecoveryRequired` (fail closed) |
+| Anchor advanced | `after_anchor_before_complete` | DB migrated; checkpoint = new digest; anchor = new digest | Restart: digest/checkpoint/anchor consistent → migration complete, store open |
+
+Crash safety rules:
+- The SQLite schema change is committed **first** (historical rows keep NULL provenance). The checkpoint sidecar and independent external anchor are updated **only after** the database transaction commits, so they cannot be part of the same atomic transaction. A crash leaves the database in a known, verifiable state.
+- The checkpoint and external anchor are never silently reset or zeroed. On restart, `RecoveryRequired` is raised if any digest mismatch is detected; the operator must perform explicit recovery (restore from backup or re-establish the anchor from a trusted source).
+- Migration is idempotent: if provenance columns already exist, `_verify_existing()` validates current state without re-migrating. Historical provenance remains NULL and is never fabricated.
+- No migration path may overwrite a newer external anchor: `_advance_anchor` is compare-and-swap and refuses if the anchor generation/digest do not match.
+
+#### Safe recovery procedures
+
+If a crash leaves the store in a fail-closed state (`RecoveryRequired` on restart):
+1. Do **not** bypass the digest check or force the store open.
+2. Restore the database, checkpoint, and anchor from a known-good backup taken before the upgrade, **or**
+3. Re-establish the external anchor from a trusted source and replay from a known-good ledger, then re-run the upgrade.
+4. After recovery, re-verify that `database digest == checkpoint digest == anchor digest` before resuming validation.
 
 ## 7. Process trust boundary and remaining limitations
 

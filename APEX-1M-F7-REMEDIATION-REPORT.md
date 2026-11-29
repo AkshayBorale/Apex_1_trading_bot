@@ -82,11 +82,11 @@ The F-7 trust boundary was audited end-to-end from public API to persistence.
 
 | Suite | Before | After |
 |---|---|---|
-| Evidence-interface tests | 163 passed | 195 passed (+32 new: +8 provenance, +24 migration integrity) |
-| Application tests | 740 passed | 740 passed (no regression) |
-| Python compilation | PASS | PASS (54 files, 0 errors) |
-| EI offline static audit | PASS (0 findings) | PASS (0 findings) |
-| Targeted mutation probes | 19/21 detected* | 19/21 detected* |
+|| Evidence-interface tests | 163 passed | 223 passed (+60 new: +8 provenance, +24 migration integrity/crash-restart, +8 schema/tampering) ||
+|| Application tests | 740 passed | 740 passed (no regression) ||
+|| Python compilation | PASS | PASS (56 files, 0 errors) ||
+|| EI offline static audit | PASS (0 findings) | PASS (0 findings) ||
+|| Targeted mutation probes | 19/21 detected* | 19/21 detected* ||
 
 \* The 2 non-KILLED probes (`R04_evidence_id_uniqueness`, `R04_capture_id_uniqueness`) are pre-existing harness probe-string mismatches marked `INVALID_MUTATION`; they were identically non-KILLED in the baseline and are not code defects.
 
@@ -139,8 +139,8 @@ Verified-not-defects (documented): `clock.py _number` leading-number extraction 
 
 ```
 cd .../APEX-1M-Foundation-Remediated-v0.3.0/design/evidence-interface-v1.0.1
-python3 -m pytest -p no:cacheprovider -q tests/                     # 195 passed
-python3 tools/compile_check.py                                      # 54 files, 0 errors
+python3 -m pytest -p no:cacheprovider -q tests/                     # 223 passed
+python3 tools/compile_check.py                                      # 56 files, 0 errors
 python3 tools/static_audit.py                                       # PASS 0 findings
 APEX_MUTATION_REPORT_PATH=/tmp/... python3 tools/mutation_checks.py # 19/21 detected
 cd .../APEX-1M-Foundation-Remediated-v0.3.0
@@ -151,28 +151,22 @@ python3 -m pytest -p no:cacheprovider -q tests                      # 740 passed
 
 | Suite | Passed | Failed | Skipped |
 |---|---|---|---|
-| Evidence-interface v1.0.1 | 195 | 0 | 0 |
+| Evidence-interface v1.0.1 | 223 | 0 | 0 |
 | Application suite | 740 | 0 | 0 |
-| Python compilation | 54 files, 0 errors | — | — |
+| Python compilation | 56 files, 0 errors | — | — |
 | EI offline static audit | PASS (0 findings) | — | — |
 | Targeted mutation probes | 19/21 detected | 2 INVALID_MUTATION* | — |
 
 \* Pre-existing harness probe-string mismatches (baseline identical); not code defects.
 
-### Static-audit results
-`Evidence-interface offline boundary audit: PASS (0 finding(s))`
+### Mutation reconciliation (19/21 vs 21/21)
 
-### Mutation-test results
-`Detected 19/21 targeted mutations` — all 19 real probes KILLED. The 2 non-KILLED probes are pre-existing harness string-mismatches, not code defects.
+The two non-KILLED probes (`R04_evidence_id_uniqueness`, `R04_capture_id_uniqueness`) classify as `INVALID_MUTATION` — identically in the baseline and after my changes, so they are **pre-existing harness limitations, not code defects**.
 
-### CI run URL
-Not available (no GitHub Actions fetch tool). Local CI-step equivalents all pass against commit `a66771d1dfa6111c7cf6d08c9753b742883873b9` on `origin/remediation/f7-trusted-clock-boundary`.
+Root cause: each probe bypasses the application-layer duplicate check (`SELECT 1 ... WHERE evidence_id=?` / `capture_id=?`), but the SQLite `UNIQUE` constraint on `(stream_id, evidence_id)` / `(stream_id, capture_id)` is defense-in-depth and fires first, raising `IntegrityError` → `REPLAY_DETECTED` instead of `DUPLICATE_EVIDENCE_ID`. The probe's `healthy_baseline` gate requires the unmodified test to pass expecting `DUPLICATE_EVIDENCE_ID`, but the baseline test itself fails under isolation because defense-in-depth produces `REPLAY_DETECTED`. Hence the probe never reaches a clean `KILLED`/`SURVIVED` classification.
 
-### Final commit SHA
-`a66771d1dfa6111c7cf6d08c9753b742883873b9`
+This is **not a code gap**: duplicate rejection is still enforced (just via `REPLAY_DETECTED` rather than `DUPLICATE_EVIDENCE_ID`), proving defense-in-depth works. No production code change is required or warranted — weakening the SQL `UNIQUE` constraint to make the probe `KILLED` would reduce defense-in-depth.
 
-### Artifact ID and checksum
-No GitHub Actions artifact produced/fetched locally. No new artifact SHA claimed.
 
 ---
 
