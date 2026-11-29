@@ -11,12 +11,42 @@ from evidence_interface.models import CollectorRecord, ExpectedIdentity, TrustMa
 from evidence_interface.anchor import AnchorState
 from evidence_interface.policy import PolicyRegistry, make_policy, reference_policy
 from evidence_interface.models import PriorStreamState
+from evidence_interface import clock as trusted_clock_module
+from evidence_interface.clock import ClockSample
 
 NOW_TEXT = "2026-01-05T12:00:00.000000Z"
 START_TEXT = "2026-01-05T11:59:00.000000Z"
 END_TEXT = NOW_TEXT
 NOW = datetime(2026, 1, 5, 12, 0, tzinfo=timezone.utc)
 BROKER_DATE = date(2026, 1, 5)
+
+
+class TestClockAuthority:
+    """Synthetic clock used only by the isolated test suite."""
+    def __init__(self, value=NOW):
+        self._wall = value
+        self._monotonic = 0
+
+    def set(self, value):
+        if not isinstance(value, datetime) or value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("test clock requires timezone-aware datetime")
+        self._wall = value.astimezone(timezone.utc)
+
+    def sample(self):
+        import hashlib
+        self._monotonic += 1_000_000_000
+        wall_ns = int(self._wall.timestamp() * 1_000_000_000)
+        sample_id = hashlib.sha256(
+            ("SYNTHETIC_TEST_CLOCK|" + str(wall_ns) + "|" + str(self._monotonic)).encode("ascii")
+        ).hexdigest()
+        return ClockSample(self._wall, self._monotonic, "SYNTHETIC_TEST_CLOCK", 0.0, sample_id, True)
+
+
+def set_test_clock(value):
+    authority = trusted_clock_module._CLOCK_AUTHORITY
+    if not isinstance(authority, TestClockAuthority):
+        raise AssertionError("synthetic test clock fixture is not installed")
+    authority.set(value)
 
 
 def base_payload(kind):
@@ -116,7 +146,8 @@ def signed_recovery_permit(store, private, *, target_state, nonce, permit_id, ev
 def recovery_context(trust, *, session="session-1", scope="synthetic-scope-1", evidence_reference="proof-1",
                      issuer="reviewer-synthetic", key_id="synthetic-recovery-key", now=NOW):
     from evidence_interface.recovery import RecoveryAuthorizationContext
-    return RecoveryAuthorizationContext(issuer, key_id, scope, session, evidence_reference, trust, now)
+    set_test_clock(now)
+    return RecoveryAuthorizationContext(issuer, key_id, scope, session, evidence_reference, trust)
 
 
 def synthetic_ready(store):
