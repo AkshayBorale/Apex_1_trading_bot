@@ -201,22 +201,27 @@ class TestPortfolioConstraintsDocumentation:
     """Tests documenting known constraints of the portfolio simulation.
 
     The simulation engine's equity check (SIM-05) requires approval equity to
-    match the simulation equity at both issuance and entry time. This means
-    sequential trades in a portfolio run will fail the equity check after the
-    first trade changes equity. These tests document this constraint.
+    match the simulation equity at both issuance and entry time. 
+    With the equity trajectory projection fix, sequential trades now work correctly.
     """
 
-    def test_equity_check_prevents_sequential_trades(self):
-        """After first trade changes equity, subsequent signals rejected."""
+    def test_sequential_trades_now_work_with_equity_projection(self):
+        """After the equity trajectory fix, sequential trades work correctly.
+
+        Previously, SIM-05 would reject subsequent signals with
+        RISK_APPROVAL_EQUITY_MISMATCH because all approvals carried the
+        same initial equity. Now the equity trajectory is projected and
+        each approval carries the correct equity at its entry time.
+        """
         base = BASE_TIME + timedelta(hours=1)
         symbol_times = {
             "XAUUSD": base,
-            "BTCUSD": base + timedelta(minutes=10),
+            "BTCUSD": base + timedelta(minutes=80),  # Allow time for first trade to close (~66 min)
         }
         engine, _, _ = make_multi_symbol_trend_engine(
             symbol_times,
             base_prices={s: Decimal("2000") for s in symbol_times},
-            resolutions={s: "quick_win" for s in symbol_times},
+            resolutions={s: "win" for s in symbol_times},
         )
 
         config = make_multi_symbol_pipeline_config(("XAUUSD", "BTCUSD"))
@@ -225,12 +230,13 @@ class TestPortfolioConstraintsDocumentation:
         )
         results = orch.run_portfolio(symbol_times)
 
-        # First signal executes, second rejected with equity mismatch
+        # Both signals should now execute (no equity mismatch rejection)
         trade_count = sum(len(r.trade_outcomes) for r in results)
-        assert trade_count == 1
+        assert trade_count == 2, f"expected 2 trades, got {trade_count}"
+
+        # No equity mismatch rejections
         rejected = [r for r in results if r.state != PipelineState.SIMULATION_COMPLETED]
-        assert len(rejected) == 1
-        assert any("RISK_APPROVAL_EQUITY_MISMATCH" in rr for rr in rejected[0].rejection_reasons)
+        assert len(rejected) == 0, f"unexpected rejections: {rejected}"
 
     def test_drawdown_lock_defense_in_depth(self):
         """DAILY_DRAWDOWN_LOCK is defense-in-depth: 3-loss cooldown triggers first.

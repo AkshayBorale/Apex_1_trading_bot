@@ -542,16 +542,47 @@ def make_multi_symbol_trend_engine(
 
     # ── Phase 1: ingest M1/M5 history for every symbol ──────────────────
     for symbol, eval_time in symbol_times.items():
-        meta = SymbolMetadata(
-            broker_symbol=symbol, canonical_symbol=symbol, base_currency="XAU",
-            quote_currency="USD", profit_currency="USD",
-            contract_size=Decimal("100"), tick_size=Decimal("0.01"),
-            tick_value=Decimal("1"), digits=2, volume_min=Decimal("0.01"),
-            volume_max=Decimal("100"), volume_step=Decimal("0.01"),
-            calculation_mode="DECIMAL", trading_status="ACTIVE",
-            source="SYNTHETIC", effective_timestamp=eval_time - timedelta(hours=10),
-            version="1", account_currency="USD",
-        )
+        if symbol == "XAUUSD":
+            meta = SymbolMetadata(
+                broker_symbol=symbol, canonical_symbol=symbol, base_currency="XAU",
+                quote_currency="USD", profit_currency="USD", contract_size=Decimal("100"),
+                tick_size=Decimal("0.01"), tick_value=Decimal("1"), digits=2,
+                volume_min=Decimal("0.01"), volume_max=Decimal("100"), volume_step=Decimal("0.01"),
+                calculation_mode="DECIMAL", trading_status="ACTIVE", source="SYNTHETIC",
+                effective_timestamp=eval_time - timedelta(hours=10),
+                version="1", account_currency="USD",
+            )
+        elif symbol == "BTCUSD":
+            meta = SymbolMetadata(
+                broker_symbol=symbol, canonical_symbol=symbol, base_currency="BTC",
+                quote_currency="USD", profit_currency="USD", contract_size=Decimal("1"),
+                tick_size=Decimal("0.01"), tick_value=Decimal("1"), digits=2,
+                volume_min=Decimal("0.01"), volume_max=Decimal("100"), volume_step=Decimal("0.01"),
+                calculation_mode="DECIMAL", trading_status="ACTIVE", source="SYNTHETIC",
+                effective_timestamp=eval_time - timedelta(hours=10),
+                version="1", account_currency="USD",
+            )
+        elif symbol == "ETHUSD":
+            meta = SymbolMetadata(
+                broker_symbol=symbol, canonical_symbol=symbol, base_currency="ETH",
+                quote_currency="USD", profit_currency="USD", contract_size=Decimal("1"),
+                tick_size=Decimal("0.01"), tick_value=Decimal("1"), digits=2,
+                volume_min=Decimal("0.01"), volume_max=Decimal("100"), volume_step=Decimal("0.01"),
+                calculation_mode="DECIMAL", trading_status="ACTIVE", source="SYNTHETIC",
+                effective_timestamp=eval_time - timedelta(hours=10),
+                version="1", account_currency="USD",
+            )
+        else:
+            # Generic fallback for other symbols (e.g., test symbols like SYM_0)
+            meta = SymbolMetadata(
+                broker_symbol=symbol, canonical_symbol=symbol, base_currency="XAU",
+                quote_currency="USD", profit_currency="USD", contract_size=Decimal("100"),
+                tick_size=Decimal("0.01"), tick_value=Decimal("1"), digits=2,
+                volume_min=Decimal("0.01"), volume_max=Decimal("100"), volume_step=Decimal("0.01"),
+                calculation_mode="DECIMAL", trading_status="ACTIVE", source="SYNTHETIC",
+                effective_timestamp=eval_time - timedelta(hours=10),
+                version="1", account_currency="USD",
+            )
         engine.set_metadata(meta)
 
         base = base_prices[symbol]
@@ -603,13 +634,14 @@ def make_multi_symbol_trend_engine(
         forward_closes: list[Decimal] = []
         if resolution == "win":
             # Climb past the target so the trade resolves as a win.
-            forward_closes = [entry + Decimal("0.10") * (i + 1) for i in range(30)]
+            # Target is ~6.61 away at +0.10/bar = ~66 bars needed. Generate 80 bars for safety.
+            forward_closes = [entry + Decimal("0.10") * (i + 1) for i in range(80)]
         elif resolution == "quick_win":
             # Fast climb past target in ~5 bars.
             forward_closes = [entry + Decimal("1.50") * (i + 1) for i in range(15)]
         elif resolution == "loss":
             # Drop past the stop so the trade resolves as a loss.
-            forward_closes = [entry - Decimal("0.10") * (i + 1) for i in range(30)]
+            forward_closes = [entry - Decimal("0.10") * (i + 1) for i in range(80)]
         elif resolution == "quick_loss":
             # Fast drop past stop in ~3 bars.
             forward_closes = [entry - Decimal("1.00") * (i + 1) for i in range(15)]
