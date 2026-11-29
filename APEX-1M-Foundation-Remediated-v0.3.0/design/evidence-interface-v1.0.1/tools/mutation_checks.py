@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
-"""Rerun all 14 mutation checks with verified probe strings.
+"""Run isolated mutation probes against disposable package copies.
 
-Each probe is applied to a disposable copy of the v1.0.1 package in
-design/evidence-interface-v1.0.1/reports/v101-mutations-<random>/ and the
-corresponding test is run with pytest.  The original source tree is never
-modified.  Results are written to MUTATION_RESULTS.json in that same temp
-directory and also to reports/MUTATION_RESULTS.json.
+The original source tree is never modified. Reports default to a unique
+file in the operating-system temporary directory; CI may supply an explicit
+APEX_MUTATION_REPORT_PATH.
 
 Classification rules (per requirements):
   KILLED         - baseline passes; mutated test fails at its intended assertion
@@ -95,10 +93,10 @@ PROBES = [
      "if False:\n            return FailureCode.RECOVERY_KEY_NOT_YET_VALID\n        if False:\n            return FailureCode.RECOVERY_KEY_EXPIRED\n        if False:\n            return FailureCode.RECOVERY_KEY_NOT_YET_VALID\n        if False:\n            return FailureCode.RECOVERY_KEY_EXPIRED",
      "tests/recovery/test_recovery_state_machine.py::RecoveryKeyRegistryTests::test_key_validity_and_permit_validity_windows_are_independent"),
 
-    # R05_issuer_key_binding: neutralise the issuer check in trust resolution.
-    ("R05_issuer_key_binding", "recovery.py",
-     "if permit.issuer_id != expected_issuer:",
-     "if False and permit.issuer_id != expected_issuer:",
+    # R05_key_lookup_binding: permit a key selected by key_id without issuer binding.
+    ("R05_key_lookup_binding", "recovery.py",
+     "matches = [key for key in self.keys if key.issuer_id == issuer_id and key.key_id == key_id]",
+     "matches = [key for key in self.keys if key.key_id == key_id]  # R05 MUTATION: drop issuer binding",
      "tests/recovery/test_recovery_state_machine.py::RecoveryAuthorizationTests::test_trusted_key_cannot_sign_for_another_issuer_even_when_signature_is_valid"),
 
     # R05_revoked_key_status: neutralise revoked/disabled key checks.
@@ -148,7 +146,7 @@ def run_probe_mutation(name: str, file: str, old: str, new: str,
         return {"mutation": name, "changed_targets": 0,
                 "command": " ".join(cmd), "exit_code": baseline.returncode,
                 "classification": "INVALID_MUTATION",
-                "output": "BASELINE FAILED; mutation not evaluated\\n" + baseline.stdout}
+                "output": "BASELINE FAILED; mutation not evaluated\n" + baseline.stdout}
 
     changed = 0
     for src in targets:
@@ -197,65 +195,59 @@ def run_probe_mutation(name: str, file: str, old: str, new: str,
 
 
 def run_r06_probe(probe_dir: Path) -> dict:
-    """R06: disposable repo copy with v0.1.2 harness ZIP."""
+    """R06: prove the historical isolation test detects a real report-path regression."""
     harness_zip = REPO / "APEX-1M-Trust-Validation-Harness-v0.1.2.zip"
-    if not harness_zip.exists():
-        return {"mutation": "R06_restored_direct_write", "changed_targets": 1,
-                "command": "skipped", "exit_code": -1,
+    if not harness_zip.is_file():
+        return {"mutation": "R06_restored_direct_write", "changed_targets": 0,
+                "command": "not run", "exit_code": -1,
                 "classification": "INVALID_MUTATION",
-                "output": f"Harness ZIP not found: {harness_zip}"}
+                "output": f"Required harness ZIP missing: {harness_zip}"}
 
     stage = probe_dir / "design/evidence-interface-v1.0.1"
-    shutil.copytree(ROOT, stage,
-                    ignore=shutil.ignore_patterns("__pycache__",
-                                                  ".pytest_cache",
-                                                  "v101-mutations-*"))
-    with zipfile.ZipFile(str(harness_zip)) as z:
-        z.extractall(probe_dir)
+    shutil.copytree(ROOT, stage, ignore=shutil.ignore_patterns(
+        "__pycache__", ".pytest_cache", "v101-mutations-*"))
+    # The harness test and runner resolve paths from the disposable repository root.
+    staged_zip = probe_dir / harness_zip.name
+    shutil.copy2(harness_zip, staged_zip)
+    with zipfile.ZipFile(staged_zip) as archive:
+        archive.extractall(probe_dir)
 
-    baseline = stage / "reports/PREIMPLEMENTATION_INVENTORY.json"
-    protected = ["trust-validation-harness-v0.1.2/reports/internal-exception-probe.json",
-                 "trust-validation-harness-v0.1.2/reports/CHANGE_MANIFEST.json",
-                 "APEX-1M-Trust-Validation-Harness-v0.1.2.zip"]
-    rows = []
-    import hashlib
-    for rel in protected:
-        p = probe_dir / rel
-        if p.exists():
-            rows.append({"path": rel,
-                         "sha256": hashlib.sha256(p.read_bytes()).hexdigest(),
-                         "size_bytes": p.stat().st_size,
-                         "classification": "MUTATION_SANDBOX"})
-    baseline.write_text(json.dumps({"entries": rows}, indent=2), encoding="utf-8")
+    test_node = str(stage / "tests/test_isolation/test_historical_harness_isolation.py")
+    cmd = [sys.executable, "-m", "pytest", "-p", "no:cacheprovider",
+           "-q", test_node]
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+    env.pop("APEX_HISTORICAL_REPORT_PATH", None)
+
+    baseline = subprocess.run(cmd, cwd=str(probe_dir), env=env, text=True,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    if baseline.returncode != 0:
+        return {"mutation": "R06_restored_direct_write", "changed_targets": 0,
+                "command": " ".join(cmd), "exit_code": baseline.returncode,
+                "classification": "INVALID_MUTATION",
+                "output": "R06 BASELINE FAILED; mutation not evaluated\\n" + baseline.stdout}
 
     tool = stage / "tools/run_historical_isolated.py"
-    if tool.exists():
-        text = tool.read_text()
-        text = text.replace('ZIP=REPO/"APEX-1M-Trust-Validation-Harness-v0.1.2.zip"',
-                            'ZIP=probe_dir/"APEX-1M-Trust-Validation-Harness-v0.1.2.zip"', 1)
-        text = text.replace('PROTECTED=[REPO/"trust-validation-harness-v0.1.2/reports/internal-exception-probe.json",\n           REPO/"trust-validation-harness-v0.1.2/reports/CHANGE_MANIFEST.json", ZIP]',
-                            'PROTECTED=[probe_dir/"trust-validation-harness-v0.1.2/reports/internal-exception-probe.json",\n           probe_dir/"trust-validation-harness-v0.1.2/reports/CHANGE_MANIFEST.json", ZIP]', 1)
-        text = text.replace('baseline=json.loads((ROOT/"reports/PREIMPLEMENTATION_INVENTORY.json").read_text())["entries"]',
-                            'baseline=json.loads((probe_dir/"reports/PREIMPLEMENTATION_INVENTORY.json").read_text())["entries"]', 1)
-        tool.write_text(text)
-
-    cmd = [sys.executable, "-m", "pytest", "-p", "no:cacheprovider",
-           "-q", str(stage / "tests/test_isolation/test_historical_harness_isolation.py")]
-    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
-    run = subprocess.run(cmd, cwd=str(probe_dir), env=env,
-                         text=True, stdout=subprocess.PIPE,
-                         stderr=subprocess.STDOUT)
-
-    if run.returncode != 0 and "failed" in run.stdout.lower():
-        classification = "KILLED"
-    else:
-        classification = "SURVIVED"
-
+    source = tool.read_text(encoding="utf-8")
+    old = '    temp_dir=tempfile.mkdtemp(prefix="historical-report-")\\n    out=Path(temp_dir)/"HISTORICAL_V012_ISOLATION.json"'
+    new = '    out=ROOT/"reports/HISTORICAL_V012_ISOLATION.json"  # intentional R06 regression'
+    if old not in source:
+        return {"mutation": "R06_restored_direct_write", "changed_targets": 0,
+                "command": " ".join(cmd), "exit_code": -1,
+                "classification": "INVALID_MUTATION",
+                "output": "R06 mutation target not found in historical runner"}
+    tool.write_text(source.replace(old, new, 1), encoding="utf-8")
+    mutated = subprocess.run(cmd, cwd=str(probe_dir), env=env, text=True,
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    expected = "must be outside repository"
+    intended = (mutated.returncode != 0 and expected in mutated.stdout
+                and "test_default_behavior_writes_to_temp_when_env_unset" in mutated.stdout)
+    classification = "KILLED" if intended else (
+        "SURVIVED" if mutated.returncode == 0 else "INVALID_MUTATION")
     return {"mutation": "R06_restored_direct_write", "changed_targets": 1,
-            "command": " ".join(cmd), "exit_code": run.returncode,
-            "classification": classification,
-            "output": run.stdout}
-
+            "command": " ".join(cmd), "exit_code": mutated.returncode,
+            "baseline_exit_code": baseline.returncode,
+            "expected_failure_marker": expected,
+            "classification": classification, "output": mutated.stdout}
 
 def run_r1_probe(probe_dir: Path) -> dict:
     """R1: restore direct persistence in consume()."""
@@ -280,24 +272,31 @@ def run_r1_probe(probe_dir: Path) -> dict:
                 "classification": "INVALID_MUTATION",
                 "output": "Target pattern not found in replay.py"}
 
-    replay.write_text(source.replace(vulnerable, restored, 1), encoding="utf-8")
     cmd = [sys.executable, "-m", "pytest", "-p", "no:cacheprovider",
-           "-q",
-           "tests/recovery/test_replay_store.py::ReplayStoreTests::test_public_consume_fails_closed_without_persisting"]
+           "-q", "tests/recovery/test_replay_store.py::ReplayStoreTests::test_public_consume_fails_closed_without_persisting"]
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
-    run = subprocess.run(cmd, cwd=str(probe_dir), env=env,
-                         text=True, stdout=subprocess.PIPE,
-                         stderr=subprocess.STDOUT)
+    baseline = subprocess.run(cmd, cwd=str(probe_dir), env=env, text=True,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    if baseline.returncode != 0:
+        return {"mutation": "R1_public_consume_direct_write", "changed_targets": 0,
+                "command": " ".join(cmd), "exit_code": baseline.returncode,
+                "classification": "INVALID_MUTATION",
+                "output": "R1 BASELINE FAILED; mutation not evaluated\\n" + baseline.stdout}
 
-    if run.returncode != 0 and "fails_closed" in run.stdout.lower():
-        classification = "KILLED"
-    else:
-        classification = "SURVIVED"
-
+    replay.write_text(source.replace(vulnerable, restored, 1), encoding="utf-8")
+    run = subprocess.run(cmd, cwd=str(probe_dir), env=env, text=True,
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    intended = (run.returncode != 0
+                and "test_public_consume_fails_closed_without_persisting" in run.stdout
+                and "assertFalse(result.accepted)" in run.stdout
+                and "AssertionError" in run.stdout)
+    classification = "KILLED" if intended else (
+        "SURVIVED" if run.returncode == 0 else "INVALID_MUTATION")
     return {"mutation": "R1_public_consume_direct_write", "changed_targets": 1,
             "command": " ".join(cmd), "exit_code": run.returncode,
-            "classification": classification,
-            "output": run.stdout}
+            "baseline_exit_code": baseline.returncode,
+            "expected_failure_marker": "assertFalse(result.accepted)",
+            "classification": classification, "output": run.stdout}
 
 
 def main() -> None:
@@ -331,9 +330,13 @@ def main() -> None:
         "results": results,
     }
 
-    report_path = Path(os.environ.get(
-        "APEX_MUTATION_REPORT_PATH",
-        str(ROOT / "reports/MUTATION_RESULTS.json")))
+    report_override = os.environ.get("APEX_MUTATION_REPORT_PATH")
+    if report_override:
+        report_path = Path(report_override)
+    else:
+        fd, generated = tempfile.mkstemp(prefix="apex-mutation-results-", suffix=".json")
+        os.close(fd)
+        report_path = Path(generated)
     report_path.parent.mkdir(parents=True, exist_ok=True)
     report_path.write_text(json.dumps(output, indent=2, sort_keys=True) + "\n",
                            encoding="utf-8")

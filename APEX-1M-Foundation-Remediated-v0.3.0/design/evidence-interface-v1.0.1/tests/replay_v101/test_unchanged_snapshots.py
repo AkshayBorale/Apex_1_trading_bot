@@ -1,4 +1,6 @@
 """R-04: replay identity is distinct from repeated payload content."""
+import json
+import sqlite3
 import tempfile
 import unittest
 from datetime import datetime,timezone
@@ -49,6 +51,81 @@ class UnchangedSnapshotReplayTests(unittest.TestCase):
         self.assertIsNotNone(envelope, failures)
         return self.store._persist_validated(envelope, validated_at=validated_at)
 
+    def ledger_state(self, raw):
+        envelope, failures = parse_envelope(raw, reference_policy())
+        self.assertIsNotNone(envelope, failures)
+        sid = __import__("evidence_interface.sequence", fromlist=["stream_identity"]).stream_identity(envelope)
+        with sqlite3.connect(self.db) as conn:
+            count = conn.execute("SELECT COUNT(*) FROM records WHERE stream_id=?", (sid,)).fetchone()[0]
+        return count, self.store.high_watermark(sid)
+
+    def test_persistence_rejects_sequence_rollback(self):
+        first = snapshot(1, "capture-1")
+        self.assertTrue(self.persist_directly(first, "2026-01-05T12:00:00.000000Z").accepted)
+        rollback = snapshot(1, "capture-2", "2026-01-05T12:00:02.000000Z",
+                            evidence_id="snapshot-rollback")
+        result = self.persist_directly(rollback, "2026-01-05T12:00:02.000000Z")
+        self.assertEqual(result.failure, FailureCode.SEQUENCE_ROLLBACK)
+        self.assertEqual(self.ledger_state(first), (1, 1))
+
+    def test_persistence_rejects_non_monotonic_capture_timestamp(self):
+        first = snapshot(1, "capture-1", "2026-01-05T12:00:02.000000Z")
+        self.assertTrue(self.persist_directly(first, "2026-01-05T12:00:02.000000Z").accepted)
+        stale = snapshot(2, "capture-2", "2026-01-05T12:00:01.000000Z",
+                         evidence_id="snapshot-stale-capture")
+        result = self.persist_directly(stale, "2026-01-05T12:00:03.000000Z")
+        self.assertEqual(result.failure, FailureCode.SEQUENCE_ROLLBACK)
+        self.assertEqual(self.ledger_state(first), (1, 1))
+
+    def test_persistence_rejects_non_monotonic_validation_timestamp(self):
+        first = snapshot(1, "capture-1", "2026-01-05T12:00:00.000000Z")
+        self.assertTrue(self.persist_directly(first, "2026-01-05T12:00:02.000000Z").accepted)
+        second = snapshot(2, "capture-2", "2026-01-05T12:00:03.000000Z")
+        result = self.persist_directly(second, "2026-01-05T12:00:02.000000Z")
+        self.assertEqual(result.failure, FailureCode.SEQUENCE_ROLLBACK)
+        self.assertEqual(self.ledger_state(first), (1, 1))
+
+    def test_persistence_requires_ready_recovery_state(self):
+        first = snapshot(1, "capture-1")
+        with self.store._connect() as conn:
+            conn.execute("UPDATE recovery_state SET state='RECOVERY_REQUIRED' WHERE singleton=1")
+        prior = self.anchor.read()
+        digest = self.store._database_digest()
+        self.store._write_checkpoint(digest)
+        self.assertTrue(self.anchor.advance(prior.generation, prior.database_sha256, digest))
+        result = self.persist_directly(first, "2026-01-05T12:00:00.000000Z")
+        self.assertEqual(result.failure, FailureCode.RECOVERY_REQUIRED)
+        with sqlite3.connect(self.db) as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM records").fetchone()[0], 0)
+
+    def test_persistence_fails_closed_on_checkpoint_digest_mismatch(self):
+        first = snapshot(1, "capture-1")
+        self.cp.write_text(json.dumps({"schema_version": "1", "database_sha256": "0" * 64}))
+        result = self.persist_directly(first, "2026-01-05T12:00:00.000000Z")
+        self.assertEqual(result.failure, FailureCode.RECOVERY_REQUIRED)
+        with sqlite3.connect(self.db) as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM records").fetchone()[0], 0)
+
+    def test_persistence_fails_closed_when_anchor_advance_is_refused(self):
+        first = snapshot(1, "capture-1")
+        original = self.anchor
+        class RefusingAdvanceAnchor:
+            def read(self): return original.read()
+            def initialize(self, digest): return original.initialize(digest)
+            def advance(self, expected_generation, expected_sha256, new_sha256): return False
+        self.store.anchor = RefusingAdvanceAnchor()
+        result = self.persist_directly(first, "2026-01-05T12:00:00.000000Z")
+        self.assertEqual(result.failure, FailureCode.RECOVERY_REQUIRED)
+        with sqlite3.connect(self.db) as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM records").fetchone()[0], 1)
+
+    def test_persistence_rejects_invalid_validation_timestamp(self):
+        first = snapshot(1, "capture-1")
+        result = self.persist_directly(first, "not-a-timestamp")
+        self.assertEqual(result.failure, FailureCode.INVALID_TIMESTAMP)
+        with sqlite3.connect(self.db) as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM records").fetchone()[0], 0)
+
     def test_persistence_layer_rejects_duplicate_evidence_id(self):
         accepted = self.persist_directly(snapshot(1, "capture-1"),
                                          "2026-01-05T12:00:00.000000Z")
@@ -58,6 +135,7 @@ class UnchangedSnapshotReplayTests(unittest.TestCase):
         result = self.persist_directly(duplicate, "2026-01-05T12:00:02.000000Z")
         self.assertEqual(result.failure, FailureCode.DUPLICATE_EVIDENCE_ID,
                          f"Expected persistence-layer evidence-ID rejection; got {result.failure}")
+        self.assertEqual(self.ledger_state(first), (1, 1))
 
     def test_persistence_layer_rejects_duplicate_capture_id(self):
         accepted = self.persist_directly(snapshot(1, "capture-1"),
@@ -68,6 +146,7 @@ class UnchangedSnapshotReplayTests(unittest.TestCase):
         result = self.persist_directly(duplicate, "2026-01-05T12:00:02.000000Z")
         self.assertEqual(result.failure, FailureCode.DUPLICATE_CAPTURE_ID,
                          f"Expected persistence-layer capture-ID rejection; got {result.failure}")
+        self.assertEqual(self.ledger_state(first), (1, 1))
 
     def test_persistence_layer_rejects_sequence_gap(self):
         accepted = self.persist_directly(snapshot(1, "capture-1"),
@@ -78,6 +157,7 @@ class UnchangedSnapshotReplayTests(unittest.TestCase):
         result = self.persist_directly(gap, "2026-01-05T12:00:02.000000Z")
         self.assertEqual(result.failure, FailureCode.SEQUENCE_GAP,
                          f"Expected persistence-layer sequence-gap rejection; got {result.failure}")
+        self.assertEqual(self.ledger_state(first), (1, 1))
 
     def test_new_capture_with_identical_payload_and_valid_sequence_is_accepted(self):
         first=snapshot(1,"capture-1","2026-01-05T12:00:00.000000Z")
