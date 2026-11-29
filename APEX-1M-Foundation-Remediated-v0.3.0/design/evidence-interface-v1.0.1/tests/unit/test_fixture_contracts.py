@@ -28,7 +28,7 @@ class FixtureContractTests(unittest.TestCase):
         raw=(HERE/"fixtures/adversarial/class_d_caller.json").read_bytes()
         _,_,trust=create_test_keys()
         result=validate_evidence(raw,expected_identity=expected(),policy_registry=registry(),
-            policy_version="offline-synthetic-v1",prior_state=initial_prior(),trust_material=trust,now=NOW)
+            policy_version="offline-synthetic-v1",prior_state=initial_prior(),trust_material=trust)
         self.assertIn(FailureCode.UNTRUSTED_EVIDENCE_CLASS,result.failed_checks)
 
 
