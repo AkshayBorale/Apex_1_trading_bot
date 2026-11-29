@@ -11,8 +11,8 @@
 - Code commit validated by CI: `8ca2b4cb3be4069a1067dfe03f96d996a1026751`
 - Current branch head contains documentation-only updates after that code commit.
 - Exact-code CI: run #126, https://github.com/AkshayBorale/Apex_1_trading_bot/actions/runs/46266726069
-- Latest branch-head CI: run #139, https://github.com/AkshayBorale/Apex_1_trading_bot/actions/runs/46267310957 — success on checkpoint head `8569919d739d5c12fa773ef9268061a5209d592d`.
-- Latest branch-head artifact ID: `15312199700`; SHA-256: `ba95c7ffcbd7fc0950adbad0da1c3d23a83d480b7e22b188d5e812ddcc2456c1`.
+- Latest branch-head CI: run #141, https://github.com/AkshayBorale/Apex_1_trading_bot/actions/runs/46267551208 — success on `5644417f92994c5c5efb30ecefddaee5481c2983`.
+- Latest branch-head artifact ID: `15312995322`; SHA-256: `9bc79089e9e7397efa93553e1e1bd385c61f7ef5379aca4e350eda20f43e458e`.
 - Evidence: 740 application tests, 163 evidence-interface tests, 21/21 mutation probes, compilation and both static audits passed.
 - Artifact ID: `15312621795`; SHA-256: `f3a4af42d9cc8792312a94c7d13e435f44df77a3af1c29193c04cda7b80d1997`.
 
