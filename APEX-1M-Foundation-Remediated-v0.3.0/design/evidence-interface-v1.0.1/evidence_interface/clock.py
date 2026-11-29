@@ -106,16 +106,16 @@ class ChronyNTSClock:
     """Fail-closed NTS-backed host clock sampler for Ubuntu/Linux deployments.
 
     The local Chrony daemon must allow read-only monitoring commands from
-    127.0.0.1 and expose authdata via its opencommands directive. The caller
-    must provide the exact approved NTS source hostnames from deployment
-    configuration. No socket, shell, or broker client is used by this module.
+    127.0.0.1 and expose authdata via its opencommands directive. The trusted
+    host bootstrap must provide the exact approved NTS source hostnames from
+    deployment configuration. This module invokes a fixed chronyc executable
+    against loopback only; it does not open a Python socket or contact a broker.
     """
 
     def __init__(
         self,
         *,
         approved_sources,
-        chronyc_path="/usr/bin/chronyc",
         max_stratum=4,
         max_system_offset_ms=500.0,
         max_root_dispersion_ms=250.0,
@@ -123,17 +123,12 @@ class ChronyNTSClock:
         max_source_age_seconds=120.0,
         max_clock_step_ms=500.0,
         max_probe_seconds=3.0,
-        command_runner: Callable | None = None,
-        wall_time_ns: Callable | None = None,
-        monotonic_ns: Callable | None = None,
     ):
         if isinstance(approved_sources, (str, bytes)):
             raise ValueError("explicit approved NTS source allowlist required")
         sources = frozenset(approved_sources)
         if not sources or any(type(x) is not str or not x or x.strip() != x for x in sources):
             raise ValueError("explicit approved NTS source allowlist required")
-        if not isinstance(chronyc_path, str) or not chronyc_path.startswith("/"):
-            raise ValueError("chronyc_path must be an absolute executable path")
         if type(max_stratum) is not int or max_stratum < 1:
             raise ValueError("max_stratum must be a positive integer")
         for name, value in (
@@ -147,7 +142,6 @@ class ChronyNTSClock:
             if type(value) not in (int, float) or not math.isfinite(value) or value <= 0:
                 raise ValueError(name + " must be positive")
         self.approved_sources = sources
-        self.chronyc_path = chronyc_path
         self.max_stratum = max_stratum
         self.max_system_offset_ms = float(max_system_offset_ms)
         self.max_root_dispersion_ms = float(max_root_dispersion_ms)
@@ -155,16 +149,13 @@ class ChronyNTSClock:
         self.max_source_age_seconds = float(max_source_age_seconds)
         self.max_clock_step_ms = float(max_clock_step_ms)
         self.max_probe_seconds = float(max_probe_seconds)
-        self._runner = command_runner or subprocess.run
-        self._wall_time_ns = wall_time_ns or time.time_ns
-        self._monotonic_ns = monotonic_ns or time.monotonic_ns
         self._last_sample: ClockSample | None = None
         self._fault_latched = False
 
     def _command(self, name: str) -> str:
         try:
-            result = self._runner(
-                [self.chronyc_path, "-h", "127.0.0.1", "-N", name],
+            result = subprocess.run(
+                ["/usr/bin/chronyc", "-h", "127.0.0.1", "-N", name],
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
@@ -180,13 +171,13 @@ class ChronyNTSClock:
         return result.stdout
 
     def _read_healthy_sample(self) -> ClockSample:
-        probe_start = self._monotonic_ns()
+        probe_start = time.monotonic_ns()
         if type(probe_start) is not int or probe_start < 0:
             raise ClockFault("CLOCK_MONOTONIC_SAMPLE_INVALID")
         tracking = _fields(self._command("tracking"))
         sources_output = self._command("sources")
         authdata_output = self._command("authdata")
-        wall_ns = self._wall_time_ns()
+        wall_ns = time.time_ns()
         mono_ns = self._monotonic_ns()
         if type(wall_ns) is not int or wall_ns <= 0 or type(mono_ns) is not int or mono_ns < probe_start:
             raise ClockFault("CLOCK_SAMPLE_INVALID")
