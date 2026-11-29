@@ -113,7 +113,7 @@ class FreshnessSequenceTests(unittest.TestCase):
         m = make_mapping("market_tick")
         prior = PriorStreamState("BrokerSynthetic|server-1|account-1|collector-synthetic|-|account_snapshot", 1, "2026-01-05T11:59:00.000000Z", "2026-01-05")
         _, _, trust = create_test_keys()
-        result = validate_evidence(seal(m), expected_identity=expected("market_tick"), policy_registry=registry(), policy_version="offline-synthetic-v1", prior_state=prior, trust_material=trust, now=NOW)
+        result = validate_evidence(seal(m), expected_identity=expected("market_tick"), policy_registry=registry(), policy_version="offline-synthetic-v1", prior_state=prior, trust_material=trust)
         self.assertIn(FailureCode.CROSS_SURFACE_INCONSISTENCY, result.failed_checks)
 
     def test_policy_cannot_accept_gaps_or_omitted_surface_freshness(self):
