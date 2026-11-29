@@ -67,6 +67,17 @@ An investigator must be able to reconstruct which trusted clock source and which
 - The ledger digest covers the provenance columns, so tampering with provenance is detected by the checkpoint/anchor check before any subsequent write.
 - Missing historical provenance is never fabricated; historical records retain NULL provenance.
 
+### 6.1 Migration integrity (F-02) and crash safety (F-03)
+
+The migration verifies the legacy database against its checkpoint and external anchor **before** any schema mutation. The legacy-format digest (the original nine records columns plus recovery state and nonces) is calculated and compared to both the checkpoint digest and the external anchor digest. If either comparison fails, `RecoveryRequired` is raised and no changes are made: the SQLite schema is not altered, the checkpoint is not rewritten, the external anchor is not advanced, and historical records are not touched. A legacy table is not accepted merely because the provenance columns are absent — required legacy tables, columns, and recovery-state structure are validated, and ambiguous or partial schemas are refused (fail closed).
+
+Crash safety (F-03): the SQLite schema change is committed first, while historical rows keep NULL provenance. The checkpoint sidecar and independent external anchor are updated only after the database transaction commits, so a crash leaves the database in a known, verifiable state:
+- Crash before the schema commit: the database is rolled back; a subsequent startup re-verifies the legacy store and re-runs the migration.
+- Crash after the schema commit but before the checkpoint/anchor update: the database has provenance columns but the checkpoint/anchor still reflect the legacy digest; a subsequent startup detects the digest mismatch and fails closed with `RecoveryRequired`.
+- Crash after the checkpoint update but before the anchor advance: the checkpoint reflects the new digest but the anchor still reflects the legacy digest; a subsequent startup detects the mismatch and fails closed.
+
+Migration is idempotent: if provenance columns already exist, `_verify_existing()` validates current state without re-migrating. Historical provenance remains NULL and is never fabricated.
+
 ## 7. Process trust boundary and remaining limitations
 
 The package trusts code executing inside its own process. Python private functions and module state are not privilege boundaries. Do not expose the validator/replay store to untrusted plugins, dynamically loaded code, or callers sharing the process. If hostile same-process code is in scope, move validation and persistence behind a separate OS process with authenticated IPC.

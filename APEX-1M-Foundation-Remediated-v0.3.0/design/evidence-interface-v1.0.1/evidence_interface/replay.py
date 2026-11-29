@@ -258,43 +258,145 @@ class ReplayStore:
         finally:
             if conn is not None: conn.close()
 
-    def _migrate_clock_provenance(self) -> None:
-        """Idempotently add clock provenance columns to legacy records tables.
+    def _legacy_database_digest(self, conn=None) -> str:
+        """Calculate the legacy 9-column digest (pre-provenance format).
 
-        Historical rows keep NULL provenance, represented honestly rather than
-        fabricated. Because the ledger digest covers the new columns, adding them
-        changes the digest; the checkpoint is rewritten and the external anchor
-        is advanced so the store stays internally consistent after migration.
+        This must match the digest format used before the provenance
+        migration: only the original nine records columns plus recovery
+        state and nonces. Used to verify a legacy store before it is
+        migrated, so a tampered database is never blessed.
+        """
+        owned = conn is None
+        c = self._connect() if owned else conn
+        try:
+            rows = c.execute(
+                "SELECT stream_id,sequence,evidence_id,capture_id,content_hash,"
+                "payload_sha256,capture_timestamp,broker_trade_date,validation_timestamp "
+                "FROM records ORDER BY stream_id,sequence"
+            ).fetchall()
+            state = c.execute(
+                "SELECT state,generation,proof_sha256,proof_highwater,transition_id "
+                "FROM recovery_state WHERE singleton=1"
+            ).fetchone()
+            nonces = c.execute(
+                "SELECT nonce,permit_id,transition_id FROM recovery_nonces ORDER BY nonce"
+            ).fetchall()
+            if state is None:
+                raise RecoveryRequired("recovery state missing")
+            raw = json.dumps([rows, state, nonces], ensure_ascii=True,
+                             separators=(",", ":")).encode("ascii")
+            return hashlib.sha256(raw).hexdigest()
+        finally:
+            if owned: c.close()
+
+    def _verify_legacy_schema(self, conn) -> None:
+        """Verify the store has a recognizable legacy schema before migration.
+
+        Refuses ambiguous, partial, or unexpected schemas (fail closed).
+        A table is not treated as a valid legacy store merely because the
+        provenance columns are absent.
+        """
+        tables = {row[0] for row in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        ).fetchall()}
+        required = {"records", "recovery_state", "recovery_nonces"}
+        if not required <= tables:
+            raise RecoveryRequired("legacy schema missing required tables")
+
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(records)").fetchall()}
+        legacy_columns = {
+            "stream_id", "sequence", "evidence_id", "capture_id",
+            "content_hash", "payload_sha256", "capture_timestamp",
+            "broker_trade_date", "validation_timestamp",
+        }
+        if columns != legacy_columns:
+            raise RecoveryRequired(
+                "unrecognized records schema; refusing to migrate")
+
+        row = conn.execute(
+            "SELECT state FROM recovery_state WHERE singleton=1").fetchone()
+        if row is None:
+            raise RecoveryRequired("recovery state missing")
+
+    def _migrate_clock_provenance(self) -> None:
+        """Verify legacy integrity before adding clock provenance columns.
+
+        The legacy database is verified against its checkpoint and external
+        anchor BEFORE any schema mutation. If verification fails, no changes
+        are made and RecoveryRequired is raised. Migration is idempotent:
+        if provenance columns already exist, _verify_existing() validates
+        current state.
+
+        Crash safety: the SQLite schema change is committed first, while
+        historical rows keep NULL provenance. The checkpoint sidecar and
+        independent external anchor are updated only after the database
+        transaction commits, so a crash leaves the database in a known,
+        verifiable state (either still-legacy and re-verifiable, or
+        migrated and fail-closed on digest mismatch).
         """
         conn = self._connect()
         try:
             conn.execute("BEGIN IMMEDIATE")
+            self._fault("before_legacy_verify")
             columns = {row[1] for row in conn.execute("PRAGMA table_info(records)").fetchall()}
-            migrated = False
+            has_provenance = {"clock_source_id", "clock_sample_id", "clock_uncertainty_ms"} <= columns
+
+            if has_provenance:
+                # Already migrated; _verify_existing() validates current state.
+                conn.commit()
+                return
+
+            # --- Legacy store: verify BEFORE any mutation ---
+            # Legacy digest uses exactly the 9 pre-provenance columns.
+            legacy_digest = self._legacy_database_digest(conn)
+            checkpoint = self._read_checkpoint()
+            prior_anchor = self._anchor_snapshot()
+            self._fault("after_legacy_verify")
+
+            if not hmac.compare_digest(legacy_digest, checkpoint["database_sha256"]):
+                conn.rollback()
+                raise RecoveryRequired(
+                    "legacy database digest does not match checkpoint")
+            if not hmac.compare_digest(legacy_digest, prior_anchor.database_sha256):
+                conn.rollback()
+                raise RecoveryRequired(
+                    "legacy database digest does not match external anchor")
+
+            # Schema recognition: refuse ambiguous or partial schemas.
+            self._verify_legacy_schema(conn)
+            self._fault("before_schema_change")
+
+            # Add provenance columns (NULL for historical rows - honestly never fabricated).
             if "clock_source_id" not in columns:
                 conn.execute("ALTER TABLE records ADD COLUMN clock_source_id TEXT")
-                migrated = True
             if "clock_sample_id" not in columns:
                 conn.execute("ALTER TABLE records ADD COLUMN clock_sample_id TEXT")
-                migrated = True
             if "clock_uncertainty_ms" not in columns:
                 conn.execute("ALTER TABLE records ADD COLUMN clock_uncertainty_ms REAL")
-                migrated = True
-            if migrated:
-                digest = self._database_digest(conn)
-                self._write_checkpoint(digest)
-                prior_anchor = self._anchor_snapshot()
-                if not self._advance_anchor(prior_anchor, digest):
-                    conn.rollback()
-                    raise RecoveryRequired(
-                        "external anchor refused clock-provenance migration")
+            self._fault("after_schema_change_before_commit")
+
+            # Commit the schema change while historical rows have NULL provenance.
             conn.commit()
+            self._fault("after_db_commit_before_checkpoint")
         except Exception:
             if conn is not None and conn.in_transaction:
                 conn.rollback()
             raise
         finally:
             conn.close()
+
+        # --- Checkpoint and anchor are updated outside the DB transaction ---
+        # They cannot be part of the same SQLite transaction. Commit the DB
+        # first so a crash leaves the database in a known state; a subsequent
+        # startup either resumes (still-legacy, re-verifiable) or fails closed
+        # (migrated, digest mismatch).
+        digest = self._database_digest()
+        self._write_checkpoint(digest)
+        self._fault("after_checkpoint_before_anchor")
+        if not self._advance_anchor(prior_anchor, digest):
+            raise RecoveryRequired(
+                "external anchor refused clock-provenance migration")
+        self._fault("after_anchor_before_complete")
 
     def high_watermark(self, stream_id):
         try:

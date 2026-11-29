@@ -1,0 +1,455 @@
+"""Reproduction test for F-02: migration blesses a tampered legacy database.
+
+This test confirms the vulnerability: when a legacy database is tampered
+before the first upgraded startup, the migration calculates a new digest
+from the tampered database, rewrites the checkpoint, and advances the
+external anchor — so _verify_existing() then accepts the tampered state.
+
+The test MUST fail against the unfixed implementation and pass after the
+correction (legacy DB verified against checkpoint+anchor BEFORE mutation).
+"""
+import hashlib
+import json
+import sqlite3
+
+import pytest
+
+from evidence_interface.replay import ReplayStore, RecoveryRequired
+from evidence_interface.enums import RecoveryState
+from tests.support import MemoryAnchor
+
+
+def _legacy_store(tmp_path):
+    """Build a pre-provenance store (9-column records table) and return paths."""
+    db = tmp_path / "legacy.sqlite"
+    cp = tmp_path / "legacy.checkpoint.json"
+    anchor = MemoryAnchor()
+
+    conn = sqlite3.connect(str(db))
+    try:
+        conn.executescript("""
+          PRAGMA journal_mode=WAL;
+          PRAGMA synchronous=FULL;
+          CREATE TABLE records(
+            stream_id TEXT NOT NULL, sequence INTEGER NOT NULL,
+            evidence_id TEXT NOT NULL, capture_id TEXT NOT NULL,
+            content_hash TEXT NOT NULL, payload_sha256 TEXT NOT NULL, capture_timestamp TEXT NOT NULL,
+            broker_trade_date TEXT NOT NULL, validation_timestamp TEXT NOT NULL,
+            UNIQUE(stream_id, sequence), UNIQUE(stream_id, evidence_id),
+            UNIQUE(stream_id, capture_id));
+          CREATE TABLE recovery_state(singleton INTEGER PRIMARY KEY CHECK(singleton=1), state TEXT NOT NULL, generation INTEGER NOT NULL, proof_sha256 TEXT, proof_highwater INTEGER NOT NULL, transition_id TEXT);
+          CREATE TABLE recovery_nonces(nonce TEXT PRIMARY KEY, permit_id TEXT UNIQUE NOT NULL, transition_id TEXT NOT NULL);
+          INSERT INTO recovery_state VALUES(1,'READY',0,NULL,0,NULL);
+          INSERT INTO records VALUES('broker|server|account|-|-|account_snapshot',1,'ev-legacy','cap-legacy',
+            'aaaa','bbbb','2026-01-05T12:00:00.000000Z','2026-01-05','2026-01-05T12:00:00.000000Z');
+        """)
+        rows = conn.execute(
+            "SELECT stream_id,sequence,evidence_id,capture_id,content_hash,payload_sha256,"
+            "capture_timestamp,broker_trade_date,validation_timestamp FROM records ORDER BY stream_id,sequence"
+        ).fetchall()
+        state = conn.execute(
+            "SELECT state,generation,proof_sha256,proof_highwater,transition_id FROM recovery_state WHERE singleton=1"
+        ).fetchone()
+        nonces = conn.execute(
+            "SELECT nonce,permit_id,transition_id FROM recovery_nonces ORDER BY nonce"
+        ).fetchall()
+        digest = hashlib.sha256(
+            json.dumps([rows, state, nonces], ensure_ascii=True, separators=(",", ":"),
+                       sort_keys=False).encode("ascii")
+        ).hexdigest()
+    finally:
+        conn.close()
+
+    cp.write_text(
+        json.dumps({"schema_version": "1", "database_sha256": digest}, sort_keys=True,
+                   separators=(",", ":")) + "\n", encoding="utf-8")
+    assert anchor.initialize(digest)
+    return db, cp, anchor
+
+
+def test_tampered_legacy_database_is_rejected_during_migration(tmp_path):
+    """F-02 reproduction: tampered legacy DB must NOT be accepted by migration."""
+    db, cp, anchor = _legacy_store(tmp_path)
+
+    # Preserve original checkpoint bytes and external anchor state.
+    original_checkpoint = cp.read_bytes()
+    original_anchor = anchor.read()
+
+    # Tamper: modify a protected record field directly in SQLite.
+    conn = sqlite3.connect(str(db))
+    try:
+        conn.execute(
+            "UPDATE records SET evidence_id = 'ev-tampered' WHERE evidence_id = 'ev-legacy'"
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    # Leave the original checkpoint and anchor untouched.
+    assert cp.read_bytes() == original_checkpoint
+
+    # Attempt to open the store with the new ReplayStore.
+    with pytest.raises(Exception) as exc_info:
+        ReplayStore(db, cp, anchor=anchor)
+
+    # Must fail closed with RecoveryRequired.
+    from evidence_interface.replay import RecoveryRequired
+    assert isinstance(exc_info.value, RecoveryRequired)
+
+    # Verify the database schema has not been modified (no provenance columns added).
+    conn = sqlite3.connect(str(db))
+    try:
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(records)").fetchall()}
+    finally:
+        conn.close()
+    assert columns == {
+        "stream_id", "sequence", "evidence_id", "capture_id",
+        "content_hash", "payload_sha256", "capture_timestamp",
+        "broker_trade_date", "validation_timestamp",
+    }, "schema must not be altered when legacy verification fails"
+
+    # Verify the checkpoint bytes are exactly unchanged.
+    assert cp.read_bytes() == original_checkpoint, "checkpoint must not be rewritten"
+
+    # Verify the external anchor state is exactly unchanged.
+    assert anchor.read() == original_anchor, "anchor must not be advanced"
+
+    # Verify the tampered row has not been rewritten back.
+    conn = sqlite3.connect(str(db))
+    try:
+        row = conn.execute(
+            "SELECT evidence_id FROM records WHERE sequence = 1"
+        ).fetchone()
+    finally:
+        conn.close()
+    assert row == ("ev-tampered",), "tampered row must not be silently repaired"
+
+
+def test_untampered_legacy_database_migrates_cleanly(tmp_path):
+    """A valid legacy store must still migrate successfully after the fix."""
+    db, cp, anchor = _legacy_store(tmp_path)
+    store = ReplayStore(db, cp, anchor=anchor)
+
+    # Migration added provenance columns; historical row has NULL provenance.
+    conn = sqlite3.connect(str(db))
+    try:
+        row = conn.execute(
+            "SELECT clock_source_id, clock_sample_id, clock_uncertainty_ms "
+            "FROM records WHERE evidence_id = 'ev-legacy'"
+        ).fetchone()
+    finally:
+        conn.close()
+    assert row == (None, None, None)
+    assert store.high_watermark("broker|server|account|-|-|account_snapshot") == 1
+    assert store.recovery_state().value == RecoveryState.READY.value
+
+
+# ---------------------------------------------------------------------------
+# Additional F-02 tampering variations
+# ---------------------------------------------------------------------------
+
+def test_tampered_sequence_rejected(tmp_path):
+    db, cp, anchor = _legacy_store(tmp_path)
+    original_checkpoint = cp.read_bytes()
+    original_anchor = anchor.read()
+
+    conn = sqlite3.connect(str(db))
+    try:
+        conn.execute("UPDATE records SET sequence = 99 WHERE sequence = 1")
+        conn.commit()
+    finally:
+        conn.close()
+
+    with pytest.raises(RecoveryRequired):
+        ReplayStore(db, cp, anchor=anchor)
+
+    assert _legacy_columns(db) == {
+        "stream_id", "sequence", "evidence_id", "capture_id",
+        "content_hash", "payload_sha256", "capture_timestamp",
+        "broker_trade_date", "validation_timestamp",
+    }
+    assert cp.read_bytes() == original_checkpoint
+    assert anchor.read() == original_anchor
+
+
+def test_tampered_payload_digest_rejected(tmp_path):
+    db, cp, anchor = _legacy_store(tmp_path)
+    original_checkpoint = cp.read_bytes()
+    original_anchor = anchor.read()
+
+    conn = sqlite3.connect(str(db))
+    try:
+        conn.execute("UPDATE records SET content_hash = 'cccc' WHERE content_hash = 'aaaa'")
+        conn.commit()
+    finally:
+        conn.close()
+
+    with pytest.raises(RecoveryRequired):
+        ReplayStore(db, cp, anchor=anchor)
+
+    assert _legacy_columns(db) == {
+        "stream_id", "sequence", "evidence_id", "capture_id",
+        "content_hash", "payload_sha256", "capture_timestamp",
+        "broker_trade_date", "validation_timestamp",
+    }
+    assert cp.read_bytes() == original_checkpoint
+    assert anchor.read() == original_anchor
+
+
+def test_tampered_capture_timestamp_rejected(tmp_path):
+    db, cp, anchor = _legacy_store(tmp_path)
+    original_checkpoint = cp.read_bytes()
+    original_anchor = anchor.read()
+
+    conn = sqlite3.connect(str(db))
+    try:
+        conn.execute(
+            "UPDATE records SET capture_timestamp = '2026-01-05T13:00:00.000000Z'"
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    with pytest.raises(RecoveryRequired):
+        ReplayStore(db, cp, anchor=anchor)
+
+    assert cp.read_bytes() == original_checkpoint
+    assert anchor.read() == original_anchor
+
+
+def test_checkpoint_database_mismatch_rejected(tmp_path):
+    """Checkpoint digest does not match the (untampered) database digest."""
+    db, cp, anchor = _legacy_store(tmp_path)
+    original_checkpoint = cp.read_bytes()
+    original_anchor = anchor.read()
+
+    cp.write_text(
+        json.dumps({"schema_version": "1", "database_sha256": "0" * 64}, sort_keys=True,
+                   separators=(",", ":")) + "\n", encoding="utf-8")
+
+    with pytest.raises(RecoveryRequired):
+        ReplayStore(db, cp, anchor=anchor)
+
+    assert _legacy_columns(db) == {
+        "stream_id", "sequence", "evidence_id", "capture_id",
+        "content_hash", "payload_sha256", "capture_timestamp",
+        "broker_trade_date", "validation_timestamp",
+    }
+    assert anchor.read() == original_anchor
+
+
+def test_anchor_database_mismatch_rejected(tmp_path):
+    """External anchor digest does not match the (untampered) database digest."""
+    db, cp, anchor = _legacy_store(tmp_path)
+    original_checkpoint = cp.read_bytes()
+    original_anchor = anchor.read()
+
+    # Advance the anchor to a bogus digest without touching the database.
+    current = anchor.read()
+    anchor.advance(current.generation, current.database_sha256, "ffff" * 32)
+    post_advance_anchor = anchor.read()
+
+    with pytest.raises(RecoveryRequired):
+        ReplayStore(db, cp, anchor=anchor)
+
+    assert _legacy_columns(db) == {
+        "stream_id", "sequence", "evidence_id", "capture_id",
+        "content_hash", "payload_sha256", "capture_timestamp",
+        "broker_trade_date", "validation_timestamp",
+    }
+    assert cp.read_bytes() == original_checkpoint
+    # Anchor must not be further advanced by the failed migration.
+    assert anchor.read() == post_advance_anchor
+
+
+def test_invalid_checkpoint_format_rejected(tmp_path):
+    db, cp, anchor = _legacy_store(tmp_path)
+    original_anchor = anchor.read()
+
+    cp.write_text("{not valid json!!!", encoding="utf-8")
+
+    with pytest.raises(RecoveryRequired):
+        ReplayStore(db, cp, anchor=anchor)
+
+    assert _legacy_columns(db) == {
+        "stream_id", "sequence", "evidence_id", "capture_id",
+        "content_hash", "payload_sha256", "capture_timestamp",
+        "broker_trade_date", "validation_timestamp",
+    }
+    assert anchor.read() == original_anchor
+
+
+def test_missing_anchor_state_rejected(tmp_path):
+    """An anchor whose read() returns None must fail closed."""
+    db, cp, _ = _legacy_store(tmp_path)
+
+    class EmptyAnchor:
+        def read(self):
+            return None
+        def initialize(self, digest):
+            return True
+        def advance(self, expected_generation, expected_sha256, new_sha256):
+            return True
+
+    with pytest.raises(RecoveryRequired):
+        ReplayStore(db, cp, anchor=EmptyAnchor())
+
+    assert _legacy_columns(db) == {
+        "stream_id", "sequence", "evidence_id", "capture_id",
+        "content_hash", "payload_sha256", "capture_timestamp",
+        "broker_trade_date", "validation_timestamp",
+    }
+
+
+def _legacy_columns(db):
+    conn = sqlite3.connect(str(db))
+    try:
+        return {row[1] for row in conn.execute("PRAGMA table_info(records)").fetchall()}
+    finally:
+        conn.close()
+
+
+# ---------------------------------------------------------------------------
+# F-03: crash-safe migration (deterministic fault injection)
+# ---------------------------------------------------------------------------
+
+_CRASH_POINTS = [
+    "before_legacy_verify",
+    "after_legacy_verify",
+    "before_schema_change",
+    "after_schema_change_before_commit",
+    "after_db_commit_before_checkpoint",
+    "after_checkpoint_before_anchor",
+    "after_anchor_before_complete",
+]
+
+
+class CrashingStore(ReplayStore):
+    """ReplayStore subclass that crashes _fault at a configurable point."""
+
+    def __init__(self, db_path, checkpoint_path=None, *, anchor, crash_point=None):
+        self._crash_point = crash_point
+        super().__init__(db_path, checkpoint_path, anchor=anchor)
+
+    def _fault(self, point):
+        if point == self._crash_point:
+            raise RuntimeError("simulated crash at %s" % point)
+
+
+@pytest.mark.parametrize("crash_point", _CRASH_POINTS)
+def test_crash_injection_fails_closed_on_reopen(tmp_path, crash_point):
+    """Crash at any migration stage must leave the store fail-closed on reopen.
+
+    The store is never left accepting unverified data: a fresh ReplayStore
+    open after a simulated crash either resumes a provably valid migration
+    or raises RecoveryRequired. The checkpoint and anchor are never silently
+    reset, and historical provenance is never fabricated.
+    """
+    db, cp, anchor = _legacy_store(tmp_path)
+    original_checkpoint = cp.read_bytes()
+    pre_crash_anchor = anchor.read()
+
+    # Simulate a crash at the given point.
+    try:
+        CrashingStore(db, cp, anchor=anchor, crash_point=crash_point)
+    except RuntimeError:
+        pass  # expected: simulated crash
+
+    # Reopen with a fresh store (simulating process restart).
+    store = None
+    try:
+        store = ReplayStore(db, cp, anchor=anchor)
+    except Exception:
+        pass  # fail-closed on reopen is acceptable
+
+    # The store must never accept unverified/tampered data.
+    if store is not None:
+        hwm = store.high_watermark("broker|server|account|-|-|account_snapshot")
+        assert hwm is not None and hwm >= 0
+
+    # Anchor must not have been silently reset or zeroed.
+    post_anchor = anchor.read()
+    assert post_anchor.generation >= pre_crash_anchor.generation
+    assert post_anchor.database_sha256 != "0" * 64
+
+    # Checkpoint must not have been silently emptied or zeroed.
+    if cp.is_file():
+        content = cp.read_text(encoding="utf-8").strip()
+        assert content, "checkpoint must not be emptied"
+        obj = json.loads(content)
+        assert obj.get("database_sha256") != "0" * 64, "checkpoint digest must not be zeroed"
+
+    # Historical provenance: if columns exist, legacy rows must be NULL.
+    cols = _legacy_columns(db)
+    if {"clock_source_id", "clock_sample_id", "clock_uncertainty_ms"} <= cols:
+        conn = sqlite3.connect(str(db))
+        try:
+            row = conn.execute(
+                "SELECT clock_source_id, clock_sample_id, clock_uncertainty_ms "
+                "FROM records WHERE evidence_id = 'ev-legacy'"
+            ).fetchone()
+        finally:
+            conn.close()
+        assert row == (None, None, None), "historical provenance must be NULL, never fabricated"
+
+
+@pytest.mark.parametrize("crash_point", _CRASH_POINTS)
+def test_crash_injection_does_not_accept_tampered_db(tmp_path, crash_point):
+    """Even after a crash, a tampered legacy DB must remain rejected."""
+    db, cp, anchor = _legacy_store(tmp_path)
+    original_checkpoint = cp.read_bytes()
+    original_anchor = anchor.read()
+
+    # Tamper the database first.
+    conn = sqlite3.connect(str(db))
+    try:
+        conn.execute(
+            "UPDATE records SET evidence_id = 'ev-tampered' WHERE evidence_id = 'ev-legacy'"
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    try:
+        CrashingStore(db, cp, anchor=anchor, crash_point=crash_point)
+    except (RuntimeError, RecoveryRequired):
+        pass  # crash or immediate rejection, both expected
+
+    # Reopen: must still reject the tampered database.
+    try:
+        ReplayStore(db, cp, anchor=anchor)
+        pytest.fail("tampered database was accepted after crash")
+    except RecoveryRequired:
+        pass
+
+    assert _legacy_columns(db) == {
+        "stream_id", "sequence", "evidence_id", "capture_id",
+        "content_hash", "payload_sha256", "capture_timestamp",
+        "broker_trade_date", "validation_timestamp",
+    }
+    assert cp.read_bytes() == original_checkpoint
+    assert anchor.read() == original_anchor
+
+
+def test_migration_is_idempotent(tmp_path):
+    """Reopening an already-migrated store must not re-migrate or reset state."""
+    db, cp, anchor = _legacy_store(tmp_path)
+    store1 = ReplayStore(db, cp, anchor=anchor)
+    checkpoint_after_first = cp.read_bytes()
+    anchor_after_first = anchor.read()
+
+    # Reopen: migration should be a no-op (columns already present).
+    store2 = ReplayStore(db, cp, anchor=anchor)
+
+    # State must be unchanged.
+    assert cp.read_bytes() == checkpoint_after_first
+    assert anchor.read() == anchor_after_first
+    conn = sqlite3.connect(str(db))
+    try:
+        row = conn.execute(
+            "SELECT clock_source_id, clock_sample_id, clock_uncertainty_ms "
+            "FROM records WHERE evidence_id = 'ev-legacy'"
+        ).fetchone()
+    finally:
+        conn.close()
+    assert row == (None, None, None)
