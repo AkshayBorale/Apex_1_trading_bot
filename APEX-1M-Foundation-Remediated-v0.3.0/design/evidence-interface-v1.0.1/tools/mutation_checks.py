@@ -128,7 +128,9 @@ if True:
         "detected":run.returncode!=0 and " failed" in run.stdout,"output":run.stdout})
 
 output={"mutation_count":len(results),"detected_count":sum(bool(x["detected"]) for x in results),"all_detected":bool(results) and all(x["detected"] for x in results),"results":results}
-(ROOT/"reports/MUTATION_RESULTS.json").write_text(json.dumps(output,indent=2,sort_keys=True)+"\n",encoding="utf-8")
+report_path=Path(os.environ.get("APEX_MUTATION_REPORT_PATH", str(ROOT/"reports/MUTATION_RESULTS.json")))
+report_path.parent.mkdir(parents=True, exist_ok=True)
+report_path.write_text(json.dumps(output,indent=2,sort_keys=True)+"\n",encoding="utf-8")
 print("Detected %d/%d targeted mutations"%(output["detected_count"],output["mutation_count"]))
 for row in results: print("%s: %s (exit %d)"%(row["mutation"],"DETECTED" if row["detected"] else "MISSED",row["exit_code"]))
 sys.exit(not output["all_detected"])
