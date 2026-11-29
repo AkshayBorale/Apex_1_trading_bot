@@ -97,7 +97,7 @@ class ReplayStoreTests(unittest.TestCase):
                 store = self.store()
                 result = validate_and_consume_evidence(
                     wire, expected_identity=expected(kind="account_snapshot", capture=capture),
-                    policy_registry=registry(ages={surface.value: 3600 for surface in Surface}),
+                    policy_registry=registry(allow_synthetic_a=True, ages={surface.value: 3600 for surface in Surface}),
                     policy_version="offline-synthetic-v1", replay_store=store,
                     trust_material=trust, now=NOW + timedelta(minutes=10))
                 self.assertFalse(result.accepted)
@@ -113,7 +113,7 @@ class ReplayStoreTests(unittest.TestCase):
         store = self.store()
         result = validate_and_consume_evidence(
             wire, expected_identity=expected(kind="account_snapshot", capture=mapping["capture_id"]),
-            policy_registry=registry(ages={surface.value: 3600 for surface in Surface}),
+            policy_registry=registry(allow_synthetic_a=True, ages={surface.value: 3600 for surface in Surface}),
             policy_version="offline-synthetic-v1", replay_store=store,
             trust_material=trust, now=NOW + timedelta(minutes=10))
         self.assertTrue(result.accepted)
@@ -165,7 +165,7 @@ class ReplayStoreTests(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=8) as pool:
             results = list(pool.map(lambda value: submit(store, value), [item] * 8))
         self.assertEqual(sum(r.accepted for r in results), 1)
-        self.assertEqual(store.high_watermark(results[0].stream_id), 1)
+        self.assertEqual(store.high_watermark(stream_identity(item)), 1)
 
     def test_crash_before_write_and_before_commit_leave_old_state_consistent(self):
         for point in ("before_write", "before_commit"):
@@ -176,7 +176,7 @@ class ReplayStoreTests(unittest.TestCase):
                 result=submit(crash,envelope())
                 self.assertIn(FailureCode.PERSISTENCE_FAILURE, result.failed_checks)
                 reopened=ReplayStore(db,cp,anchor=anchor)
-                self.assertEqual(reopened.high_watermark(result.stream_id),0)
+                self.assertEqual(reopened.high_watermark(stream_identity(envelope())),0)
 
     def test_crash_after_commit_locks_state_on_restart(self):
         db=self.root/"after.sqlite"; cp=self.root/"after.json"; anchor=MemoryAnchor()
