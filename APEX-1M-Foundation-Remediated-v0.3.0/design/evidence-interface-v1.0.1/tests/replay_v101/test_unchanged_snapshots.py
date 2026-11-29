@@ -59,6 +59,58 @@ class UnchangedSnapshotReplayTests(unittest.TestCase):
             count = conn.execute("SELECT COUNT(*) FROM records WHERE stream_id=?", (sid,)).fetchone()[0]
         return count, self.store.high_watermark(sid)
 
+    def drop_record_unique_constraints_for_test(self):
+        """Build a schema variant to prove application checks do not rely on UNIQUE."""
+        with sqlite3.connect(self.db) as conn:
+            conn.execute("ALTER TABLE records RENAME TO records_with_unique_constraints")
+            conn.execute("""CREATE TABLE records(
+                stream_id TEXT NOT NULL, sequence INTEGER NOT NULL,
+                evidence_id TEXT NOT NULL, capture_id TEXT NOT NULL,
+                content_hash TEXT NOT NULL, payload_sha256 TEXT NOT NULL,
+                capture_timestamp TEXT NOT NULL, broker_trade_date TEXT NOT NULL,
+                validation_timestamp TEXT NOT NULL)""")
+            conn.execute("INSERT INTO records SELECT * FROM records_with_unique_constraints")
+            conn.execute("DROP TABLE records_with_unique_constraints")
+        # The ledger digest covers row data; no record content has changed.
+        self.store._verify_existing()
+
+    def test_application_duplicate_guards_stand_alone_without_sqlite_unique_constraints(self):
+        first = snapshot(1, "capture-1")
+        self.assertTrue(self.persist_directly(first, "2026-01-05T12:00:00.000000Z").accepted)
+        self.drop_record_unique_constraints_for_test()
+
+        duplicate_evidence = snapshot(2, "capture-2", "2026-01-05T12:00:02.000000Z",
+                                      evidence_id="snapshot-1")
+        result = self.persist_directly(duplicate_evidence, "2026-01-05T12:00:02.000000Z")
+        self.assertEqual(result.failure, FailureCode.DUPLICATE_EVIDENCE_ID)
+        self.assertEqual(self.ledger_state(first), (1, 1))
+
+        duplicate_capture = snapshot(2, "capture-1", "2026-01-05T12:00:02.000000Z",
+                                     evidence_id="snapshot-new")
+        result = self.persist_directly(duplicate_capture, "2026-01-05T12:00:02.000000Z")
+        self.assertEqual(result.failure, FailureCode.DUPLICATE_CAPTURE_ID)
+        self.assertEqual(self.ledger_state(first), (1, 1))
+
+    def test_sqlite_unique_constraints_reject_duplicate_rows_as_defense_in_depth(self):
+        first = snapshot(1, "capture-1")
+        self.assertTrue(self.persist_directly(first, "2026-01-05T12:00:00.000000Z").accepted)
+        envelope, failures = parse_envelope(first, reference_policy())
+        self.assertIsNotNone(envelope, failures)
+        sid = __import__("evidence_interface.sequence", fromlist=["stream_identity"]).stream_identity(envelope)
+        with sqlite3.connect(self.db) as conn:
+            row = conn.execute("SELECT * FROM records WHERE stream_id=?", (sid,)).fetchone()
+            duplicate_evidence = (sid, 2, row[2], "capture-new", row[4], row[5],
+                                  "2026-01-05T12:00:02.000000Z", row[7],
+                                  "2026-01-05T12:00:02.000000Z")
+            with self.assertRaises(sqlite3.IntegrityError):
+                conn.execute("INSERT INTO records VALUES(?,?,?,?,?,?,?,?,?)", duplicate_evidence)
+            duplicate_capture = (sid, 2, "evidence-new", row[3], row[4], row[5],
+                                 "2026-01-05T12:00:02.000000Z", row[7],
+                                 "2026-01-05T12:00:02.000000Z")
+            with self.assertRaises(sqlite3.IntegrityError):
+                conn.execute("INSERT INTO records VALUES(?,?,?,?,?,?,?,?,?)", duplicate_capture)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM records WHERE stream_id=?", (sid,)).fetchone()[0], 1)
+
     def test_persistence_rejects_sequence_rollback(self):
         first = snapshot(1, "capture-1")
         self.assertTrue(self.persist_directly(first, "2026-01-05T12:00:00.000000Z").accepted)
