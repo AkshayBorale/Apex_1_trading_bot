@@ -76,6 +76,30 @@
       "output": ".                                                                        [100%]\n- generated xml file: /Users/akshayborale/Documents/GitHub/Apex_1_trading_bot/APEX-1M-Foundation-Remediated-v0.3.0/design/evidence-interface-v1.0.1/reports/pytest-v101-isolation.xml -\n1 passed in 0.58s\n",
       "skipped": 0,
       "tests": 1
+    },
+    {
+      "command": "GitHub Actions run 46208802806: python -m pytest -q tests (application suite)",
+      "duration_seconds": 3.79,
+      "errors": 0,
+      "exit_code": 0,
+      "failures": 0,
+      "group": "application-ci-2026-11-29",
+      "output": "740 passed in 3.79s",
+      "skipped": 0,
+      "tests": 740,
+      "source_commit": "7c5d639d6e4c3b87d17ccb2bc901a66b71f8a1b7"
+    },
+    {
+      "command": "GitHub Actions run 46208802806: python -m pytest -q tests --junitxml=reports/pytest-v101-ci.xml (evidence-interface v1.0.1)",
+      "duration_seconds": 1.97,
+      "errors": 0,
+      "exit_code": 0,
+      "failures": 0,
+      "group": "evidence-interface-v1.0.1-ci-2026-11-29",
+      "output": "119 passed in 1.97s",
+      "skipped": 0,
+      "tests": 119,
+      "source_commit": "7c5d639d6e4c3b87d17ccb2bc901a66b71f8a1b7"
     }
   ]
 }
