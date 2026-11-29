@@ -70,7 +70,6 @@ def test_healthy_nts_source_returns_bounded_sample_and_uses_loopback_only(monkey
         ({"sources": SOURCES.replace("15   -10us", "3m  -10us")}, "CHRONY_SOURCE_STALE_OR_UNREACHABLE"),
         ({"tracking": TRACKING.replace("0.000006523", "1.000006523")}, "CHRONY_SYSTEM_OFFSET_EXCEEDED"),
         ({"authdata": AUTHDATA.replace("NTS", "-")}, "CHRONY_SELECTED_SOURCE_NOT_NTS_AUTHENTICATED"),
-        ({"authdata": AUTHDATA.replace("NTS", "-")}, "CHRONY_SELECTED_SOURCE_NOT_NTS_AUTHENTICATED"),
         ({"authdata": AUTHDATA.replace("8   64", "0   64")}, "CHRONY_SELECTED_SOURCE_NOT_NTS_AUTHENTICATED"),
         ({"authdata": AUTHDATA.replace("0   0    8", "0   1    8")}, "CHRONY_SELECTED_SOURCE_NOT_NTS_AUTHENTICATED"),
     ],
