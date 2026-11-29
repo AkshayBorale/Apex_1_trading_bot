@@ -72,7 +72,7 @@ def test_healthy_nts_source_returns_bounded_sample_and_uses_loopback_only(monkey
         ({"authdata": AUTHDATA.replace("NTS", "-")}, "CHRONY_SELECTED_SOURCE_NOT_NTS_AUTHENTICATED"),
         ({"authdata": AUTHDATA.replace("NTS", "-")}, "CHRONY_SELECTED_SOURCE_NOT_NTS_AUTHENTICATED"),
         ({"authdata": AUTHDATA.replace("8   64", "0   64")}, "CHRONY_SELECTED_SOURCE_NOT_NTS_AUTHENTICATED"),
-        ({"authdata": AUTHDATA.replace("0    0    8", "0    1    8")}, "CHRONY_SELECTED_SOURCE_NOT_NTS_AUTHENTICATED"),
+        ({"authdata": AUTHDATA.replace("0   0    8", "0   1    8")}, "CHRONY_SELECTED_SOURCE_NOT_NTS_AUTHENTICATED"),
     ],
 )
 def test_unhealthy_or_untrusted_chrony_state_fails_closed(monkeypatch, changes, reason):
