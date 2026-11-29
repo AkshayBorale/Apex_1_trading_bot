@@ -10,7 +10,9 @@
 - Base remediation PR: https://github.com/AkshayBorale/Apex_1_trading_bot/pull/1
 - Code commit validated by CI: `8ca2b4cb3be4069a1067dfe03f96d996a1026751`
 - Current branch head contains documentation-only updates after that code commit.
-- Latest completed CI: run #126, https://github.com/AkshayBorale/Apex_1_trading_bot/actions/runs/46266726069
+- Exact-code CI: run #126, https://github.com/AkshayBorale/Apex_1_trading_bot/actions/runs/46266726069
+- Latest branch-head CI: run #137, https://github.com/AkshayBorale/Apex_1_trading_bot/actions/runs/46267155701 — success on documentation/checkpoint head `72525e36e956f36fe68b76c98f9ca8b14786b343`.
+- Latest branch-head artifact ID: `15312443670`; SHA-256: `fabbad17f90b8c8bd7a34fb57230564f24ff86e25f2485fa511fc6229ae7d28d`.
 - Evidence: 740 application tests, 163 evidence-interface tests, 21/21 mutation probes, compilation and both static audits passed.
 - Artifact ID: `15312621795`; SHA-256: `f3a4af42d9cc8792312a94c7d13e435f44df77a3af1c29193c04cda7b80d1997`.
 
