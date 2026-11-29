@@ -190,12 +190,16 @@ class RecoveryKeyRegistryTests(unittest.TestCase):
         self.assert_key_rejected(RecoveryTrustConfiguration((revoked,)),expected=FailureCode.RECOVERY_KEY_REVOKED)
 
 
-
-
-
     def test_key_validity_window_before_valid_from(self):
         """Test that keys with valid_from in the future are rejected.
-        This test must fail if the now < key_from check is bypassed."""
+        This test must fail if the now < key_from check is bypassed.
+        Retained as a dedicated gate-enforcement test alongside
+        test_key_validity_and_permit_validity_windows_are_independent, which covers
+        four distinct validity-window scenarios (future valid_from, expired valid_until,
+        issued-before-valid_from and issued-after-valid_until) but does not assert the
+        RECOVERY_KEY_NOT_YET_VALID failure as a standalone failure condition.
+        Both tests are independent: this one exercises the gate alone to give mutation
+        probes a single-target failure surface."""
         from dataclasses import replace
         from evidence_interface.recovery import RecoveryTrustConfiguration
         from tests.recovery.test_recovery_state_machine import FailureCode
@@ -203,7 +207,6 @@ class RecoveryKeyRegistryTests(unittest.TestCase):
         key_future = replace(key, valid_from="2026-01-06T00:00:00.000000Z")
         trust = RecoveryTrustConfiguration((key_future,))
         # Use assert_key_rejected which is defined in this class
-        from tests.recovery.test_recovery_state_machine import RecoveryKeyRegistryTests
         # Create a permit using signed_recovery_permit
         from tests.support import signed_recovery_permit
         permit = signed_recovery_permit(self.store, self.private, target_state=RecoveryState.RECOVERY_VERIFIED,
