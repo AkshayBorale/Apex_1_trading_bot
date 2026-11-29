@@ -35,13 +35,9 @@ def validate_evidence(data, *, expected_identity, policy_registry, policy_versio
                       prior_state, trust_material=None, now, broker_date_context=None):
     """Validate exact wire bytes against consuming-operation identity and pinned policy."""
     try:
-        # Snapshot mutable bytearray inputs once so hashing and parsing consume
-        # exactly the same immutable wire representation.
-        data = bytes(data) if isinstance(data, (bytes, bytearray)) else data
-        raw = data if isinstance(data, bytes) else b"invalid-input"
+        raw = bytes(data) if isinstance(data, (bytes, bytearray)) else b"invalid-input"
         reference = hashlib.sha256(raw).hexdigest()[:20]
     except Exception:
-        data = b"invalid-input"
         reference = "INVALID-INPUT"
     checks = []
     try:

@@ -127,8 +127,8 @@ class UnchangedSnapshotReplayTests(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM records").fetchone()[0], 0)
 
     def test_persistence_layer_rejects_duplicate_evidence_id(self):
-        accepted = self.persist_directly(snapshot(1, "capture-1"),
-                                         "2026-01-05T12:00:00.000000Z")
+        first = snapshot(1, "capture-1")
+        accepted = self.persist_directly(first, "2026-01-05T12:00:00.000000Z")
         self.assertTrue(accepted.accepted, accepted.failure)
         duplicate = snapshot(2, "capture-2", "2026-01-05T12:00:02.000000Z",
                              evidence_id="snapshot-1")
@@ -138,8 +138,8 @@ class UnchangedSnapshotReplayTests(unittest.TestCase):
         self.assertEqual(self.ledger_state(first), (1, 1))
 
     def test_persistence_layer_rejects_duplicate_capture_id(self):
-        accepted = self.persist_directly(snapshot(1, "capture-1"),
-                                         "2026-01-05T12:00:00.000000Z")
+        first = snapshot(1, "capture-1")
+        accepted = self.persist_directly(first, "2026-01-05T12:00:00.000000Z")
         self.assertTrue(accepted.accepted, accepted.failure)
         duplicate = snapshot(2, "capture-1", "2026-01-05T12:00:02.000000Z",
                              evidence_id="snapshot-new")
@@ -149,8 +149,8 @@ class UnchangedSnapshotReplayTests(unittest.TestCase):
         self.assertEqual(self.ledger_state(first), (1, 1))
 
     def test_persistence_layer_rejects_sequence_gap(self):
-        accepted = self.persist_directly(snapshot(1, "capture-1"),
-                                         "2026-01-05T12:00:00.000000Z")
+        first = snapshot(1, "capture-1")
+        accepted = self.persist_directly(first, "2026-01-05T12:00:00.000000Z")
         self.assertTrue(accepted.accepted, accepted.failure)
         gap = snapshot(3, "capture-3", "2026-01-05T12:00:02.000000Z",
                        evidence_id="snapshot-gap")

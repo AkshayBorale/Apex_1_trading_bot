@@ -31,9 +31,8 @@ if report_path_env:
     out.parent.mkdir(parents=True, exist_ok=True)
 else:
     # Write to genuine system temporary directory outside the repository checkout
-    fd, generated=tempfile.mkstemp(prefix="historical-report-",suffix=".json")
-    os.close(fd)
-    out=Path(generated)
+    temp_dir=tempfile.mkdtemp(prefix="historical-report-")
+    out=Path(temp_dir)/"HISTORICAL_V012_ISOLATION.json"
 temp_root=None
 with tempfile.TemporaryDirectory(prefix="v012-disposable-") as td:
     temp_root=Path(td)
