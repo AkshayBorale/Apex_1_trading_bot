@@ -50,7 +50,7 @@ def test_R02_zero_volume_is_accepted_by_original_validator():
     m=make_mapping("position_snapshot");m["payload"]["positions"][0]["volume"]="0"
     raw=seal(m);_,_,trust=__import__("tests.support",fromlist=["create_test_keys"]).create_test_keys()
     r=validate_evidence(raw,expected_identity=expected("position_snapshot"),policy_registry=registry(),
-      policy_version="offline-synthetic-v1",prior_state=initial_prior("position_snapshot"),trust_material=trust,now=NOW)
+      policy_version="offline-synthetic-v1",prior_state=initial_prior("position_snapshot"),trust_material=trust)
     assert r.accepted
 
 def test_R03_two_year_old_broker_date_passes_with_fresh_capture():
