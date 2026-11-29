@@ -88,6 +88,12 @@ class RecoveryAuthorizationTests(unittest.TestCase):
         permit=self.permit(issuer="attacker-issuer")
         self.assert_rejected_unchanged(permit,expected=FailureCode.RECOVERY_ISSUER_MISMATCH)
 
+    def test_untrusted_issuer_matching_context_is_rejected(self):
+        permit = self.permit(issuer="missing-issuer")
+        context = recovery_context(self.trust, issuer="missing-issuer")
+        self.assert_rejected_unchanged(
+            permit, context, FailureCode.RECOVERY_ISSUER_MISMATCH)
+
     def test_invalid_permit_timestamp_serialization_is_rejected_without_state_change(self):
         permit=replace(self.permit(),issued_at="2026-01-05 11:59:00")
         self.assert_rejected_unchanged(permit,expected=FailureCode.RECOVERY_SIGNATURE_INVALID)

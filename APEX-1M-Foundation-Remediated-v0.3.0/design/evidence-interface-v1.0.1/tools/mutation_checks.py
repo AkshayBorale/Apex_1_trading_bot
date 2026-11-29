@@ -370,6 +370,8 @@ def main() -> None:
                 r = run_r06_probe(tmp)
                 results.append(r)
                 print(f"{name}: {r['classification']} (exit {r['exit_code']})")
+                if r["classification"] != "KILLED":
+                    print(r.get("output", "")[-1600:])
                 continue
             if name == "R1_public_consume_direct_write":
                 clone_package(tmp)
@@ -383,6 +385,8 @@ def main() -> None:
             r = run_probe_mutation(name, file, old, new, test_node, probe)
             results.append(r)
             print(f"{name}: {r['classification']} (exit {r['exit_code']})")
+            if r["classification"] != "KILLED":
+                print(r.get("output", "")[-1600:])
 
     output = {
         "mutation_count": len(results),
