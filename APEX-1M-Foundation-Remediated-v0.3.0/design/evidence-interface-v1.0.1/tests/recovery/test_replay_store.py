@@ -94,7 +94,11 @@ class ReplayStoreTests(unittest.TestCase):
         cases.append(("untrusted-collector", seal(collector), collector["capture_id"], FailureCode.COLLECTOR_MISMATCH))
         for name, wire, capture, expected_failure in cases:
             with self.subTest(case=name):
-                store = self.store()
+                case_dir = self.root / name
+                case_dir.mkdir()
+                case_anchor = MemoryAnchor()
+                store = synthetic_ready(ReplayStore.initialize_synthetic_test_store(
+                    case_dir / "ledger.sqlite", case_dir / "ledger.checkpoint.json", anchor=case_anchor))
                 result = validate_and_consume_evidence(
                     wire, expected_identity=expected(kind="account_snapshot", capture=capture),
                     policy_registry=registry(allow_synthetic_a=True, ages={surface.value: 3600 for surface in Surface}),
