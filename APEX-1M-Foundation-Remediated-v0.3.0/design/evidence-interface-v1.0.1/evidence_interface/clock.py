@@ -7,6 +7,7 @@ sampling fails closed. This module is not wired into the public validator yet.
 from __future__ import annotations
 
 import hashlib
+import math
 import re
 import subprocess
 import time
@@ -126,6 +127,8 @@ class ChronyNTSClock:
         wall_time_ns: Callable | None = None,
         monotonic_ns: Callable | None = None,
     ):
+        if isinstance(approved_sources, (str, bytes)):
+            raise ValueError("explicit approved NTS source allowlist required")
         sources = frozenset(approved_sources)
         if not sources or any(type(x) is not str or not x or x.strip() != x for x in sources):
             raise ValueError("explicit approved NTS source allowlist required")
@@ -141,7 +144,7 @@ class ChronyNTSClock:
             ("max_clock_step_ms", max_clock_step_ms),
             ("max_probe_seconds", max_probe_seconds),
         ):
-            if type(value) not in (int, float) or value <= 0:
+            if type(value) not in (int, float) or not math.isfinite(value) or value <= 0:
                 raise ValueError(name + " must be positive")
         self.approved_sources = sources
         self.chronyc_path = chronyc_path
@@ -178,12 +181,14 @@ class ChronyNTSClock:
 
     def _read_healthy_sample(self) -> ClockSample:
         probe_start = self._monotonic_ns()
+        if type(probe_start) is not int or probe_start < 0:
+            raise ClockFault("CLOCK_MONOTONIC_SAMPLE_INVALID")
         tracking = _fields(self._command("tracking"))
         sources_output = self._command("sources")
         authdata_output = self._command("authdata")
         wall_ns = self._wall_time_ns()
         mono_ns = self._monotonic_ns()
-        if type(wall_ns) is not int or type(mono_ns) is not int or mono_ns < 0:
+        if type(wall_ns) is not int or wall_ns <= 0 or type(mono_ns) is not int or mono_ns < probe_start:
             raise ClockFault("CLOCK_SAMPLE_INVALID")
         if mono_ns - probe_start > int(self.max_probe_seconds * 1_000_000_000):
             raise ClockFault("CHRONY_PROBE_TOO_SLOW")
@@ -250,10 +255,20 @@ class ChronyNTSClock:
         except ClockFault:
             self._fault_latched = True
             raise
+        except Exception as exc:
+            self._fault_latched = True
+            raise ClockFault("CLOCK_PROVIDER_FAILURE") from exc
 
     def recover_after_verified_clock_health(self) -> ClockSample:
         """Explicit operator/bootstrap recovery; never resets persisted replay state."""
-        sample = self._read_healthy_sample()
+        try:
+            sample = self._read_healthy_sample()
+        except ClockFault:
+            self._fault_latched = True
+            raise
+        except Exception as exc:
+            self._fault_latched = True
+            raise ClockFault("CLOCK_PROVIDER_FAILURE") from exc
         prior = self._last_sample
         if prior is not None:
             if sample.wall_utc <= prior.wall_utc or sample.monotonic_ns <= prior.monotonic_ns:
