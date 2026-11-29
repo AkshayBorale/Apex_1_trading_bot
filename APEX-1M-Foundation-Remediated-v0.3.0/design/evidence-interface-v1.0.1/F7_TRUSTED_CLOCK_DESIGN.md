@@ -1,122 +1,95 @@
-# F-7 Trusted Clock Boundary — Design Gate
+# F-7 Trusted Clock Boundary — Implementation and Deployment Gate
 
-**Status:** PARTIAL HOST-ADAPTER IMPLEMENTATION — not integrated into validation, not independently verified, and not a security pass.
+**Status:** PUBLIC API CLOCK-INJECTION PATH BLOCKED; Chrony/NTS adapter implemented; production host verification and independent review pending.
 
-## 1. Confirmed defect
+## 1. Historical defect
 
-The current v1.0.1 public functions accept caller-provided `now`:
+The prior v1.0.1 API accepted caller-provided `now` values in `validate_evidence()` and `validate_and_consume_evidence()`. A caller could supply a far-future instant with matching future evidence timestamps, advance the persisted validation-time watermark, and cause later legitimate evidence to fail with `SEQUENCE_ROLLBACK`.
 
-- `validate_evidence(..., now=...)`
-- `validate_and_consume_evidence(..., now=...)`
+That vulnerability was reproduced before this remediation. The public API no longer accepts `now` or a clock provider.
 
-That value is used by freshness validation, sequence validation, and replay persistence as `validated_at`. A caller can submit a far-future time with matching evidence timestamps, advance the stream's persisted validation watermark, and cause subsequent legitimate records to fail with `SEQUENCE_ROLLBACK`.
+## 2. Required security property
 
-The existing adversarial test reproduces this behavior. It does not mitigate it.
-
-## 2. Security requirement
-
-The consuming API must not accept a timestamp value supplied by the evidence payload or by an untrusted caller. It must obtain one coherent time sample from a trusted host adapter and use that exact sample for:
+The public validation and recovery APIs must obtain time only from the process-installed trusted host clock authority. For one validate-and-consume operation, the exact same immutable sample is used for:
 
 1. freshness and future-skew validation;
 2. prior-validation-time monotonicity checks;
-3. persisted `validation_timestamp`;
-4. diagnostics/evidence records that describe the validation instant.
+3. the `ValidationResult.validation_timestamp` and clock provenance fields; and
+4. the persisted replay `validation_timestamp`.
 
-The same immutable sample must flow through the complete validate-and-consume transaction. A second clock read during that transaction could create inconsistent decisions.
+Recovery-permit validity checks obtain their own sample from the same installed authority. `RecoveryAuthorizationContext` no longer carries a caller-supplied validation time.
 
-## 3. Required adapter contract
+## 3. Implemented host adapter
 
-The production adapter should provide an immutable sample with at least:
-
-- `wall_utc`: timezone-aware UTC wall-clock instant;
-- `monotonic_ns`: monotonic counter sampled as close as possible to `wall_utc`;
-- `source_id`: configured trusted time-source identity;
-- `synchronized`: explicit health/synchronization state;
-- `uncertainty_ms`: current upper bound on time uncertainty;
-- `sample_id` or generation: unique sample identity for audit correlation.
-
-The evidence-interface package must validate the sample's structure and policy bounds. The adapter—not evidence data or a request parameter—must own source selection and sampling.
-
-**Important:** renaming the public `now` argument to `clock` or accepting an arbitrary clock callback does not solve F-7. A caller-controlled provider is still caller-controlled. The trust boundary must be established by the host adapter and deployment configuration.
-
-## 4. Fail-closed rules
-
-Reject validation before persistence when any of the following is true:
-
-- no trusted adapter is configured;
-- the adapter reports unsynchronized or unhealthy time;
-- wall time is not timezone-aware UTC;
-- the sample has invalid or negative monotonic data;
-- uncertainty exceeds the configured maximum;
-- wall-clock progression and monotonic progression disagree beyond the configured discontinuity tolerance;
-- wall time is implausibly far in the future or past relative to the adapter's independently established trusted-time bound;
-- the sample is not strictly later than the prior persisted validation time;
-- the source identity or sample generation changes unexpectedly during one transaction.
-
-A clock fault must not advance the replay ledger, checkpoint, anchor, or validation-time watermark. Do not silently fall back to `datetime.now()`, payload timestamps, caller timestamps, or a cached future value.
-
-## 5. Monotonicity and restart semantics
-
-Within one process lifetime, compare successive wall-clock deltas with monotonic-counter deltas and enforce a configured tolerance. Persist the last accepted wall-clock instant and trusted source identity.
-
-A monotonic counter generally cannot be compared across host reboot/process restart. After restart, the adapter must re-establish synchronized trusted wall time before validation resumes. If that cannot be proven, the system remains fail-closed; do not automatically reset the persisted watermark.
-
-Recovery from a clock fault must be an explicit, auditable operation after the adapter reports healthy time. It must not erase replay state or lower a watermark.
-
-## 6. Host adapter implementation status
-
-A first host adapter has been added at `evidence_interface/clock.py` as `ChronyNTSClock`. It is a partial implementation, not an end-to-end mitigation.
-
-The selected integration candidate is Chrony with NTS on the recorded Ubuntu 26.04 target. Ubuntu 26.04 release notes state Chrony is the default time daemon for new installations and NTS is enabled by default with Ubuntu time servers. This is a compatibility basis only; the actual VPS configuration has not been inspected or verified.
+`evidence_interface/clock.py` provides `ChronyNTSClock`. It is selected as the host integration candidate because the recorded APEX target is Ubuntu 26.04; Ubuntu 26.04 release notes state Chrony is the default time daemon for new installations and NTS is enabled by default with Ubuntu time servers. This is a compatibility basis, not proof of the actual VPS configuration.
 
 The adapter:
-- calls a fixed `/usr/bin/chronyc` executable with a fixed `127.0.0.1` target;
-- reads `tracking`, `sources`, and `authdata`;
-- requires one selected, reachable, recent source in an explicit allowlist;
-- requires NTS mode and nonzero key/algorithm metadata for that selected source;
-- enforces stratum, system offset, root dispersion and Chrony's absolute uncertainty bound;
-- compares wall-clock progression to a monotonic counter;
-- latches faults until an explicit healthy recovery call; and
-- has no public clock/command-runner injection parameters.
+- invokes fixed `/usr/bin/chronyc` commands against `127.0.0.1` only;
+- reads Chrony `tracking`, `sources`, and `authdata`;
+- requires exactly one selected network source (`^*`) from an explicit allowlist;
+- requires recent reachability, `Leap status: Normal`, acceptable stratum, and a non-local reference;
+- requires NTS mode, positive AEAD/key length, active cookies, no NAK, and a valid NTS-KE age; Chrony's KeyID may be zero for the first successful NTS-KE exchange;
+- bounds system offset, root dispersion, source age, and the Chrony uncertainty estimate;
+- checks wall-clock progression against a monotonic counter both during a sample and across successive samples;
+- serializes sampling, latches faults, and requires explicit healthy recovery; and
+- exposes no public command-runner or clock-provider injection parameters.
 
-The local Chrony command interface must allow read-only monitoring from loopback and expose `authdata` via `opencommands authdata`. The deployment guide is `CHRONY_NTS_DEPLOYMENT_REQUIREMENTS.md`. The host configuration and approved source allowlist are not yet known. No VPS configuration has been changed.
+The uncertainty estimate is:
 
-**Critical remaining gap:** `validate_evidence()` and `validate_and_consume_evidence()` still accept caller-supplied `now`. The new adapter is not yet wired into the validator or replay persistence. Therefore F-7 remains **KNOWN LIMITATION / NOT MITIGATED**.
+`clock_error <= |system_time_offset| + root_dispersion + (0.5 * root_delay)`
 
-The synthetic replay anchor remains a replay-state test anchor, not a clock trust root. A production-quality mitigation still requires:
-- read-only verification and approval of the actual deployment's NTS source allowlist and loopback command access;
-- a trusted host bootstrap that owns the adapter and does not accept clock providers from evidence/API callers;
-- one immutable sample passed through freshness, sequence, result construction and replay persistence; and
-- tests proving every clock failure causes no replay-store, checkpoint or anchor mutation.
+The adapter uses that bound for `uncertainty_ms`.
 
-## 7. Required test matrix
+## 4. Trusted bootstrap and fail-closed behavior
 
-| Scenario | Expected result | Persistence effect |
-|---|---|---|
-| Future evidence timestamp beyond policy skew | Reject | No writes |
-| Caller attempts to supply a future validation time | No public input path; ignored/rejected at adapter boundary | No writes |
-| Trusted source reports unsynchronized | Reject | No writes |
-| Trusted source uncertainty exceeds maximum | Reject | No writes |
-| Wall clock jumps forward while monotonic barely advances | Reject discontinuity | No writes |
-| Wall clock jumps backward while monotonic advances | Reject discontinuity | No writes |
-| Validation sample is not later than persisted watermark | Reject rollback | No writes |
-| Trusted source identity unexpectedly changes | Reject pending re-establishment | No writes |
-| Process restart with healthy trusted source and later wall time | Resume under policy | Exactly one valid sequence commit |
-| Process restart without trusted time health | Remain blocked | No writes |
-| Clock recovers after fault | Resume only after explicit healthy re-sample; no watermark reset | No writes during fault; normal writes after recovery |
+`evidence_interface/bootstrap.py` provides `install_host_clock_from_environment()`. Trusted service startup must call it once before using validation or recovery APIs. It requires `APEX_TRUSTED_NTS_SOURCES`, a comma-separated allowlist copied from the reviewed host Chrony configuration. There is no guessed default.
 
-Tests must assert not only the returned failure code but also unchanged record count, sequence high-watermark, checkpoint digest, and external anchor generation/digest.
+If the authority is not installed, the allowlist is missing/invalid, Chrony/NTS health is unavailable, or any clock policy check fails:
+- validation returns `CLOCK_UNTRUSTED`;
+- `recovery_required` is true;
+- no caller-supplied or payload timestamp fallback is used; and
+- `validate_and_consume_evidence()` rejects before reading or mutating replay state.
 
-## 8. Implementation order
+The explicit `recover_host_clock_after_verified_health()` bootstrap operation re-arms the in-process adapter only after a fresh healthy Chrony/NTS sample. It does not reset replay watermarks, the database checkpoint, or the external anchor. Persisted validation ordering remains enforced after recovery and restart.
 
-1. Identify and approve the actual deployment trusted-time source and its health API.
-2. Implement the host adapter outside the evidence payload/request surface.
-3. Replace public `now` arguments with a single internal clock-sample flow.
-4. Thread the immutable sample through freshness, sequence, result construction, and persistence.
-5. Add the test matrix above, including clock-fault recovery and restart cases.
-6. Run full offline suites, static audits, mutation probes, and exact-HEAD CI.
-7. Obtain independent review before changing F-7 status.
+## 5. Host configuration prerequisite
+
+The adapter calls `chronyc -h 127.0.0.1 -N authdata`; the host must permit the read-only `authdata` monitoring command over loopback (Chrony `opencommands authdata`). Command access must remain bound to loopback. The APEX process must not receive access to Chrony's privileged Unix command socket, must not run as root, and must not receive broad Chrony control privileges.
+
+See `CHRONY_NTS_DEPLOYMENT_REQUIREMENTS.md` for read-only verification commands and the proposed loopback-only configuration. No VPS configuration has been inspected or changed. The actual NTS source list, source allowlist, command permissions, and service bootstrap call remain unverified.
+
+## 6. Process trust boundary and remaining limitations
+
+The package trusts code executing inside its own process. Python private functions and module state are not privilege boundaries. Do not expose the validator/replay store to untrusted plugins, dynamically loaded code, or callers sharing the process. If hostile same-process code is in scope, move validation and persistence behind a separate OS process with authenticated IPC.
+
+The host adapter is implemented, and the public caller-clock path is removed, but the package still has no production ingestion/service deployment integration. Offline tests do not prove that the Oracle VPS is configured correctly. F-7 is therefore **code-level mitigated, production deployment not yet accepted**.
+
+## 7. Verification evidence
+
+Exact tested source commit: `8ca2b4cb3be4069a1067dfe03f96d996a1026751`.
+
+- Workflow run #126: https://github.com/AkshayBorale/Apex_1_trading_bot/actions/runs/46266726069
+- Application tests: 740 passed.
+- Evidence-interface v1.0.1 tests: 163 passed.
+- Targeted mutation probes: 21/21 detected.
+- Python compilation: PASS.
+- Application static audit: PASS.
+- Evidence-interface offline boundary audit: PASS (0 findings).
+- Artifact ID: `15312621795`.
+- Artifact SHA-256: `f3a4af42d9cc8792312a94c7d13e435f44df77a3af1c29193c04cda7b80d1997`.
+
+The tests cover public caller-clock rejection, missing authority, no-write behavior on clock failure, one-sample consistency through persistence, Chrony/NTS status parsing, source allowlisting, NTS authentication state, offset/dispersion bounds, wall/monotonic discontinuities, fault latching, explicit recovery, and recovery-permit clock failure. The run is offline synthetic verification only.
+
+## 8. Remaining acceptance steps
+
+1. Run the documented read-only checks on the actual Oracle VPS.
+2. Review the actual Chrony source configuration and approve the exact `APEX_TRUSTED_NTS_SOURCES` allowlist.
+3. Obtain owner approval for loopback-only `authdata` monitoring access; do not change host services as part of this code PR.
+4. Integrate `install_host_clock_from_environment()` into the eventual trusted service bootstrap and prove it executes before any validation/recovery API.
+5. Give the code and this design to Claude for independent security review; require file/line-specific findings and testable exploit scenarios.
+6. Resolve every valid finding and run exact-HEAD CI again.
+7. Only then decide whether F-7 can be accepted for the target deployment.
 
 ## 9. Safety boundary
 
-This document does not authorize broker connectivity, MT5/XM integration, order submission, live execution, G1 acceptance, or Phase 2.3. The interface remains synthetic/offline-only and SHADOW_SIM-only.
+This work does not authorize broker connectivity, MT5/XM integration, order submission, live execution, G1 acceptance, or Phase 2.3. The interface remains synthetic/offline-only and SHADOW_SIM-only.
