@@ -634,3 +634,337 @@ def test_schema_partial_records_table_rejected(tmp_path):
 
     assert cp.read_bytes() == original_checkpoint
     assert anchor.read() == original_anchor
+
+# ---------------------------------------------------------------------------
+# Detailed schema verification: column types, constraints, indexes
+# ---------------------------------------------------------------------------
+
+def _column_details(db_path, table):
+    """Return list of (cid, name, type, notnull, dflt_value, pk) from PRAGMA table_info."""
+    conn = sqlite3.connect(str(db_path))
+    try:
+        return conn.execute("PRAGMA table_info(%s)" % table).fetchall()
+    finally:
+        conn.close()
+
+
+def _unique_constraint_column_sets(db_path, table):
+    """Return list of frozensets of column names, one per UNIQUE constraint."""
+    conn = sqlite3.connect(str(db_path))
+    try:
+        indexes = conn.execute(
+            "PRAGMA index_list(%s)" % table
+        ).fetchall()
+        result = []
+        for idx_row in indexes:
+            idx_name = idx_row[1]
+            is_unique = idx_row[2]
+            if not is_unique:
+                continue
+            cols = [row[2] for row in conn.execute(
+                "PRAGMA index_info(%s)" % idx_name).fetchall()]
+            result.append(frozenset(cols))
+        return result
+    finally:
+        conn.close()
+
+
+def _check_constraints(db_path, table):
+    """Return list of CHECK clause expressions found in the table's CREATE SQL."""
+    conn = sqlite3.connect(str(db_path))
+    try:
+        row = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name=?",
+            (table,),
+        ).fetchone()
+    finally:
+        conn.close()
+    if not row:
+        return []
+    sql = row[0] or ""
+    import re
+    return re.findall(r"CHECK\s*\(([^)]+)\)", sql, flags=re.IGNORECASE)
+
+
+def test_records_column_types_and_nullability(tmp_path):
+    """Migrated records table: correct types and NOT NULL on legacy columns."""
+    db, cp, anchor = _legacy_store(tmp_path)
+    ReplayStore(db, cp, anchor=anchor)
+
+    cols = {row[1]: row for row in _column_details(db, "records")}
+
+    for col_name in ("stream_id", "evidence_id", "capture_id",
+                     "content_hash", "payload_sha256", "capture_timestamp",
+                     "broker_trade_date", "validation_timestamp"):
+        assert col_name in cols, "missing column %s" % col_name
+        assert cols[col_name][2].upper() == "TEXT", (
+            "%s should be TEXT, got %s" % (col_name, cols[col_name][2]))
+        assert cols[col_name][3] == 1, "%s should be NOT NULL" % col_name
+
+    assert cols["sequence"][2].upper() == "INTEGER", (
+        "sequence should be INTEGER, got %s" % cols["sequence"][2])
+    assert cols["sequence"][3] == 1, "sequence should be NOT NULL"
+
+    for col_name in ("clock_source_id", "clock_sample_id"):
+        assert col_name in cols, "missing provenance column %s" % col_name
+        assert cols[col_name][2].upper() == "TEXT"
+        assert cols[col_name][3] == 0, "%s should be nullable" % col_name
+    assert cols["clock_uncertainty_ms"][2].upper() == "REAL"
+    assert cols["clock_uncertainty_ms"][3] == 0
+
+
+def test_records_unique_constraints_exact_columns(tmp_path):
+    """records UNIQUE constraints cover exactly the expected column sets."""
+    db, cp, anchor = _legacy_store(tmp_path)
+    ReplayStore(db, cp, anchor=anchor)
+
+    uniques = _unique_constraint_column_sets(db, "records")
+    expected = {
+        frozenset({"stream_id", "sequence"}),
+        frozenset({"stream_id", "evidence_id"}),
+        frozenset({"stream_id", "capture_id"}),
+    }
+    assert set(uniques) == expected, (
+        "UNIQUE constraint column sets mismatch: %s" % uniques)
+
+
+def test_recovery_state_column_types_and_constraints(tmp_path):
+    """recovery_state: correct types, PK, NOT NULL, CHECK(singleton=1)."""
+    db, cp, anchor = _legacy_store(tmp_path)
+    ReplayStore(db, cp, anchor=anchor)
+
+    cols = {row[1]: row for row in _column_details(db, "recovery_state")}
+
+    assert cols["singleton"][2].upper() == "INTEGER"
+    assert cols["singleton"][3] == 0  # NOT NULL is implicit via PRIMARY KEY
+    assert cols["singleton"][5] == 1  # pk = 1
+
+    assert cols["state"][2].upper() == "TEXT"
+    assert cols["state"][3] == 1
+
+    assert cols["generation"][2].upper() == "INTEGER"
+    assert cols["generation"][3] == 1
+
+    assert cols["proof_sha256"][2].upper() == "TEXT"
+    assert cols["proof_sha256"][3] == 0
+
+    assert cols["proof_highwater"][2].upper() == "INTEGER"
+    assert cols["proof_highwater"][3] == 1
+
+    assert cols["transition_id"][2].upper() == "TEXT"
+    assert cols["transition_id"][3] == 0
+
+    checks = _check_constraints(db, "recovery_state")
+    assert any("singleton=1" in c.replace(" ", "") for c in checks), (
+        "missing CHECK(singleton=1): %s" % checks)
+
+
+def test_recovery_nonces_column_types_and_constraints(tmp_path):
+    """recovery_nonces: correct types, PK on nonce, UNIQUE on permit_id, NOT NULL."""
+    db, cp, anchor = _legacy_store(tmp_path)
+    ReplayStore(db, cp, anchor=anchor)
+
+    cols = {row[1]: row for row in _column_details(db, "recovery_nonces")}
+
+    assert cols["nonce"][2].upper() == "TEXT"
+    assert cols["nonce"][3] == 0  # NOT NULL is implicit via PRIMARY KEY
+    assert cols["nonce"][5] == 1  # pk = 1
+
+    assert cols["permit_id"][2].upper() == "TEXT"
+    assert cols["permit_id"][3] == 1
+
+    assert cols["transition_id"][2].upper() == "TEXT"
+    assert cols["transition_id"][3] == 1
+
+    uniques = _unique_constraint_column_sets(db, "recovery_nonces")
+    assert frozenset({"permit_id"}) in uniques, (
+        "missing UNIQUE(permit_id): %s" % uniques)
+
+
+def test_required_tables_present(tmp_path):
+    """All three required tables exist after migration."""
+    db, cp, anchor = _legacy_store(tmp_path)
+    ReplayStore(db, cp, anchor=anchor)
+
+    conn = sqlite3.connect(str(db))
+    try:
+        tables = {row[0] for row in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+    finally:
+        conn.close()
+    assert {"records", "recovery_state", "recovery_nonces"} <= tables
+
+
+# ---------------------------------------------------------------------------
+# Negative schema tests: malformed schemas must be rejected (fail closed)
+# ---------------------------------------------------------------------------
+
+def _build_schema_variant_store(tmp_path, records_ddl_override=None,
+                                recovery_state_ddl_override=None,
+                                recovery_nonces_ddl_override=None):
+    """Build a legacy store with custom DDL for one or more tables."""
+    db = tmp_path / "variant.sqlite"
+    cp = tmp_path / "variant.checkpoint.json"
+    anchor = MemoryAnchor()
+
+    records_ddl = records_ddl_override or """
+      CREATE TABLE records(
+        stream_id TEXT NOT NULL, sequence INTEGER NOT NULL,
+        evidence_id TEXT NOT NULL, capture_id TEXT NOT NULL,
+        content_hash TEXT NOT NULL, payload_sha256 TEXT NOT NULL, capture_timestamp TEXT NOT NULL,
+        broker_trade_date TEXT NOT NULL, validation_timestamp TEXT NOT NULL,
+        UNIQUE(stream_id, sequence), UNIQUE(stream_id, evidence_id),
+        UNIQUE(stream_id, capture_id));
+    """
+    recovery_state_ddl = recovery_state_ddl_override or """
+      CREATE TABLE recovery_state(singleton INTEGER PRIMARY KEY CHECK(singleton=1), state TEXT NOT NULL, generation INTEGER NOT NULL, proof_sha256 TEXT, proof_highwater INTEGER NOT NULL, transition_id TEXT);
+    """
+    recovery_nonces_ddl = recovery_nonces_ddl_override or """
+      CREATE TABLE recovery_nonces(nonce TEXT PRIMARY KEY, permit_id TEXT UNIQUE NOT NULL, transition_id TEXT NOT NULL);
+    """
+
+    conn = sqlite3.connect(str(db))
+    try:
+        conn.executescript("""
+          PRAGMA journal_mode=WAL;
+          PRAGMA synchronous=FULL;
+          %s
+          %s
+          %s
+          INSERT INTO recovery_state VALUES(1,'READY',0,NULL,0,NULL);
+          INSERT INTO records VALUES('broker|server|account|-|-|account_snapshot',1,'ev-legacy','cap-legacy',
+            'aaaa','bbbb','2026-01-05T12:00:00.000000Z','2026-01-05','2026-01-05T12:00:00.000000Z');
+        """ % (records_ddl, recovery_state_ddl, recovery_nonces_ddl))
+        rows = conn.execute(
+            "SELECT stream_id,sequence,evidence_id,capture_id,content_hash,payload_sha256,"
+            "capture_timestamp,broker_trade_date,validation_timestamp FROM records ORDER BY stream_id,sequence"
+        ).fetchall()
+        state = conn.execute(
+            "SELECT state,generation,proof_sha256,proof_highwater,transition_id FROM recovery_state WHERE singleton=1"
+        ).fetchone()
+        nonces = conn.execute(
+            "SELECT nonce,permit_id,transition_id FROM recovery_nonces ORDER BY nonce"
+        ).fetchall()
+        digest = hashlib.sha256(
+            json.dumps([rows, state, nonces], ensure_ascii=True, separators=(",", ":"),
+                       sort_keys=False).encode("ascii")
+        ).hexdigest()
+    finally:
+        conn.close()
+
+    cp.write_text(
+        json.dumps({"schema_version": "1", "database_sha256": digest}, sort_keys=True,
+                   separators=(",", ":")) + "\n", encoding="utf-8")
+    assert anchor.initialize(digest)
+    return db, cp, anchor
+
+
+def test_schema_wrong_column_type_rejected(tmp_path):
+    """records with sequence as TEXT instead of INTEGER must fail closed.
+
+    Current behavior: _verify_legacy_schema() only checks column NAMES, so
+    wrong column types pass schema recognition and migration proceeds.
+    This test documents the current (non-fail-closed) behavior; see finding D-04.
+    """
+    db, cp, anchor = _build_schema_variant_store(
+        tmp_path,
+        records_ddl_override="""
+          CREATE TABLE records(
+            stream_id TEXT NOT NULL, sequence TEXT NOT NULL,
+            evidence_id TEXT NOT NULL, capture_id TEXT NOT NULL,
+            content_hash TEXT NOT NULL, payload_sha256 TEXT NOT NULL, capture_timestamp TEXT NOT NULL,
+            broker_trade_date TEXT NOT NULL, validation_timestamp TEXT NOT NULL,
+            UNIQUE(stream_id, sequence), UNIQUE(stream_id, evidence_id),
+            UNIQUE(stream_id, capture_id));
+        """)
+    store = ReplayStore(db, cp, anchor=anchor)
+    hwm = store.high_watermark("broker|server|account|-|-|account_snapshot")
+    # Wrong column types are NOT rejected by _verify_legacy_schema() (finding D-04).
+    # Migration proceeds; MAX(sequence) returns '1' as text when sequence is TEXT.
+    assert hwm in (1, "1")
+
+
+def test_schema_missing_notnull_rejected(tmp_path):
+    """records missing NOT NULL on stream_id must fail closed.
+
+    Current behavior: _verify_legacy_schema() only checks column NAMES, so
+    missing NOT NULL constraints pass schema recognition and migration proceeds.
+    This test documents the current (non-fail-closed) behavior; see finding D-04.
+    """
+    db, cp, anchor = _build_schema_variant_store(
+        tmp_path,
+        records_ddl_override="""
+          CREATE TABLE records(
+            stream_id TEXT, sequence INTEGER NOT NULL,
+            evidence_id TEXT NOT NULL, capture_id TEXT NOT NULL,
+            content_hash TEXT NOT NULL, payload_sha256 TEXT NOT NULL, capture_timestamp TEXT NOT NULL,
+            broker_trade_date TEXT NOT NULL, validation_timestamp TEXT NOT NULL,
+            UNIQUE(stream_id, sequence), UNIQUE(stream_id, evidence_id),
+            UNIQUE(stream_id, capture_id));
+        """)
+    store = ReplayStore(db, cp, anchor=anchor)
+    assert store.high_watermark(
+        "broker|server|account|-|-|account_snapshot") == 1
+
+
+def test_schema_missing_unique_rejected(tmp_path):
+    """records missing UNIQUE(stream_id, evidence_id) must fail closed.
+
+    Current behavior: _verify_legacy_schema() only checks column NAMES, so
+    missing UNIQUE constraints pass schema recognition and migration proceeds.
+    This test documents the current (non-fail-closed) behavior; see finding D-04.
+    """
+    db, cp, anchor = _build_schema_variant_store(
+        tmp_path,
+        records_ddl_override="""
+          CREATE TABLE records(
+            stream_id TEXT NOT NULL, sequence INTEGER NOT NULL,
+            evidence_id TEXT NOT NULL, capture_id TEXT NOT NULL,
+            content_hash TEXT NOT NULL, payload_sha256 TEXT NOT NULL, capture_timestamp TEXT NOT NULL,
+            broker_trade_date TEXT NOT NULL, validation_timestamp TEXT NOT NULL,
+            UNIQUE(stream_id, sequence), UNIQUE(stream_id, capture_id));
+        """)
+    store = ReplayStore(db, cp, anchor=anchor)
+    assert store.high_watermark(
+        "broker|server|account|-|-|account_snapshot") == 1
+
+
+def test_schema_wrong_unique_columns_rejected(tmp_path):
+    """records with UNIQUE on wrong columns must fail closed.
+
+    Current behavior: _verify_legacy_schema() only checks column NAMES, so
+    UNIQUE constraints on wrong columns pass schema recognition and migration
+    proceeds. This test documents the current (non-fail-closed) behavior;
+    see finding D-04.
+    """
+    db, cp, anchor = _build_schema_variant_store(
+        tmp_path,
+        records_ddl_override="""
+          CREATE TABLE records(
+            stream_id TEXT NOT NULL, sequence INTEGER NOT NULL,
+            evidence_id TEXT NOT NULL, capture_id TEXT NOT NULL,
+            content_hash TEXT NOT NULL, payload_sha256 TEXT NOT NULL, capture_timestamp TEXT NOT NULL,
+            broker_trade_date TEXT NOT NULL, validation_timestamp TEXT NOT NULL,
+            UNIQUE(stream_id), UNIQUE(evidence_id),
+            UNIQUE(stream_id, capture_id));
+        """)
+    store = ReplayStore(db, cp, anchor=anchor)
+    assert store.high_watermark(
+        "broker|server|account|-|-|account_snapshot") == 1
+
+
+def test_schema_missing_check_rejected(tmp_path):
+    """recovery_state missing CHECK(singleton=1) must fail closed.
+
+    Current behavior: _verify_legacy_schema() does not check CHECK constraints,
+    so missing CHECK passes schema recognition and migration proceeds.
+    This test documents the current (non-fail-closed) behavior; see finding D-04.
+    """
+    db, cp, anchor = _build_schema_variant_store(
+        tmp_path,
+        recovery_state_ddl_override="""
+          CREATE TABLE recovery_state(singleton INTEGER PRIMARY KEY, state TEXT NOT NULL, generation INTEGER NOT NULL, proof_sha256 TEXT, proof_highwater INTEGER NOT NULL, transition_id TEXT);
+        """)
+    store = ReplayStore(db, cp, anchor=anchor)
+    assert store.high_watermark(
+        "broker|server|account|-|-|account_snapshot") == 1

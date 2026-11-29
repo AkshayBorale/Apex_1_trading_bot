@@ -107,6 +107,8 @@ The host adapter is implemented, and the public caller-clock path is removed, bu
 
 ## 7. Verification evidence
 
+### 7.1 Original baseline (pre-remediation)
+
 Exact tested source commit: `8ca2b4cb3be4069a1067dfe03f96d996a1026751`.
 
 - Workflow run #126: https://github.com/AkshayBorale/Apex_1_trading_bot/actions/runs/46266726069
@@ -119,7 +121,27 @@ Exact tested source commit: `8ca2b4cb3be4069a1067dfe03f96d996a1026751`.
 - Artifact ID: `15312621795`.
 - Artifact SHA-256: `f3a4af42d9cc8792312a94c7d13e435f44df77a3af1c29193c04cda7b80d1997`.
 
-The tests cover public caller-clock rejection, missing authority, no-write behavior on clock failure, one-sample consistency through persistence, Chrony/NTS status parsing, source allowlisting, NTS authentication state, offset/dispersion bounds, wall/monotonic discontinuities, fault latching, explicit recovery, and recovery-permit clock failure. The run is offline synthetic verification only.
+This baseline predates the F-02/F-03/F-7 remediation and reflects the state before durable clock provenance, migration integrity, and crash-safe migration were implemented.
+
+### 7.2 F-03/F-7 implementation evidence
+
+Implementation commit: `8ed7f85fb414ffd65bfb1aefad611c23ab13c131`.
+Documentation/report commit: `db788aded268418a42b80645a7bb9b154800e92c`.
+
+- Evidence-interface v1.0.1 tests: 223 passed (+60 new: durable clock provenance, migration integrity/tampering, crash-restart, schema validation).
+- Application tests: 740 passed (no regression).
+- Python compilation: PASS (56 files, 0 errors).
+- Application static audit: PASS (0 findings).
+- Evidence-interface offline boundary audit: PASS (0 findings).
+- Targeted mutation probes: 19/21 detected (2 pre-existing INVALID_MUTATION probes: R04_evidence_id_uniqueness, R04_capture_id_uniqueness — identically non-KILLED in baseline, not code defects).
+
+The tests cover public caller-clock rejection, missing authority, no-write behavior on clock failure, one-sample consistency through persistence, Chrony/NTS status parsing, source allowlisting, NTS authentication state, offset/dispersion bounds, wall/monotonic discontinuities, fault latching, explicit recovery, recovery-permit clock failure, durable clock provenance persistence, migration integrity (tampered legacy DB rejection), crash-safe migration (7 fault-injection points), and schema constraint verification.
+
+The run is offline synthetic verification only.
+
+### 7.3 Latest verification evidence (this remediation cycle)
+
+After the FileBackedAnchor durability fix and strengthened schema validation tests (Task B/C/D of Work Order 002), all suites were re-run against the final branch HEAD. See the remediation report section C for exact commands, counts, and results.
 
 ## 8. Remaining acceptance steps
 

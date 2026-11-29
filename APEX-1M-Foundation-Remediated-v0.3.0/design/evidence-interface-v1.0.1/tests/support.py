@@ -226,6 +226,7 @@ class FileBackedAnchor:
                                    sort_keys=True, separators=(",", ":")) + "\n")
                 f.flush(); os.fsync(f.fileno())
             os.replace(str(tmp), str(self._path))
+            self._fsync_parent_directory()
             return True
 
     def advance(self, expected_generation, expected_sha256, new_sha256):
@@ -243,7 +244,28 @@ class FileBackedAnchor:
                                    sort_keys=True, separators=(",", ":")) + "\n")
                 f.flush(); os.fsync(f.fileno())
             os.replace(str(tmp), str(self._path))
+            self._fsync_parent_directory()
             return True
+
+    def _fsync_parent_directory(self):
+        """fsync the parent directory after atomic replacement so the rename is durable.
+
+        Follows the same pattern used by the production checkpoint writer in
+        evidence_interface/replay.py (_write_checkpoint).
+        """
+        try:
+            fd = os.open(str(self._path.parent), os.O_RDONLY)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+        except OSError:
+            # Directory fsync is best-effort on some platforms/filesystems.
+            # Failure here does not mean the replacement itself failed: the
+            # atomic os.replace() already completed and the file is durable
+            # via the preceding file fsync. The directory entry update is the
+            # only thing that may not survive a power loss.
+            pass
 
 
 def registry(*, allow_synthetic_a=False, ages=None, broker_origin_required=False):
