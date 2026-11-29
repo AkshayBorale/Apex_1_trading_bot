@@ -3,10 +3,11 @@ import shutil
 import sqlite3
 import tempfile
 import threading
+from datetime import timedelta
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from evidence_interface.enums import FailureCode
+from evidence_interface.enums import FailureCode, Surface
 from evidence_interface.replay import RecoveryRequired, ReplayStore
 from evidence_interface.schema import parse_envelope
 from evidence_interface.policy import reference_policy
@@ -37,8 +38,9 @@ def submit(store, item):
     wire = canonical_json(envelope_to_mapping(item))
     result = validate_and_consume_evidence(wire,
         expected_identity=expected(kind=item.evidence_type),
-        policy_registry=registry(), policy_version="offline-synthetic-v1",
-        replay_store=store, trust_material=trust, now=NOW)
+        policy_registry=registry(ages={surface.value: 3600 for surface in Surface}),
+        policy_version="offline-synthetic-v1", replay_store=store,
+        trust_material=trust, now=NOW + timedelta(minutes=10, microseconds=item.sequence_number))
     class Submission:
         accepted = result.accepted
         failure = next(iter(result.failed_checks), None)
@@ -60,6 +62,14 @@ class ReplayStoreTests(unittest.TestCase):
     def tearDown(self): self.temp.cleanup()
 
     def store(self): return synthetic_ready(ReplayStore.initialize_synthetic_test_store(self.db, self.cp, anchor=self.anchor))
+
+    def test_public_consume_fails_closed_without_persisting(self):
+        store = self.store()
+        item = envelope()
+        result = store.consume(item, validated_at="2026-01-05T12:00:00.000000Z")
+        self.assertFalse(result.accepted)
+        self.assertEqual(result.failure, FailureCode.INVALID_CONFIGURATION)
+        self.assertEqual(store.high_watermark(stream_identity(item)), 0)
 
     def test_missing_database_or_checkpoint_is_recovery_required(self):
         with self.assertRaises(RecoveryRequired): ReplayStore(self.db, self.cp, anchor=self.anchor)
