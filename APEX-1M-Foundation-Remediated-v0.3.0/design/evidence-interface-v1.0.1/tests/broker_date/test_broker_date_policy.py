@@ -6,15 +6,16 @@ from datetime import date, datetime, timezone
 from evidence_interface.enums import FailureCode
 from evidence_interface.models import BrokerDateContext, HistoricalQueryAuthorization
 from evidence_interface.validation import validate_evidence
-from tests.support import NOW, create_test_keys, expected, initial_prior, make_mapping, registry, seal
+from tests.support import NOW, create_test_keys, expected, initial_prior, make_mapping, registry, seal, set_test_clock
 
 
 class BrokerDatePolicyTests(unittest.TestCase):
     def validate(self,mapping,kind,ident=None,context=None,now=NOW):
+        set_test_clock(now)
         _,_,trust=create_test_keys()
         return validate_evidence(seal(mapping),expected_identity=ident or expected(kind),policy_registry=registry(),
             policy_version="offline-synthetic-v1",prior_state=initial_prior(kind),trust_material=trust,
-            now=now,broker_date_context=context)
+            broker_date_context=context)
 
     def test_current_date_match_passes_and_any_previous_day_fails(self):
         m=make_mapping("account_snapshot")
@@ -88,9 +89,10 @@ class BrokerDatePolicyTests(unittest.TestCase):
         now=datetime(2026,1,1,0,30,tzinfo=timezone.utc)
         from tests.unit.test_completeness import finish
         _,_,trust=create_test_keys()
+        set_test_clock(now)
         result=validate_evidence(finish(m),expected_identity=ident,policy_registry=registry(),
             policy_version="offline-synthetic-v1",prior_state=initial_prior(),trust_material=trust,
-            now=now,broker_date_context=context)
+            broker_date_context=context)
         self.assertTrue(result.accepted,result.failed_checks)
 
 
