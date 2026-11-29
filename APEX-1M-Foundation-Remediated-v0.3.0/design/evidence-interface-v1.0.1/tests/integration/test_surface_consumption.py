@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from evidence_interface.enums import FailureCode, Outcome
 from evidence_interface.schema import parse_envelope
 from evidence_interface.validation import validate_bundle, validate_evidence
-from tests.support import NOW, MemoryAnchor, create_test_keys, expected, initial_prior, make_mapping, registry, seal, synthetic_ready
+from tests.support import NOW, MemoryAnchor, create_test_keys, expected, initial_prior, make_mapping, registry, seal, synthetic_ready, set_test_clock
 from evidence_interface.replay import ReplayStore
 from evidence_interface.validation import validate_and_consume_evidence
 
@@ -21,7 +21,7 @@ class SurfaceConsumptionTests(unittest.TestCase):
     def check(self, kind, mapping=None, expected_context=None):
         raw = seal(mapping or make_mapping(kind))
         return validate_evidence(raw, expected_identity=expected_context or expected(kind),
-            policy_registry=self.policies, policy_version="offline-synthetic-v1", prior_state=initial_prior(kind), trust_material=self.trust, now=NOW)
+            policy_registry=self.policies, policy_version="offline-synthetic-v1", prior_state=initial_prior(kind), trust_material=self.trust)
 
     def test_each_required_surface_validates_its_own_schema_and_freshness(self):
         for kind in ("account_snapshot", "position_snapshot", "deal_history", "market_tick", "completed_m1_bar", "symbol_properties", "fx_conversion"):
@@ -110,9 +110,10 @@ class SurfaceConsumptionTests(unittest.TestCase):
             m=make_mapping(sequence=2,capture_id="capture-2"); m["capture_timestamp"]=m["source_timestamp"]="2026-01-05T12:00:01.000000Z"; m["payload"]["equity"]="1001.00"
             second=seal(m)
             later=datetime(2026,1,5,12,0,1,tzinfo=timezone.utc)
+            set_test_clock(later)
             next_result=validate_and_consume_evidence(second, expected_identity=expected(capture="capture-2"),
                 policy_registry=self.policies, policy_version="offline-synthetic-v1", replay_store=store,
-                trust_material=self.trust, now=later)
+                trust_material=self.trust)
             self.assertTrue(next_result.accepted, next_result.failed_checks)
 
 
