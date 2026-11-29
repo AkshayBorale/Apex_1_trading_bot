@@ -212,13 +212,41 @@ New coverage added:
 
 All suites verified offline against commit `7aa0ba47d626822365aa212b6400dfcecd48c60f`.
 
+### 7.6 Latest verification evidence (Work Order 006)
+
+Implementation commit: `5edabf2866b477b4cec25459b20182b0903b8cce`.
+
+- Evidence-interface v1.0.1 tests: 304 passed (+8 since Work Order 005: SQL parsing hardening tests)
+- Application tests: 740 passed (no regression).
+- Python compilation: PASS (58 files, 0 errors).
+- Application static audit: PASS (0 findings).
+- Evidence-interface offline boundary audit: PASS (0 findings).
+- Targeted mutation probes: 19/21 detected (2 pre-existing INVALID_MUTATION probes).
+
+New coverage added:
+
+- `_verify_check_constraints_semantics()`: CHECK constraint extraction replaced
+  with a character-by-character SQL scanner that tracks state (normal code,
+  single-quoted string, double-quoted identifier, block comment, line comment).
+  CHECK-like text inside SQL string literals, comments, or quoted identifiers
+  is no longer mistaken for a real constraint. Only actual CHECK expressions
+  in SQL code are extracted and compared against the canonical form
+  `singleton = 1`.
+- Added `_extract_check_expressions()` and `_get_table_sql()` helper methods.
+- SQL parsing hardening regression tests: CHECK text in DEFAULT string,
+  block comment, line comment, quoted identifier, whitespace/case variations,
+  nested parentheses, DEFAULT plus weakened CHECK combinations; plus state
+  immutability tests for rejected SQL parsing cases.
+
+All suites verified offline against commit `5edabf2866b477b4cec25459b20182b0903b8cce`.
+
 ## 8. Remaining acceptance steps
 
 1. Run the documented read-only checks on the actual Oracle VPS.
 2. Review the actual Chrony source configuration and approve the exact `APEX_TRUSTED_NTS_SOURCES` allowlist.
 3. Obtain owner approval for loopback-only `authdata` monitoring access; do not change host services as part of this code PR.
 4. Integrate `install_host_clock_from_environment()` into the eventual trusted service bootstrap and prove it executes before any validation/recovery API.
-5. Give the code and this design to Claude for independent security review; require file/line-specific findings and testable exploit scenarios.
+5. Give the code and this design to an independent security reviewer; require file/line-specific findings and testable exploit scenarios.
 6. Resolve every valid finding and run exact-HEAD CI again.
 7. Only then decide whether F-7 can be accepted for the target deployment.
 
