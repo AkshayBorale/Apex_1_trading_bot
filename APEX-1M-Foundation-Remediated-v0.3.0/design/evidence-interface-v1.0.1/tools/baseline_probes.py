@@ -1,5 +1,14 @@
 #!/usr/bin/env python3
-"""Run v1.0.0 unchanged in a disposable copy and reproduce R-01..R-06."""
+"""OBSOLETE HISTORICAL PROBE — NOT CURRENT TESTS.
+
+This developer-only script reproduces vulnerabilities in the frozen v1.0.0
+baseline. Its embedded R04 probes intentionally assert the old direct-write
+ReplayStore.consume() behavior. Do not use these expectations for current code,
+do not run this as a pytest module, and do not package it as a runtime component.
+Use the v1.0.1 regression suite and tools/mutation_checks.py for current checks.
+"""
+__test__ = False
+
 import json
 import os
 from pathlib import Path
