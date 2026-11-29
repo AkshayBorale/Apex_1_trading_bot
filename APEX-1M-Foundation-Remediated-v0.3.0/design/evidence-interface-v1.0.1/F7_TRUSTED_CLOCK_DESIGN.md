@@ -240,6 +240,32 @@ New coverage added:
 
 All suites verified offline against commit `5edabf2866b477b4cec25459b20182b0903b8cce`.
 
+### 7.7 Latest verification evidence (Work Order 007)
+
+Implementation commit: `cce4916bf3d5c0347575283f888a0618e47da67b`.
+
+- Evidence-interface v1.0.1 tests: 310 passed (+6 since Work Order 006: SQL identifier-quoting hardening tests)
+- Application tests: 740 passed (no regression).
+- Python compilation: PASS (58 files, 0 errors).
+- Application static audit: PASS (0 findings).
+- Evidence-interface offline boundary audit: PASS (0 findings).
+- Targeted mutation probes: 19/21 detected (2 pre-existing INVALID_MUTATION probes).
+
+New coverage added:
+
+- `_extract_check_expressions()`: SQL scanner extended with BACKTICK_QUOTE
+  and BRACKET_QUOTE states so CHECK-like text inside backtick-quoted
+  (`` `identifier` ``) and bracket-quoted ([identifier]) identifiers is
+  not mistaken for an actual CHECK constraint. CHECK text inside quoted
+  identifiers is now correctly skipped.
+- SQL identifier-quoting hardening regression tests: CHECK text inside
+  backtick-quoted constraint names (reject), CHECK text inside
+  bracket-quoted constraint names (reject), real CHECK with backtick-quoted
+  identifier (accept), real CHECK with bracket-quoted identifier (accept),
+  plus state immutability tests for rejected SQL parsing cases.
+
+All suites verified offline against commit `cce4916bf3d5c0347575283f888a0618e47da67b`.
+
 ## 8. Remaining acceptance steps
 
 1. Run the documented read-only checks on the actual Oracle VPS.
