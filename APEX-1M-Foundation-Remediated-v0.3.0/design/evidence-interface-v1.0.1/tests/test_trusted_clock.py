@@ -38,7 +38,7 @@ class FakeChrony:
 
 
 def build_clock(monkeypatch, fake, wall_values=None, mono_values=None):
-    wall_values = iter(wall_values or [1_767_600_000_000_000_000] * 10)
+    wall_values = iter(wall_values or [1_767_600_000_000_000_000 + 1_000_000_000 * i for i in range(20)])
     mono_values = iter(mono_values or [1_000_000_000 * i for i in range(10)])
     monkeypatch.setattr(clock_module.subprocess, "run", fake)
     monkeypatch.setattr(clock_module.time, "time_ns", lambda: next(wall_values))
@@ -70,7 +70,9 @@ def test_healthy_nts_source_returns_bounded_sample_and_uses_loopback_only(monkey
         ({"sources": SOURCES.replace("15   -10us", "3m  -10us")}, "CHRONY_SOURCE_STALE_OR_UNREACHABLE"),
         ({"tracking": TRACKING.replace("0.000006523", "1.000006523")}, "CHRONY_SYSTEM_OFFSET_EXCEEDED"),
         ({"authdata": AUTHDATA.replace("NTS", "-")}, "CHRONY_SELECTED_SOURCE_NOT_NTS_AUTHENTICATED"),
-        ({"authdata": AUTHDATA.replace("NTS     6", "NTS     0")}, "CHRONY_SELECTED_SOURCE_NOT_NTS_AUTHENTICATED"),
+        ({"authdata": AUTHDATA.replace("NTS", "-")}, "CHRONY_SELECTED_SOURCE_NOT_NTS_AUTHENTICATED"),
+        ({"authdata": AUTHDATA.replace("8   64", "0   64")}, "CHRONY_SELECTED_SOURCE_NOT_NTS_AUTHENTICATED"),
+        ({"authdata": AUTHDATA.replace("0    0    8", "0    1    8")}, "CHRONY_SELECTED_SOURCE_NOT_NTS_AUTHENTICATED"),
     ],
 )
 def test_unhealthy_or_untrusted_chrony_state_fails_closed(monkeypatch, changes, reason):
@@ -94,6 +96,12 @@ def test_wall_clock_discontinuity_latches_until_explicit_recovery(monkeypatch):
         1_767_600_010_000_000_000,
         1_767_600_002_000_000_000,
         1_767_600_003_000_000_000,
+    ]
+    wall = [
+        1_767_600_000_000_000_000, 1_767_600_001_000_000_000,
+        1_767_600_001_000_000_000, 1_767_600_011_000_000_000,
+        1_767_600_002_000_000_000, 1_767_600_003_000_000_000,
+        1_767_600_003_500_000_000, 1_767_600_004_000_000_000,
     ]
     mono = [1_000_000_000, 2_000_000_000, 3_000_000_000, 4_000_000_000,
             5_000_000_000, 6_000_000_000, 6_500_000_000, 7_000_000_000]
@@ -157,3 +165,11 @@ def test_host_bootstrap_requires_explicit_allowlist_and_installs_once(monkeypatc
     assert isinstance(clock_module._CLOCK_AUTHORITY, ChronyNTSClock)
     with pytest.raises(ClockFault, match="CLOCK_AUTHORITY_ALREADY_INSTALLED"):
         install_host_clock_from_environment()
+
+
+
+def test_nts_first_key_id_zero_is_valid_when_authentication_state_is_healthy(monkeypatch):
+    authdata = AUTHDATA.replace("NTS     6", "NTS     0")
+    clock = build_clock(monkeypatch, FakeChrony(authdata=authdata))
+    sample = clock.sample()
+    assert sample.source_id == SOURCE
