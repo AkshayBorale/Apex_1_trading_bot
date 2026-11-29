@@ -62,7 +62,7 @@ See `CHRONY_NTS_DEPLOYMENT_REQUIREMENTS.md` for read-only verification commands 
 
 The package trusts code executing inside its own process. Python private functions and module state are not privilege boundaries. Do not expose the validator/replay store to untrusted plugins, dynamically loaded code, or callers sharing the process. If hostile same-process code is in scope, move validation and persistence behind a separate OS process with authenticated IPC.
 
-The host adapter is implemented, and the public caller-clock path is removed, but the package still has no production ingestion/service deployment integration. Offline tests do not prove that the Oracle VPS is configured correctly. F-7 is therefore **code-level mitigated, production deployment not yet accepted**.
+The host adapter is implemented, and the public caller-clock path is removed, but the package still has no production ingestion/service deployment integration. Offline tests do not prove that the Oracle VPS is configured correctly. F-7 is therefore **public-API code-level mitigated, production deployment not yet accepted**.
 
 ## 7. Verification evidence
 
