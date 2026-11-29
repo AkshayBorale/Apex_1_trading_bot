@@ -45,7 +45,8 @@ result={"source_zip":str(ZIP.relative_to(REPO)),"source_zip_sha256":before[str(Z
         "repository_baseline_files_unchanged":all_before==all_after,"repository_baseline_count":len(available_baseline),"repository_baseline_missing_private_paths":missing_baseline,
         "disposable_copy_report_was_modified":captured["copied_report_sha256_before"]!=captured["copied_report_sha256_after"],
         "temporary_directory_removed":not temp_root.exists(),"test":captured}
-out=ROOT/"reports/HISTORICAL_V012_ISOLATION.json"
+out=Path(os.environ.get("APEX_HISTORICAL_REPORT_PATH", str(ROOT/"reports/HISTORICAL_V012_ISOLATION.json")))
+out.parent.mkdir(parents=True, exist_ok=True)
 out.write_text(json.dumps(result,indent=2,sort_keys=True)+"\n",encoding="utf-8")
 print(json.dumps({"test_exit":proc.returncode,"test_output":proc.stdout,"originals_unchanged":before==after,
     "repository_baseline_files_unchanged":all_before==all_after,"repository_baseline_missing_private_paths":missing_baseline,"disposable_copy_report_was_modified":captured["copied_report_sha256_before"]!=captured["copied_report_sha256_after"],
