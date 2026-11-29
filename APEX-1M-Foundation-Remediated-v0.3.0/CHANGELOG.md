@@ -5,7 +5,7 @@
 - Corrected replay test submissions to use the validated ingestion API with the expected capture identity and preserve the full validation failure set.
 - Added synthetic regressions for forged Ed25519 signatures, unknown signing key IDs, invalid HMAC, D_CALLER evidence, untrusted collector identity, and a valid signed control. Each checks the replay high-watermark.
 - Migrated the manual volume-boundary test to the validated ingestion path.
-- Added the v1.0.1 evidence-interface test suite to the offline GitHub Actions workflow. Test status is pending exact-commit CI; no pass claim is made here.
+- Added the v1.0.1 evidence-interface test suite to the offline GitHub Actions workflow. Exact-commit GitHub Actions run `46208802806` on source commit `7c5d639d6e4c3b87d17ccb2bc901a66b71f8a1b7` passed: application suite 740/740 and evidence-interface suite 119/119, plus compileall and offline runtime-boundary audit. The later release-candidate job was interrupted by a documentation push; no release or G1 approval is claimed.
 - SHADOW_SIM-only remains unchanged. G1 remains BLOCKED; Phase 2.3 remains NOT AUTHORIZED.
 
 # Changelog
