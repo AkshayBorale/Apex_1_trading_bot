@@ -1,3 +1,13 @@
+## INT-001 shadow simulation pipeline — 2026-11-30
+
+- Added `app/pipeline/` orchestration package: `orchestrator.py`, `models.py`, `errors.py`, `config.py`, `approval.py`, `__init__.py` — thin offline Market Data → Strategy → synthetic research approval → Trade Simulation → reporting layer; SHADOW_SIM only, no fallback.
+- Added `tests/pipeline/` suite (30 tests, 4 pre-existing skips): orchestrator wiring and identity chain, rejection matrix, determinism, Foundation DB isolation, execution-mode enforcement.
+- No component API altered; `app/db.py`, `app/risk_engine.py`, `app/config.py`, `app/models.py`, `app/symbol_validator.py`, `app/market_data/*`, `app/strategy/*`, `app/simulation/*` unchanged.
+- Zero broker/MT5/XM/network/order-submission code; pipeline never imports `app.risk_engine` or `app.db`; `OPERATIONAL_FOUNDATION` never issued; no new database tables.
+- Full suite: 770 passed, 4 skipped; compileall clean; `tools/static_audit.py` PASS (86 modules).
+- Deterministic replay and Foundation DB isolation verified with recorded evidence (`INT001_REPLAY_DETERMINISM_REPORT.md`, `INT001_DATABASE_ISOLATION_REPORT.md`).
+- SHADOW_SIM-only unchanged. G1 remains BLOCKED; Phase 2.3 remains NOT AUTHORIZED. Acceptance pending project lead review; no commit made on `feature/int001-shadow-pipeline`.
+
 ## R-1 remediation follow-up — 2026-11-29
 
 - Removed the importable replay-persistence sentinel after independent review demonstrated it could be imported by any same-process module and used to persist forged evidence.
