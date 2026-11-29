@@ -862,9 +862,8 @@ def _build_schema_variant_store(tmp_path, records_ddl_override=None,
 def test_schema_wrong_column_type_rejected(tmp_path):
     """records with sequence as TEXT instead of INTEGER must fail closed.
 
-    Current behavior: _verify_legacy_schema() only checks column NAMES, so
-    wrong column types pass schema recognition and migration proceeds.
-    This test documents the current (non-fail-closed) behavior; see finding D-04.
+    Production fix: _verify_legacy_schema() now validates column types, so
+    wrong column types are rejected before migration.
     """
     db, cp, anchor = _build_schema_variant_store(
         tmp_path,
@@ -877,19 +876,21 @@ def test_schema_wrong_column_type_rejected(tmp_path):
             UNIQUE(stream_id, sequence), UNIQUE(stream_id, evidence_id),
             UNIQUE(stream_id, capture_id));
         """)
-    store = ReplayStore(db, cp, anchor=anchor)
-    hwm = store.high_watermark("broker|server|account|-|-|account_snapshot")
-    # Wrong column types are NOT rejected by _verify_legacy_schema() (finding D-04).
-    # Migration proceeds; MAX(sequence) returns '1' as text when sequence is TEXT.
-    assert hwm in (1, "1")
+    with pytest.raises(RecoveryRequired):
+        ReplayStore(db, cp, anchor=anchor)
+    # Schema and state must be unchanged.
+    assert _legacy_columns(db) == {
+        "stream_id", "sequence", "evidence_id", "capture_id",
+        "content_hash", "payload_sha256", "capture_timestamp",
+        "broker_trade_date", "validation_timestamp",
+    }
 
 
 def test_schema_missing_notnull_rejected(tmp_path):
     """records missing NOT NULL on stream_id must fail closed.
 
-    Current behavior: _verify_legacy_schema() only checks column NAMES, so
-    missing NOT NULL constraints pass schema recognition and migration proceeds.
-    This test documents the current (non-fail-closed) behavior; see finding D-04.
+    Production fix: _verify_legacy_schema() now validates NOT NULL
+    constraints, so missing NOT NULL is rejected before migration.
     """
     db, cp, anchor = _build_schema_variant_store(
         tmp_path,
@@ -902,17 +903,20 @@ def test_schema_missing_notnull_rejected(tmp_path):
             UNIQUE(stream_id, sequence), UNIQUE(stream_id, evidence_id),
             UNIQUE(stream_id, capture_id));
         """)
-    store = ReplayStore(db, cp, anchor=anchor)
-    assert store.high_watermark(
-        "broker|server|account|-|-|account_snapshot") == 1
+    with pytest.raises(RecoveryRequired):
+        ReplayStore(db, cp, anchor=anchor)
+    assert _legacy_columns(db) == {
+        "stream_id", "sequence", "evidence_id", "capture_id",
+        "content_hash", "payload_sha256", "capture_timestamp",
+        "broker_trade_date", "validation_timestamp",
+    }
 
 
 def test_schema_missing_unique_rejected(tmp_path):
     """records missing UNIQUE(stream_id, evidence_id) must fail closed.
 
-    Current behavior: _verify_legacy_schema() only checks column NAMES, so
-    missing UNIQUE constraints pass schema recognition and migration proceeds.
-    This test documents the current (non-fail-closed) behavior; see finding D-04.
+    Production fix: _verify_legacy_schema() now validates UNIQUE constraint
+    column sets, so missing UNIQUE is rejected before migration.
     """
     db, cp, anchor = _build_schema_variant_store(
         tmp_path,
@@ -924,18 +928,20 @@ def test_schema_missing_unique_rejected(tmp_path):
             broker_trade_date TEXT NOT NULL, validation_timestamp TEXT NOT NULL,
             UNIQUE(stream_id, sequence), UNIQUE(stream_id, capture_id));
         """)
-    store = ReplayStore(db, cp, anchor=anchor)
-    assert store.high_watermark(
-        "broker|server|account|-|-|account_snapshot") == 1
+    with pytest.raises(RecoveryRequired):
+        ReplayStore(db, cp, anchor=anchor)
+    assert _legacy_columns(db) == {
+        "stream_id", "sequence", "evidence_id", "capture_id",
+        "content_hash", "payload_sha256", "capture_timestamp",
+        "broker_trade_date", "validation_timestamp",
+    }
 
 
 def test_schema_wrong_unique_columns_rejected(tmp_path):
     """records with UNIQUE on wrong columns must fail closed.
 
-    Current behavior: _verify_legacy_schema() only checks column NAMES, so
-    UNIQUE constraints on wrong columns pass schema recognition and migration
-    proceeds. This test documents the current (non-fail-closed) behavior;
-    see finding D-04.
+    Production fix: _verify_legacy_schema() now validates UNIQUE constraint
+    target columns, so UNIQUE on wrong columns is rejected before migration.
     """
     db, cp, anchor = _build_schema_variant_store(
         tmp_path,
@@ -948,23 +954,25 @@ def test_schema_wrong_unique_columns_rejected(tmp_path):
             UNIQUE(stream_id), UNIQUE(evidence_id),
             UNIQUE(stream_id, capture_id));
         """)
-    store = ReplayStore(db, cp, anchor=anchor)
-    assert store.high_watermark(
-        "broker|server|account|-|-|account_snapshot") == 1
+    with pytest.raises(RecoveryRequired):
+        ReplayStore(db, cp, anchor=anchor)
+    assert _legacy_columns(db) == {
+        "stream_id", "sequence", "evidence_id", "capture_id",
+        "content_hash", "payload_sha256", "capture_timestamp",
+        "broker_trade_date", "validation_timestamp",
+    }
 
 
 def test_schema_missing_check_rejected(tmp_path):
     """recovery_state missing CHECK(singleton=1) must fail closed.
 
-    Current behavior: _verify_legacy_schema() does not check CHECK constraints,
-    so missing CHECK passes schema recognition and migration proceeds.
-    This test documents the current (non-fail-closed) behavior; see finding D-04.
+    Production fix: _verify_legacy_schema() now validates CHECK constraints,
+    so missing CHECK is rejected before migration.
     """
     db, cp, anchor = _build_schema_variant_store(
         tmp_path,
         recovery_state_ddl_override="""
           CREATE TABLE recovery_state(singleton INTEGER PRIMARY KEY, state TEXT NOT NULL, generation INTEGER NOT NULL, proof_sha256 TEXT, proof_highwater INTEGER NOT NULL, transition_id TEXT);
         """)
-    store = ReplayStore(db, cp, anchor=anchor)
-    assert store.high_watermark(
-        "broker|server|account|-|-|account_snapshot") == 1
+    with pytest.raises(RecoveryRequired):
+        ReplayStore(db, cp, anchor=anchor)

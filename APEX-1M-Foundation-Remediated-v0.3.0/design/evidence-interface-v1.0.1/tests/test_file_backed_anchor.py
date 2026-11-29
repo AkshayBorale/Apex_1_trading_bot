@@ -20,7 +20,8 @@ from unittest.mock import patch, call
 
 import pytest
 
-from tests.support import FileBackedAnchor, AnchorState
+from tests.support import FileBackedAnchor, AnchorDurabilityError, AnchorState
+from evidence_interface.replay import RecoveryRequired
 
 _orig_replace = os.replace
 _orig_fsync = os.fsync
@@ -350,3 +351,151 @@ def test_anchor_survives_reopen():
         anchor2 = FileBackedAnchor(path)
         state = anchor2.read()
         assert state == AnchorState(1, "b" * 64)
+
+
+# ---------------------------------------------------------------------------
+# Directory-fsync failure handling
+# ---------------------------------------------------------------------------
+
+def _fsync_fails_on_second_call():
+    """Return an os.fsync mock that fails on the second call (directory fsync).
+
+    The first call (file fsync before replace) succeeds; the second call
+    (directory fsync after replace) raises OSError. This simulates the
+    rename-completed/directory-fsync-failed state.
+    """
+    calls = []
+
+    def fake_fsync(fd):
+        calls.append(fd)
+        if len(calls) >= 2:
+            raise OSError("directory fsync failed")
+        _orig_fsync(fd)
+
+    return fake_fsync
+
+
+def test_initialize_directory_fsync_failure_raises():
+    """initialize() raises AnchorDurabilityError when directory fsync fails.
+
+    os.replace() has already occurred, so the anchor file is visible, but
+    durability is unconfirmed. Fail closed: do not report success.
+    """
+    with tempfile.TemporaryDirectory() as td:
+        path = Path(td) / "anchor.json"
+        anchor = FileBackedAnchor(path)
+
+        with patch("os.fsync", side_effect=_fsync_fails_on_second_call()):
+            with pytest.raises(AnchorDurabilityError) as exc_info:
+                anchor.initialize("a" * 64)
+
+        # The error carries context about the anchor and operation.
+        assert exc_info.value.path == str(path)
+        assert exc_info.value.operation == "directory_fsync"
+        assert isinstance(exc_info.value, RecoveryRequired)
+
+        # The file is visible (replace happened) and contains valid content.
+        assert path.exists()
+        data = json.loads(path.read_text(encoding="utf-8"))
+        assert data == {"generation": 0, "database_sha256": "a" * 64}
+
+        # Reopening reads the visible state, but durability is uncertain.
+        state = anchor.read()
+        assert state == AnchorState(0, "a" * 64)
+
+
+def test_advance_directory_fsync_failure_raises():
+    """advance() raises AnchorDurabilityError when directory fsync fails.
+
+    os.replace() has already occurred, so the anchor file has the new
+    generation/digest, but durability is unconfirmed. Fail closed.
+    """
+    with tempfile.TemporaryDirectory() as td:
+        path = Path(td) / "anchor.json"
+        anchor = FileBackedAnchor(path)
+        assert anchor.initialize("a" * 64)
+
+        with patch("os.fsync", side_effect=_fsync_fails_on_second_call()):
+            with pytest.raises(AnchorDurabilityError) as exc_info:
+                anchor.advance(0, "a" * 64, "b" * 64)
+
+        assert exc_info.value.path == str(path)
+        assert exc_info.value.operation == "directory_fsync"
+
+        # The file is visible with the new content (replace happened).
+        data = json.loads(path.read_text(encoding="utf-8"))
+        assert data == {"generation": 1, "database_sha256": "b" * 64}
+
+        # Reopening reads the new state.
+        state = anchor.read()
+        assert state == AnchorState(1, "b" * 64)
+
+
+def test_initialize_directory_fsync_failure_no_false_success():
+    """initialize() must not return True when directory fsync fails.
+
+    Even though os.replace() completed, returning True would falsely
+    claim durability.
+    """
+    with tempfile.TemporaryDirectory() as td:
+        path = Path(td) / "anchor.json"
+        anchor = FileBackedAnchor(path)
+
+        with patch("os.fsync", side_effect=_fsync_fails_on_second_call()):
+            with pytest.raises(AnchorDurabilityError):
+                anchor.initialize("a" * 64)
+
+        # A subsequent initialize() sees the file exists and returns False
+        # (not True), because initialize() checks existence first.
+        assert anchor.initialize("a" * 64) is False
+
+
+def test_advance_directory_fsync_failure_no_blind_retry():
+    """advance() must not blindly succeed on retry after directory fsync failure.
+
+    The anchor file already has the new generation. Retrying with the old
+    expected_generation fails CAS (safe). Retrying with the new generation
+    would proceed, but the caller must explicitly verify state first.
+    """
+    with tempfile.TemporaryDirectory() as td:
+        path = Path(td) / "anchor.json"
+        anchor = FileBackedAnchor(path)
+        assert anchor.initialize("a" * 64)
+
+        # First advance: directory fsync fails after replace.
+        with patch("os.fsync", side_effect=_fsync_fails_on_second_call()):
+            with pytest.raises(AnchorDurabilityError):
+                anchor.advance(0, "a" * 64, "b" * 64)
+
+        # File now has generation 1, digest b*64.
+        state = anchor.read()
+        assert state == AnchorState(1, "b" * 64)
+
+        # Retry with stale generation: CAS fails (safe, no double-advance).
+        assert anchor.advance(0, "a" * 64, "c" * 64) is False
+        state = anchor.read()
+        assert state == AnchorState(1, "b" * 64)
+
+        # Retry with current generation: succeeds (caller explicitly verified).
+        assert anchor.advance(1, "b" * 64, "c" * 64) is True
+        state = anchor.read()
+        assert state == AnchorState(2, "c" * 64)
+
+
+def test_normal_operation_reports_success_only_after_all_durability_steps():
+    """Normal initialize/advance succeeds only when all durability steps pass.
+
+    File fsync, atomic replace, and directory fsync all succeed.
+    """
+    with tempfile.TemporaryDirectory() as td:
+        path = Path(td) / "anchor.json"
+        anchor = FileBackedAnchor(path)
+
+        # All fsync calls succeed.
+        assert anchor.initialize("a" * 64) is True
+        assert anchor.advance(0, "a" * 64, "b" * 64) is True
+        assert anchor.advance(1, "b" * 64, "c" * 64) is True
+
+        data = json.loads(path.read_text(encoding="utf-8"))
+        assert data == {"generation": 2, "database_sha256": "c" * 64}
+        assert anchor.read() == AnchorState(2, "c" * 64)

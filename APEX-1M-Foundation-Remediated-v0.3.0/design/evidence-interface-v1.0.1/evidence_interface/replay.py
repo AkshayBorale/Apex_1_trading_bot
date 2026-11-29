@@ -293,8 +293,9 @@ class ReplayStore:
         """Verify the store has a recognizable legacy schema before migration.
 
         Refuses ambiguous, partial, or unexpected schemas (fail closed).
-        A table is not treated as a valid legacy store merely because the
-        provenance columns are absent.
+        Validates column names, types, NOT NULL, primary keys, UNIQUE
+        constraints, and CHECK constraints against the authoritative legacy
+        schema definition used by the pre-provenance store format.
         """
         tables = {row[0] for row in conn.execute(
             "SELECT name FROM sqlite_master WHERE type='table'"
@@ -303,20 +304,149 @@ class ReplayStore:
         if not required <= tables:
             raise RecoveryRequired("legacy schema missing required tables")
 
-        columns = {row[1] for row in conn.execute("PRAGMA table_info(records)").fetchall()}
-        legacy_columns = {
-            "stream_id", "sequence", "evidence_id", "capture_id",
-            "content_hash", "payload_sha256", "capture_timestamp",
-            "broker_trade_date", "validation_timestamp",
-        }
-        if columns != legacy_columns:
-            raise RecoveryRequired(
-                "unrecognized records schema; refusing to migrate")
+        # --- records table: legacy 9-column schema ---
+        self._verify_table_structure(conn, "records", {
+            "stream_id": ("TEXT", True, False),
+            "sequence": ("INTEGER", True, False),
+            "evidence_id": ("TEXT", True, False),
+            "capture_id": ("TEXT", True, False),
+            "content_hash": ("TEXT", True, False),
+            "payload_sha256": ("TEXT", True, False),
+            "capture_timestamp": ("TEXT", True, False),
+            "broker_trade_date": ("TEXT", True, False),
+            "validation_timestamp": ("TEXT", True, False),
+        }, unique_constraints=[
+            frozenset({"stream_id", "sequence"}),
+            frozenset({"stream_id", "evidence_id"}),
+            frozenset({"stream_id", "capture_id"}),
+        ])
+
+        # --- recovery_state table ---
+        self._verify_table_structure(conn, "recovery_state", {
+            "singleton": ("INTEGER", False, True),
+            "state": ("TEXT", True, False),
+            "generation": ("INTEGER", True, False),
+            "proof_sha256": ("TEXT", False, False),
+            "proof_highwater": ("INTEGER", True, False),
+            "transition_id": ("TEXT", False, False),
+        }, primary_key=["singleton"], check_conditions=["singleton=1"])
+
+        # --- recovery_nonces table ---
+        self._verify_table_structure(conn, "recovery_nonces", {
+            "nonce": ("TEXT", False, True),
+            "permit_id": ("TEXT", True, False),
+            "transition_id": ("TEXT", True, False),
+        }, primary_key=["nonce"], unique_constraints=[
+            frozenset({"permit_id"}),
+        ])
 
         row = conn.execute(
             "SELECT state FROM recovery_state WHERE singleton=1").fetchone()
         if row is None:
             raise RecoveryRequired("recovery state missing")
+
+    def _verify_table_structure(self, conn, table, columns,
+                                primary_key=None, unique_constraints=None,
+                                check_conditions=None):
+        """Verify a table's column names, types, NOT NULL, PK, UNIQUE, CHECK.
+
+        Each entry in ``columns`` maps column name to a tuple of
+        (expected_declared_type, expected_notnull, expected_primary_key).
+        NOT NULL is satisfied either by an explicit NOT NULL constraint or
+        by being a PRIMARY KEY column (SQLite implies NOT NULL for PK).
+        """
+        expected_names = set(columns)
+        actual_rows = conn.execute("PRAGMA table_info(%s)" % table).fetchall()
+        actual_columns = {row[1]: row for row in actual_rows}
+
+        # Column names must match exactly: no missing, no extra columns.
+        if set(actual_columns) != expected_names:
+            raise RecoveryRequired(
+                "legacy %s columns mismatch: expected %s, got %s" % (
+                    table, sorted(expected_names), sorted(actual_columns)))
+
+        for name, (expected_type, expected_notnull, expected_pk) in columns.items():
+            row = actual_columns[name]
+            cid, col_name, col_type, notnull, dflt_value, pk = row
+
+            # Declared type must match (case-insensitive).
+            if col_type.upper() != expected_type.upper():
+                raise RecoveryRequired(
+                    "legacy %s.%s type mismatch: expected %s, got %s" % (
+                        table, name, expected_type, col_type))
+
+            # NOT NULL: explicit flag or implied by PRIMARY KEY.
+            actual_notnull = notnull == 1 or pk > 0
+            expected_notnull_effective = expected_notnull or expected_pk
+            if actual_notnull != expected_notnull_effective:
+                raise RecoveryRequired(
+                    "legacy %s.%s NOT NULL constraint mismatch: "
+                    "expected %s, got %s" % (
+                        table, name, expected_notnull_effective,
+                        actual_notnull))
+
+            # Primary key membership.
+            is_pk = pk > 0
+            expected_is_pk = name in (primary_key or [])
+            if is_pk != expected_is_pk:
+                raise RecoveryRequired(
+                    "legacy %s.%s primary key membership mismatch" % (table, name))
+
+        # Primary key column order (by pk sequence number).
+        if primary_key:
+            pk_rows = [row for row in actual_rows if row[5] > 0]
+            pk_rows.sort(key=lambda r: r[5])
+            pk_columns = [row[1] for row in pk_rows]
+            if pk_columns != list(primary_key):
+                raise RecoveryRequired(
+                    "legacy %s primary key column order mismatch: "
+                    "expected %s, got %s" % (table, list(primary_key), pk_columns))
+
+        # UNIQUE constraint column sets.
+        if unique_constraints is not None:
+            actual_uniques = self._get_unique_constraints(conn, table)
+            if set(actual_uniques) != set(unique_constraints):
+                raise RecoveryRequired(
+                    "legacy %s UNIQUE constraints mismatch: expected %s, got %s" % (
+                        table, [sorted(s) for s in unique_constraints],
+                        [sorted(s) for s in actual_uniques]))
+
+        # CHECK constraints present in the table's CREATE SQL.
+        if check_conditions is not None:
+            sql_row = conn.execute(
+                "SELECT sql FROM sqlite_master WHERE type='table' AND name=?",
+                (table,)).fetchone()
+            if sql_row is None:
+                raise RecoveryRequired(
+                    "legacy %s table definition missing" % table)
+            table_sql = sql_row[0] or ""
+            normalized = " ".join(table_sql.split()).upper()
+            for condition in check_conditions:
+                normalized_condition = " ".join(condition.split()).upper()
+                if normalized_condition not in normalized:
+                    raise RecoveryRequired(
+                        "legacy %s missing CHECK condition: %s" % (table, condition))
+
+    def _get_unique_constraints(self, conn, table):
+        """Return list of frozensets of column names for UNIQUE constraints.
+
+        Uses PRAGMA index_list/index_info, filtering to indexes with
+        origin='u' (created by a UNIQUE constraint) so that indexes created
+        explicitly by CREATE UNIQUE INDEX are not confused with constraint
+        indexes.
+        """
+        indexes = conn.execute("PRAGMA index_list(%s)" % table).fetchall()
+        result = []
+        for idx_row in indexes:
+            idx_name = idx_row[1]
+            is_unique = idx_row[2]
+            origin = idx_row[3] if len(idx_row) > 3 else None
+            if not is_unique or origin != 'u':
+                continue
+            cols = [row[2] for row in conn.execute(
+                "PRAGMA index_info(%s)" % idx_name).fetchall()]
+            result.append(frozenset(cols))
+        return result
 
     def _migrate_clock_provenance(self) -> None:
         """Verify legacy integrity before adding clock provenance columns.

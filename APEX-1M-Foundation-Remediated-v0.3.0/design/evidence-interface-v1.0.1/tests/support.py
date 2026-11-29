@@ -16,6 +16,7 @@ from evidence_interface.policy import PolicyRegistry, make_policy, reference_pol
 from evidence_interface.models import PriorStreamState
 from evidence_interface import clock as trusted_clock_module
 from evidence_interface.clock import ClockSample
+from evidence_interface.replay import RecoveryRequired
 
 NOW_TEXT = "2026-01-05T12:00:00.000000Z"
 START_TEXT = "2026-01-05T11:59:00.000000Z"
@@ -191,6 +192,20 @@ class MemoryAnchor:
             self._state = AnchorState(expected_generation + 1, new_sha256); return True
 
 
+class AnchorDurabilityError(RecoveryRequired):
+    """Raised when an anchor file was replaced but directory durability
+    could not be confirmed. The file is visible at its path but may not
+    survive a power loss because the directory entry update was not fsynced.
+
+    Fail closed: do not report successful durability when the directory
+    fsync failed. The caller must treat the anchor state as uncertain.
+    """
+    def __init__(self, message, path=None, operation=None):
+        super().__init__(message)
+        self.path = path
+        self.operation = operation
+
+
 class FileBackedAnchor:
     """File-backed persistent external monotonic anchor.
 
@@ -252,6 +267,12 @@ class FileBackedAnchor:
 
         Follows the same pattern used by the production checkpoint writer in
         evidence_interface/replay.py (_write_checkpoint).
+
+        Raises:
+            AnchorDurabilityError: if the directory fsync fails after the
+                atomic os.replace() has already occurred. The file is visible
+                but its durability is unconfirmed. Fail closed: do not report
+                successful durability.
         """
         try:
             fd = os.open(str(self._path.parent), os.O_RDONLY)
@@ -259,13 +280,15 @@ class FileBackedAnchor:
                 os.fsync(fd)
             finally:
                 os.close(fd)
-        except OSError:
-            # Directory fsync is best-effort on some platforms/filesystems.
-            # Failure here does not mean the replacement itself failed: the
-            # atomic os.replace() already completed and the file is durable
-            # via the preceding file fsync. The directory entry update is the
-            # only thing that may not survive a power loss.
-            pass
+        except OSError as exc:
+            # The atomic os.replace() already completed and the file content
+            # is durable via the preceding file fsync. However, the directory
+            # entry update may not survive a power loss. Fail closed: do not
+            # report successful durability when directory fsync failed.
+            raise AnchorDurabilityError(
+                "directory fsync failed after anchor replacement; "
+                "durability unconfirmed",
+                path=str(self._path), operation="directory_fsync") from exc
 
 
 def registry(*, allow_synthetic_a=False, ages=None, broker_origin_required=False):
