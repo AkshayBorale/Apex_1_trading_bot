@@ -103,6 +103,29 @@ with tempfile.TemporaryDirectory(prefix="v101-mutations-",dir=str(ROOT/"reports"
     results.append({"mutation":"R06_restored_direct_write","changed_targets":1,"command":" ".join(cmd),"exit_code":run.returncode,
         "detected":run.returncode!=0 and " failed" in run.stdout,"output":run.stdout})
 
+# R-1 mutation: restore direct persistence in the public consume() method.
+    probe=temp/"R1_public_consume_direct_write";probe.mkdir();clone_package(probe)
+    replay=probe/"evidence_interface/replay.py"
+    source=replay.read_text(encoding="utf-8")
+    vulnerable='''    def consume(self, envelope, *, validated_at):
+        """Reject direct persistence; use validate_and_consume_evidence() instead."""
+        return ReplayResult(False, FailureCode.INVALID_CONFIGURATION, "")
+'''
+    restored='''    def consume(self, envelope, *, validated_at):
+        """MUTATION: restore the historical direct-write behavior."""
+        return self._persist_validated(envelope, validated_at=validated_at)
+'''
+    if vulnerable not in source:
+        raise SystemExit("R-1 mutation target not found; refusing to report a skipped mutation")
+    replay.write_text(source.replace(vulnerable,restored,1),encoding="utf-8")
+    cmd=[sys.executable,"-m","pytest","-p","no:cacheprovider","-q",
+         "tests/recovery/test_replay_store.py::ReplayStoreTests::test_public_consume_fails_closed_without_persisting"]
+    run=subprocess.run(cmd,cwd=str(probe),env=dict(os.environ,PYTHONDONTWRITEBYTECODE="1"),
+        text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
+    results.append({"mutation":"R1_public_consume_direct_write","changed_targets":1,
+        "command":" ".join(cmd),"exit_code":run.returncode,
+        "detected":run.returncode!=0 and " failed" in run.stdout,"output":run.stdout})
+
 output={"mutation_count":len(results),"detected_count":sum(bool(x["detected"]) for x in results),"all_detected":bool(results) and all(x["detected"] for x in results),"results":results}
 (ROOT/"reports/MUTATION_RESULTS.json").write_text(json.dumps(output,indent=2,sort_keys=True)+"\n",encoding="utf-8")
 print("Detected %d/%d targeted mutations"%(output["detected_count"],output["mutation_count"]))
