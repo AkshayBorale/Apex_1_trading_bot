@@ -2,6 +2,7 @@
 import base64
 import tempfile
 import unittest
+from unittest.mock import patch
 from dataclasses import replace
 from pathlib import Path
 
@@ -83,6 +84,25 @@ class RecoveryAuthorizationTests(unittest.TestCase):
         for permit,code in ((expired,FailureCode.RECOVERY_PERMIT_EXPIRED),(not_yet,FailureCode.RECOVERY_PERMIT_NOT_YET_VALID),
                             (olddb,FailureCode.RECOVERY_SCOPE_MISMATCH),(oldhigh,FailureCode.RECOVERY_SCOPE_MISMATCH)):
             with self.subTest(code=code): self.assert_rejected_unchanged(permit,expected=code)
+
+
+    def test_recovery_authorization_uses_trusted_clock_and_fails_closed_when_unavailable(self):
+        permit = self.permit()
+        context = recovery_context(self.trust)
+        self.assertFalse(hasattr(context, "validation_time"))
+        old_state = self.store.recovery_state()
+        before_digest = self.store._database_digest()
+        before_checkpoint = self.cp.read_bytes()
+        before_anchor = self.anchor.read()
+        with patch("evidence_interface.clock._CLOCK_AUTHORITY", None):
+            failure = self.store.transition_recovery(
+                RecoveryState.RECOVERY_VERIFIED, permit=permit, authorization=context
+            )
+        self.assertEqual(failure, FailureCode.CLOCK_UNTRUSTED)
+        self.assertEqual(self.state_after_restart(), old_state)
+        self.assertEqual(self.store._database_digest(), before_digest)
+        self.assertEqual(self.cp.read_bytes(), before_checkpoint)
+        self.assertEqual(self.anchor.read(), before_anchor)
 
     def test_trusted_key_cannot_sign_for_another_issuer_even_when_signature_is_valid(self):
         permit=self.permit(issuer="attacker-issuer")
