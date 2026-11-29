@@ -16,7 +16,7 @@ class MalformedInputTests(unittest.TestCase):
 
     def validate(self, data):
         return validate_evidence(data, expected_identity=expected(), policy_registry=self.policy,
-            policy_version="offline-synthetic-v1", prior_state=initial_prior(), trust_material=self.trust, now=NOW)
+            policy_version="offline-synthetic-v1", prior_state=initial_prior(), trust_material=self.trust)
 
     def test_none_strings_numbers_lists_and_nested_objects_never_crash(self):
         for value in (None, "not-json", 17, ["x"], {"unexpected": {"x": 1}}, b"[]"):
