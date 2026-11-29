@@ -7,8 +7,8 @@ from datetime import timedelta
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from evidence_interface.enums import FailureCode, Surface
-from evidence_interface.replay import RecoveryRequired, ReplayResult, ReplayStore
+from evidence_interface.enums import EvidenceClass, FailureCode, Surface
+from evidence_interface.replay import RecoveryRequired, ReplayStore
 from evidence_interface.schema import parse_envelope
 from evidence_interface.policy import reference_policy
 from evidence_interface.canonicalization import canonical_json
@@ -68,6 +68,59 @@ class ReplayStoreTests(unittest.TestCase):
         self.assertEqual(result.failure, FailureCode.INVALID_CONFIGURATION)
         self.assertEqual(store.high_watermark(stream_identity(item)), 0)
 
+
+    def test_r1_provenance_regression_matrix_rejects_without_persisting(self):
+        import base64
+        private, hmac_key, trust = create_test_keys()
+        cases = []
+        signed = make_mapping(evidence_class=EvidenceClass.A_BROKER_CRYPTOGRAPHIC, capture_id="r1-forged-signature")
+        signed_wire = json.loads(seal(signed, signing_private=private))
+        signature = bytearray(base64.b64decode(signed_wire["signature_metadata"]["signature_b64"]))
+        signature[0] ^= 0x01
+        signed_wire["signature_metadata"]["signature_b64"] = base64.b64encode(bytes(signature)).decode("ascii")
+        cases.append(("forged-signature", canonical_json(signed_wire), signed["capture_id"], FailureCode.SIGNATURE_INVALID))
+        unknown = make_mapping(evidence_class=EvidenceClass.A_BROKER_CRYPTOGRAPHIC, capture_id="r1-unknown-key")
+        unknown_wire = json.loads(seal(unknown, signing_private=private))
+        unknown_wire["signature_metadata"]["key_id"] = "unknown-synthetic-key"
+        cases.append(("unknown-key", canonical_json(unknown_wire), unknown["capture_id"], FailureCode.TRUSTED_KEY_MISSING))
+        bad_mac = make_mapping(evidence_class=EvidenceClass.C_LOCAL_HMAC, capture_id="r1-bad-hmac")
+        bad_mac_wire = json.loads(seal(bad_mac, hmac_key=hmac_key))
+        bad_mac_wire["hmac_metadata"]["mac_hex"] = "0" * 64
+        cases.append(("bad-hmac", canonical_json(bad_mac_wire), bad_mac["capture_id"], FailureCode.HMAC_INVALID))
+        caller = make_mapping(evidence_class=EvidenceClass.D_CALLER, capture_id="r1-d-caller")
+        cases.append(("d-caller", seal(caller), caller["capture_id"], FailureCode.UNTRUSTED_EVIDENCE_CLASS))
+        collector = make_mapping(evidence_class=EvidenceClass.B_TRUSTED_LOCAL, capture_id="r1-untrusted-collector")
+        collector["collector_id"] = "attacker-controlled-collector"
+        cases.append(("untrusted-collector", seal(collector), collector["capture_id"], FailureCode.COLLECTOR_MISMATCH))
+        for name, wire, capture, expected_failure in cases:
+            with self.subTest(case=name):
+                store = self.store()
+                result = validate_and_consume_evidence(
+                    wire, expected_identity=expected(kind="account_snapshot", capture=capture),
+                    policy_registry=registry(ages={surface.value: 3600 for surface in Surface}),
+                    policy_version="offline-synthetic-v1", replay_store=store,
+                    trust_material=trust, now=NOW + timedelta(minutes=10))
+                self.assertFalse(result.accepted)
+                self.assertIn(expected_failure, result.failed_checks)
+                parsed, failures = parse_envelope(wire, reference_policy())
+                self.assertIsNotNone(parsed, failures)
+                self.assertEqual(store.high_watermark(stream_identity(parsed)), 0)
+
+    def test_r1_valid_signed_control_persists(self):
+        private, _, trust = create_test_keys()
+        mapping = make_mapping(evidence_class=EvidenceClass.A_BROKER_CRYPTOGRAPHIC, capture_id="r1-valid-control")
+        wire = seal(mapping, signing_private=private)
+        store = self.store()
+        result = validate_and_consume_evidence(
+            wire, expected_identity=expected(kind="account_snapshot", capture=mapping["capture_id"]),
+            policy_registry=registry(ages={surface.value: 3600 for surface in Surface}),
+            policy_version="offline-synthetic-v1", replay_store=store,
+            trust_material=trust, now=NOW + timedelta(minutes=10))
+        self.assertTrue(result.accepted)
+        parsed, failures = parse_envelope(wire, reference_policy())
+        self.assertIsNotNone(parsed, failures)
+        self.assertEqual(store.high_watermark(stream_identity(parsed)), 1)
+
     def test_missing_database_or_checkpoint_is_recovery_required(self):
         with self.assertRaises(RecoveryRequired): ReplayStore(self.db, self.cp, anchor=self.anchor)
         self.store(); self.cp.unlink()
@@ -79,23 +132,23 @@ class ReplayStoreTests(unittest.TestCase):
         reopened = ReplayStore(self.db, self.cp, anchor=self.anchor)
         self.assertEqual(reopened.high_watermark(first.evidence_id and __import__("evidence_interface.sequence", fromlist=["stream_identity"]).stream_identity(first)), 1)
         replay = submit(reopened,first)
-        self.assertFalse(replay.accepted); self.assertEqual(replay.failure, FailureCode.DUPLICATE_EVIDENCE_ID)
+        self.assertFalse(replay.accepted); self.assertIn(FailureCode.DUPLICATE_EVIDENCE_ID, replay.failed_checks)
 
     def test_sequence_gap_and_timestamp_rollback_rejected(self):
         store = self.store(); self.assertTrue(submit(store,envelope()).accepted)
         gap_mapping = make_mapping(sequence=3, capture_id="capture-3"); gap_mapping["payload"]["equity"] = "1001.00"
         gap, _ = parse_envelope(seal(gap_mapping), reference_policy())
-        self.assertEqual(submit(store,gap).failure, FailureCode.SEQUENCE_GAP)
+        self.assertIn(FailureCode.SEQUENCE_GAP, submit(store,gap).failed_checks)
         rollback = envelope(2); m = make_mapping(sequence=2, capture_id="capture-2"); m["evidence_id"] = "ev-2"; m["capture_timestamp"] = m["source_timestamp"] = "2026-01-05T11:59:00.000000Z"; m["payload"]["equity"] = "1002.00"
         rollback, _ = parse_envelope(seal(m), reference_policy())
-        self.assertEqual(submit(store,rollback).failure, FailureCode.SEQUENCE_ROLLBACK)
+        self.assertIn(FailureCode.SEQUENCE_ROLLBACK, submit(store,rollback).failed_checks)
 
     def test_duplicate_id_capture_and_content_rejected(self):
         store = self.store(); first = envelope(); self.assertTrue(submit(store,first).accepted)
         same_id = envelope(2, evidence_id=first.evidence_id)
-        self.assertEqual(submit(store,same_id).failure, FailureCode.DUPLICATE_EVIDENCE_ID)
+        self.assertIn(FailureCode.DUPLICATE_EVIDENCE_ID, submit(store,same_id).failed_checks)
         same_capture = envelope(2, capture=first.capture_id)
-        self.assertEqual(submit(store,same_capture).failure, FailureCode.DUPLICATE_CAPTURE_ID)
+        self.assertIn(FailureCode.DUPLICATE_CAPTURE_ID, submit(store,same_capture).failed_checks)
         identical_payload = envelope(2, same_payload=True)
         unchanged = submit(store, identical_payload)
         self.assertTrue(unchanged.accepted)
@@ -121,7 +174,7 @@ class ReplayStoreTests(unittest.TestCase):
                 base=synthetic_ready(ReplayStore.initialize_synthetic_test_store(db,cp,anchor=anchor))
                 crash=object.__new__(CrashStore); crash.db_path=base.db_path; crash.checkpoint_path=base.checkpoint_path; crash.anchor=anchor; crash.point=point
                 result=submit(crash,envelope())
-                self.assertEqual(result.failure, FailureCode.PERSISTENCE_FAILURE)
+                self.assertIn(FailureCode.PERSISTENCE_FAILURE, result.failed_checks)
                 reopened=ReplayStore(db,cp,anchor=anchor)
                 self.assertEqual(reopened.high_watermark(result.stream_id),0)
 
@@ -129,14 +182,14 @@ class ReplayStoreTests(unittest.TestCase):
         db=self.root/"after.sqlite"; cp=self.root/"after.json"; anchor=MemoryAnchor()
         base=synthetic_ready(ReplayStore.initialize_synthetic_test_store(db,cp,anchor=anchor))
         crash=object.__new__(CrashStore); crash.db_path=base.db_path; crash.checkpoint_path=base.checkpoint_path; crash.anchor=anchor; crash.point="after_commit"
-        self.assertEqual(submit(crash,envelope()).failure, FailureCode.PERSISTENCE_FAILURE)
+        self.assertIn(FailureCode.PERSISTENCE_FAILURE, submit(crash,envelope()).failed_checks)
         with self.assertRaises(RecoveryRequired): ReplayStore(db,cp,anchor=anchor)
 
     def test_crash_after_checkpoint_without_anchor_update_fails_closed(self):
         db=self.root/"ack.sqlite"; cp=self.root/"ack.json"; anchor=MemoryAnchor()
         base=synthetic_ready(ReplayStore.initialize_synthetic_test_store(db,cp,anchor=anchor))
         crash=object.__new__(CrashStore); crash.db_path=base.db_path; crash.checkpoint_path=base.checkpoint_path; crash.anchor=anchor; crash.point="after_checkpoint"
-        first=envelope(); self.assertEqual(submit(crash,first).failure, FailureCode.PERSISTENCE_FAILURE)
+        first=envelope(); self.assertIn(FailureCode.PERSISTENCE_FAILURE, submit(crash,first).failed_checks)
         with self.assertRaises(RecoveryRequired): ReplayStore(db,cp,anchor=anchor)
 
     def test_crash_after_external_anchor_update_is_durable_but_acknowledgement_ambiguous(self):
@@ -145,7 +198,7 @@ class ReplayStoreTests(unittest.TestCase):
         crash=object.__new__(CrashStore); crash.db_path=base.db_path; crash.checkpoint_path=base.checkpoint_path; crash.anchor=anchor; crash.point="after_anchor"
         first=envelope(); self.assertEqual(submit(crash,first).failure, FailureCode.PERSISTENCE_FAILURE)
         reopened=ReplayStore(db,cp,anchor=anchor)
-        self.assertEqual(submit(reopened,first).failure, FailureCode.DUPLICATE_EVIDENCE_ID)
+        self.assertIn(FailureCode.DUPLICATE_EVIDENCE_ID, submit(reopened,first).failed_checks)
 
     def test_corrupt_checkpoint_database_and_rollback_fail_closed(self):
         store=self.store(); first=envelope(); self.assertTrue(submit(store,first).accepted)
