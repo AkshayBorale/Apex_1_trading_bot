@@ -34,7 +34,10 @@
     "recovery_permit_clock": "TRUSTED_AUTHORITY",
     "clock_failure_no_write": "PASS",
     "code_status": "MITIGATED_AT_PUBLIC_API",
-    "deployment_status": "PENDING_HOST_CONFIGURATION_VERIFICATION_AND_INDEPENDENT_REVIEW"
+    "deployment_status": "PENDING_HOST_CONFIGURATION_VERIFICATION_AND_INDEPENDENT_REVIEW",
+    "clock_sample_provenance_in_result": true,
+    "clock_sample_provenance_persisted": false,
+    "durable_provenance_review": "PENDING_INDEPENDENT_REVIEW"
   },
   "execution_scope": "SYNTHETIC_OFFLINE_ONLY",
   "broker_mt5_xm_vps_live_execution": false,
