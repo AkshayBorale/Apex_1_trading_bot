@@ -152,6 +152,20 @@ class ReplayStore:
         """Overridden only by deterministic test subclasses for crash-boundary injection."""
 
     def consume(self, envelope, *, validated_at):
+        """Reject direct persistence; use validate_and_consume_evidence() instead."""
+        return ReplayResult(False, FailureCode.INVALID_CONFIGURATION,
+            stream_identity(envelope) if hasattr(envelope, "evidence_class") else "")
+
+    def _consume_after_validation(self, envelope, *, validated_at, authorization):
+        """Internal persistence primitive; authorization is issued only by validation.py.
+
+        This is an in-process API guard against accidental bypass, not a sandbox
+        against hostile code already executing inside this Python process.
+        """
+        from .validation import _REPLAY_PERSISTENCE_AUTHORIZATION
+        if authorization is not _REPLAY_PERSISTENCE_AUTHORIZATION:
+            return ReplayResult(False, FailureCode.INVALID_CONFIGURATION,
+                stream_identity(envelope) if hasattr(envelope, "evidence_class") else "")
         sid = ""
         conn = None
         try:

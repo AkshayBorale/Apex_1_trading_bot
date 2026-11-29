@@ -10,7 +10,11 @@ from evidence_interface.enums import FailureCode
 from evidence_interface.replay import RecoveryRequired, ReplayStore
 from evidence_interface.schema import parse_envelope
 from evidence_interface.policy import reference_policy
-from tests.support import NOW, MemoryAnchor, make_mapping, seal, synthetic_ready
+from evidence_interface.canonicalization import canonical_json
+from evidence_interface.provenance import envelope_to_mapping
+from evidence_interface.sequence import stream_identity
+from evidence_interface.validation import validate_and_consume_evidence
+from tests.support import NOW, MemoryAnchor, make_mapping, seal, synthetic_ready, create_test_keys, registry, expected
 
 HERE = Path(__file__).resolve().parents[2]
 
@@ -29,7 +33,17 @@ def envelope(sequence=1, capture=None, evidence_id=None, same_payload=False):
 
 
 def submit(store, item):
-    return store.consume(item, validated_at="2026-01-05T12:00:00.000000Z")
+    _, _, trust = create_test_keys()
+    wire = canonical_json(envelope_to_mapping(item))
+    result = validate_and_consume_evidence(wire,
+        expected_identity=expected(kind=item.evidence_type),
+        policy_registry=registry(), policy_version="offline-synthetic-v1",
+        replay_store=store, trust_material=trust, now=NOW)
+    class Submission:
+        accepted = result.accepted
+        failure = next(iter(result.failed_checks), None)
+        stream_id = stream_identity(item)
+    return Submission()
 
 
 class CrashStore(ReplayStore):
@@ -76,7 +90,7 @@ class ReplayStoreTests(unittest.TestCase):
         same_capture = envelope(2, capture=first.capture_id)
         self.assertEqual(submit(store,same_capture).failure, FailureCode.DUPLICATE_CAPTURE_ID)
         identical_payload = envelope(2, same_payload=True)
-        unchanged = store.consume(identical_payload,validated_at="2026-01-05T12:00:01.000000Z")
+        unchanged = submit(store, identical_payload)
         self.assertTrue(unchanged.accepted)
 
     def test_sequence_values_are_separate_by_stream(self):
