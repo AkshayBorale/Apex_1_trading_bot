@@ -72,7 +72,8 @@ class UnchangedSnapshotReplayTests(unittest.TestCase):
                 evidence_id TEXT NOT NULL, capture_id TEXT NOT NULL,
                 content_hash TEXT NOT NULL, payload_sha256 TEXT NOT NULL,
                 capture_timestamp TEXT NOT NULL, broker_trade_date TEXT NOT NULL,
-                validation_timestamp TEXT NOT NULL)""")
+                validation_timestamp TEXT NOT NULL,
+                clock_source_id TEXT, clock_sample_id TEXT, clock_uncertainty_ms REAL)""")
             conn.execute("INSERT INTO records SELECT * FROM records_with_unique_constraints")
             conn.execute("DROP TABLE records_with_unique_constraints")
         # The ledger digest covers row data; no record content has changed.
@@ -102,17 +103,17 @@ class UnchangedSnapshotReplayTests(unittest.TestCase):
         self.assertIsNotNone(envelope, failures)
         sid = stream_identity(envelope)
         with sqlite3.connect(self.db) as conn:
-            row = conn.execute("SELECT * FROM records WHERE stream_id=?", (sid,)).fetchone()
+            row = conn.execute("SELECT * FROM records WHERE stream_id=? ", (sid,)).fetchone()
             duplicate_evidence = (sid, 2, row[2], "capture-new", row[4], row[5],
                                   "2026-01-05T12:00:02.000000Z", row[7],
-                                  "2026-01-05T12:00:02.000000Z")
+                                  "2026-01-05T12:00:02.000000Z", None, None, None)
             with self.assertRaises(sqlite3.IntegrityError):
-                conn.execute("INSERT INTO records VALUES(?,?,?,?,?,?,?,?,?)", duplicate_evidence)
+                conn.execute("INSERT INTO records VALUES(?,?,?,?,?,?,?,?,?,?,?,?)", duplicate_evidence)
             duplicate_capture = (sid, 2, "evidence-new", row[3], row[4], row[5],
                                  "2026-01-05T12:00:02.000000Z", row[7],
-                                 "2026-01-05T12:00:02.000000Z")
+                                 "2026-01-05T12:00:02.000000Z", None, None, None)
             with self.assertRaises(sqlite3.IntegrityError):
-                conn.execute("INSERT INTO records VALUES(?,?,?,?,?,?,?,?,?)", duplicate_capture)
+                conn.execute("INSERT INTO records VALUES(?,?,?,?,?,?,?,?,?,?,?,?)", duplicate_capture)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM records WHERE stream_id=?", (sid,)).fetchone()[0], 1)
 
     def test_persistence_rejects_sequence_rollback(self):

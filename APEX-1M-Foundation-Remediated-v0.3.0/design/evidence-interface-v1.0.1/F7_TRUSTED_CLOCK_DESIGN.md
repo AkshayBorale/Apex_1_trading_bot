@@ -58,7 +58,16 @@ The adapter calls `chronyc -h 127.0.0.1 -N authdata`; the host must permit the r
 
 See `CHRONY_NTS_DEPLOYMENT_REQUIREMENTS.md` for read-only verification commands and the proposed loopback-only configuration. No VPS configuration has been inspected or changed. The actual NTS source list, source allowlist, command permissions, and service bootstrap call remain unverified.
 
-## 6. Process trust boundary and remaining limitations
+## 6. Durable clock provenance
+
+An investigator must be able to reconstruct which trusted clock source and which clock sample authorized a particular evidence-consumption event after the process has restarted. Clock provenance (`source_id`, `sample_id`, `uncertainty_ms`) is therefore durably persisted as columns (`clock_source_id`, `clock_sample_id`, `clock_uncertainty_ms`) in the replay ledger `records` table, persisted atomically with the replay event it authorized in the same `BEGIN IMMEDIATE` transaction.
+
+- Provenance is associated with the exact replay event it authorized (same row, same transaction).
+- Legacy stores without these columns are migrated on open (`_migrate_clock_provenance`): the columns are added, historical rows keep NULL provenance (represented honestly, never fabricated), and the checkpoint is rewritten and the external anchor advanced so the digest/checkpoint/anchor invariant stays consistent.
+- The ledger digest covers the provenance columns, so tampering with provenance is detected by the checkpoint/anchor check before any subsequent write.
+- Missing historical provenance is never fabricated; historical records retain NULL provenance.
+
+## 7. Process trust boundary and remaining limitations
 
 The package trusts code executing inside its own process. Python private functions and module state are not privilege boundaries. Do not expose the validator/replay store to untrusted plugins, dynamically loaded code, or callers sharing the process. If hostile same-process code is in scope, move validation and persistence behind a separate OS process with authenticated IPC.
 

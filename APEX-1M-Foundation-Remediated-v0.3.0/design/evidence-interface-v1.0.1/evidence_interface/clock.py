@@ -2,7 +2,8 @@
 
 The adapter queries only the local Chrony command interface. chronyd, not this
 process, performs NTS network synchronization. If health cannot be established,
-sampling fails closed. This module is not wired into the public validator yet.
+sampling fails closed. The public validation and recovery APIs obtain time only
+from this process-installed authority; no caller-supplied clock is accepted.
 """
 from __future__ import annotations
 

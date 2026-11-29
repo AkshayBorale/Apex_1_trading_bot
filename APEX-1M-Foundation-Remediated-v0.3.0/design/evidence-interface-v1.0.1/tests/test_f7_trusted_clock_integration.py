@@ -79,8 +79,14 @@ def test_one_immutable_clock_sample_flows_through_validation_and_replay_persiste
     assert result.clock_sample_id and len(result.clock_sample_id) == 64
     assert result.clock_uncertainty_ms == 0.0
     with sqlite3.connect(store.db_path) as conn:
-        row = conn.execute("SELECT validation_timestamp FROM records").fetchone()
+        row = conn.execute(
+            "SELECT validation_timestamp, clock_source_id, clock_sample_id, clock_uncertainty_ms "
+            "FROM records"
+        ).fetchone()
     assert row[0] == result.validation_timestamp
+    assert row[1] == result.clock_source_id
+    assert row[2] == result.clock_sample_id
+    assert row[3] == result.clock_uncertainty_ms
 
 
 def test_public_validation_api_does_not_accept_a_caller_supplied_clock():

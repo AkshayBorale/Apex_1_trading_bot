@@ -179,6 +179,7 @@ def validate_and_consume_evidence(data, *, expected_identity, policy_registry, p
         consumed = replay_store._persist_validated(
             envelope,
             validated_at=now.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ"),
+            clock_sample=sample,
         )
         if not consumed.accepted:
             return replace(

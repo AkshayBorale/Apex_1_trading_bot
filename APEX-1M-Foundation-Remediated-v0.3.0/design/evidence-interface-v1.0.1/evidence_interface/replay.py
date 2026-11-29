@@ -35,6 +35,7 @@ class ReplayStore:
         self.checkpoint_path = Path(checkpoint_path) if checkpoint_path else self.db_path.with_suffix(self.db_path.suffix + ".checkpoint.json")
         if not self.db_path.is_file() or not self.checkpoint_path.is_file():
             raise RecoveryRequired("database or checkpoint missing; initialization is not inferred")
+        self._migrate_clock_provenance()
         self._verify_existing()
 
     @classmethod
@@ -57,6 +58,7 @@ class ReplayStore:
                 evidence_id TEXT NOT NULL, capture_id TEXT NOT NULL,
                 content_hash TEXT NOT NULL, payload_sha256 TEXT NOT NULL, capture_timestamp TEXT NOT NULL,
                 broker_trade_date TEXT NOT NULL, validation_timestamp TEXT NOT NULL,
+                clock_source_id TEXT, clock_sample_id TEXT, clock_uncertainty_ms REAL,
                 UNIQUE(stream_id, sequence), UNIQUE(stream_id, evidence_id),
                 UNIQUE(stream_id, capture_id));
               CREATE TABLE recovery_state(singleton INTEGER PRIMARY KEY CHECK(singleton=1), state TEXT NOT NULL, generation INTEGER NOT NULL, proof_sha256 TEXT, proof_highwater INTEGER NOT NULL, transition_id TEXT);
@@ -84,7 +86,7 @@ class ReplayStore:
         owned = conn is None
         c = self._connect() if owned else conn
         try:
-            rows = c.execute("SELECT stream_id,sequence,evidence_id,capture_id,content_hash,payload_sha256,capture_timestamp,broker_trade_date,validation_timestamp FROM records ORDER BY stream_id,sequence").fetchall()
+            rows = c.execute("SELECT stream_id,sequence,evidence_id,capture_id,content_hash,payload_sha256,capture_timestamp,broker_trade_date,validation_timestamp, clock_source_id, clock_sample_id, clock_uncertainty_ms FROM records ORDER BY stream_id,sequence").fetchall()
             state = c.execute("SELECT state,generation,proof_sha256,proof_highwater,transition_id FROM recovery_state WHERE singleton=1").fetchone()
             nonces = c.execute("SELECT nonce,permit_id,transition_id FROM recovery_nonces ORDER BY nonce").fetchall()
             if state is None:
@@ -155,7 +157,7 @@ class ReplayStore:
         """Reject direct persistence; use validate_and_consume_evidence() instead."""
         return ReplayResult(False, FailureCode.INVALID_CONFIGURATION, "")
 
-    def _persist_validated(self, envelope, *, validated_at):
+    def _persist_validated(self, envelope, *, validated_at, clock_sample=None):
         """Persist an envelope after the caller's validation pipeline accepts it.
 
         TRUST BOUNDARY: this private method is not an authorization boundary.
@@ -163,7 +165,16 @@ class ReplayStore:
         Do not expose ReplayStore to untrusted plugins or extensions. External input
         must enter through validate_and_consume_evidence(), which verifies schema,
         identity, freshness, sequence, completeness and provenance before persistence.
+        clock_source_id, clock_sample_id and clock_uncertainty_ms from the single
+        trusted sample are persisted atomically with the replay event so an
+        investigator can reconstruct which host clock authority authorized the event.
+        Direct callers that omit clock_sample record NULL provenance (used by
+        direct-persistence probes and legacy fixtures); the validation pipeline
+        always supplies the trusted sample.
         """
+        clock_source = clock_sample.source_id if clock_sample is not None else None
+        clock_sample_id = clock_sample.sample_id if clock_sample is not None else None
+        clock_uncertainty_ms = clock_sample.uncertainty_ms if clock_sample is not None else None
         sid = ""
         conn = None
         try:
@@ -212,9 +223,10 @@ class ReplayStore:
             if row and parse_timestamp(validated_at) <= parse_timestamp(row[3]):
                 conn.rollback(); return ReplayResult(False, FailureCode.SEQUENCE_ROLLBACK, sid, high)
             self._fault("before_write")
-            conn.execute("INSERT INTO records VALUES(?,?,?,?,?,?,?,?,?)", (sid, envelope.sequence_number,
+            conn.execute("INSERT INTO records VALUES(?,?,?,?,?,?,?,?,?,?,?,?)", (sid, envelope.sequence_number,
                 envelope.evidence_id, envelope.capture_id, envelope.content_hash,
-                payload_digest, envelope.capture_timestamp, envelope.broker_trade_date, validated_at))
+                payload_digest, envelope.capture_timestamp, envelope.broker_trade_date, validated_at,
+                clock_source, clock_sample_id, clock_uncertainty_ms))
             self._fault("before_commit")
             conn.commit()
             self._fault("after_commit")
@@ -245,6 +257,44 @@ class ReplayStore:
             return ReplayResult(False, FailureCode.PERSISTENCE_FAILURE, sid)
         finally:
             if conn is not None: conn.close()
+
+    def _migrate_clock_provenance(self) -> None:
+        """Idempotently add clock provenance columns to legacy records tables.
+
+        Historical rows keep NULL provenance, represented honestly rather than
+        fabricated. Because the ledger digest covers the new columns, adding them
+        changes the digest; the checkpoint is rewritten and the external anchor
+        is advanced so the store stays internally consistent after migration.
+        """
+        conn = self._connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            columns = {row[1] for row in conn.execute("PRAGMA table_info(records)").fetchall()}
+            migrated = False
+            if "clock_source_id" not in columns:
+                conn.execute("ALTER TABLE records ADD COLUMN clock_source_id TEXT")
+                migrated = True
+            if "clock_sample_id" not in columns:
+                conn.execute("ALTER TABLE records ADD COLUMN clock_sample_id TEXT")
+                migrated = True
+            if "clock_uncertainty_ms" not in columns:
+                conn.execute("ALTER TABLE records ADD COLUMN clock_uncertainty_ms REAL")
+                migrated = True
+            if migrated:
+                digest = self._database_digest(conn)
+                self._write_checkpoint(digest)
+                prior_anchor = self._anchor_snapshot()
+                if not self._advance_anchor(prior_anchor, digest):
+                    conn.rollback()
+                    raise RecoveryRequired(
+                        "external anchor refused clock-provenance migration")
+            conn.commit()
+        except Exception:
+            if conn is not None and conn.in_transaction:
+                conn.rollback()
+            raise
+        finally:
+            conn.close()
 
     def high_watermark(self, stream_id):
         try:
