@@ -16,7 +16,14 @@ PROTECTED=[REPO/"trust-validation-harness-v0.1.2/reports/internal-exception-prob
            REPO/"trust-validation-harness-v0.1.2/reports/CHANGE_MANIFEST.json", ZIP]
 before={str(p.relative_to(REPO)):hashlib.sha256(p.read_bytes()).hexdigest() for p in PROTECTED}
 baseline=json.loads((ROOT/"reports/PREIMPLEMENTATION_INVENTORY.json").read_text())["entries"]
-all_before={entry["path"]:hashlib.sha256((REPO/entry["path"]).read_bytes()).hexdigest() for entry in baseline}
+missing_baseline=[entry["path"] for entry in baseline if not (REPO/entry["path"]).is_file()]
+# The original inventory includes private .freebuff workspace files, which are intentionally
+# excluded from GitHub. Every other inventoried baseline file must be present and hash-checked.
+unexpected_missing=[path for path in missing_baseline if not path.startswith(".freebuff/")]
+if unexpected_missing:
+    raise SystemExit("Unexpected missing protected baseline files: "+", ".join(unexpected_missing))
+available_baseline=[entry for entry in baseline if (REPO/entry["path"]).is_file()]
+all_before={entry["path"]:hashlib.sha256((REPO/entry["path"]).read_bytes()).hexdigest() for entry in available_baseline}
 temp_root=None
 with tempfile.TemporaryDirectory(prefix="v012-disposable-",dir=str(ROOT/"reports")) as td:
     temp_root=Path(td)
@@ -32,15 +39,15 @@ with tempfile.TemporaryDirectory(prefix="v012-disposable-",dir=str(ROOT/"reports
               "copied_report_sha256_after":hashlib.sha256(report.read_bytes()).hexdigest() if report.exists() else None,
               "sandbox_root":str(temp_root),"historical_tests_writes_confined_to_sandbox":True}
 after={str(p.relative_to(REPO)):hashlib.sha256(p.read_bytes()).hexdigest() for p in PROTECTED}
-all_after={entry["path"]:hashlib.sha256((REPO/entry["path"]).read_bytes()).hexdigest() for entry in baseline}
+all_after={entry["path"]:hashlib.sha256((REPO/entry["path"]).read_bytes()).hexdigest() for entry in available_baseline}
 result={"source_zip":str(ZIP.relative_to(REPO)),"source_zip_sha256":before[str(ZIP.relative_to(REPO))],
         "original_hashes_before":before,"original_hashes_after":after,"originals_unchanged":before==after,
-        "repository_baseline_files_unchanged":all_before==all_after,"repository_baseline_count":len(baseline),
+        "repository_baseline_files_unchanged":all_before==all_after,"repository_baseline_count":len(available_baseline),"repository_baseline_missing_private_paths":missing_baseline,
         "disposable_copy_report_was_modified":captured["copied_report_sha256_before"]!=captured["copied_report_sha256_after"],
         "temporary_directory_removed":not temp_root.exists(),"test":captured}
 out=ROOT/"reports/HISTORICAL_V012_ISOLATION.json"
 out.write_text(json.dumps(result,indent=2,sort_keys=True)+"\n",encoding="utf-8")
 print(json.dumps({"test_exit":proc.returncode,"test_output":proc.stdout,"originals_unchanged":before==after,
-    "repository_baseline_files_unchanged":all_before==all_after,"disposable_copy_report_was_modified":captured["copied_report_sha256_before"]!=captured["copied_report_sha256_after"],
+    "repository_baseline_files_unchanged":all_before==all_after,"repository_baseline_missing_private_paths":missing_baseline,"disposable_copy_report_was_modified":captured["copied_report_sha256_before"]!=captured["copied_report_sha256_after"],
     "temporary_directory_removed":not temp_root.exists(),"report":str(out)},indent=2))
 sys.exit(0 if proc.returncode==0 and before==after and all_before==all_after and not temp_root.exists() else 1)
