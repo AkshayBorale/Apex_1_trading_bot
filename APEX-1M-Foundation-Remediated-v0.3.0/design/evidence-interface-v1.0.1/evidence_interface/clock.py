@@ -267,3 +267,47 @@ class ChronyNTSClock:
         self._last_sample = sample
         self._fault_latched = False
         return sample
+
+
+# The authority is installed once by the trusted host bootstrap. Request/evidence
+# APIs do not accept a clock, clock sample, or timestamp from their callers.
+_CLOCK_AUTHORITY = None
+
+
+def _install_clock_authority(authority) -> None:
+    global _CLOCK_AUTHORITY
+    if not isinstance(authority, ChronyNTSClock):
+        raise ClockFault("CLOCK_AUTHORITY_TYPE_INVALID")
+    if _CLOCK_AUTHORITY is not None:
+        raise ClockFault("CLOCK_AUTHORITY_ALREADY_INSTALLED")
+    _CLOCK_AUTHORITY = authority
+
+
+def trusted_clock_sample() -> ClockSample:
+    """Obtain and validate one sample from the process-installed host authority."""
+    authority = _CLOCK_AUTHORITY
+    if authority is None:
+        raise ClockFault("CLOCK_AUTHORITY_NOT_CONFIGURED")
+    try:
+        sample = authority.sample()
+        if not isinstance(sample, ClockSample):
+            raise ClockFault("CLOCK_SAMPLE_TYPE_INVALID")
+        if (not isinstance(sample.wall_utc, datetime)
+                or sample.wall_utc.tzinfo is None
+                or sample.wall_utc.utcoffset() != timezone.utc.utcoffset(sample.wall_utc)
+                or type(sample.monotonic_ns) is not int
+                or sample.monotonic_ns < 0
+                or type(sample.source_id) is not str
+                or not sample.source_id
+                or type(sample.sample_id) is not str
+                or len(sample.sample_id) != 64
+                or not sample.synchronized
+                or type(sample.uncertainty_ms) not in (int, float)
+                or not math.isfinite(sample.uncertainty_ms)
+                or sample.uncertainty_ms < 0):
+            raise ClockFault("CLOCK_SAMPLE_INVALID")
+        return sample
+    except ClockFault:
+        raise
+    except Exception as exc:
+        raise ClockFault("CLOCK_AUTHORITY_FAILURE") from exc
