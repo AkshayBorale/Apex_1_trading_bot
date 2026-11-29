@@ -7,7 +7,8 @@
 - Zero broker/MT5/XM/network/order-submission code; pipeline never imports `app.risk_engine` or `app.db`; `OPERATIONAL_FOUNDATION` never issued; no new database tables.
 - Full suite: 779 passed, 1 skipped (skip = no market data for `UNKNOWN`, retained, not removed to improve count); compileall clean; `tools/static_audit.py` PASS (86 modules).
 - Deterministic replay and Foundation DB isolation verified with recorded evidence (`INT001_REPLAY_DETERMINISM_REPORT.md`, `INT001_DATABASE_ISOLATION_REPORT.md`).
-- Remediation work (positive end-to-end test, portfolio-wide risk state, skip-accounting fix, reporting capture, documentation reconciliation) is on branch `remediation/int001-p1-portfolio-risk`, committed separately; nothing on commit `116835e` was amended or force-pushed.
+- Remediation Round 1 (positive end-to-end test, portfolio-wide risk state, skip-accounting fix, reporting capture, documentation reconciliation) on branch `remediation/int001-p1-portfolio-risk` at commit `e4afeb9`; nothing on commit `116835e` was amended or force-pushed.
+- Remediation Round 2 (portfolio-level verification): added `run_portfolio(symbol_times)` with per-symbol evaluation times, shared risk ledger across symbols, real positive integration tests for concurrent position limit, deterministic ordering, reversed order invariance, unconfigured symbol rejection, equity-check constraint documentation, drawdown-lock defense-in-depth documentation, shared report across portfolio results. Added `tests/pipeline/test_pipeline_portfolio_verification.py` (7 tests). Fixed adversarial test data (3 formerly-skipped tests now execute). Full suite: **786 passed, 1 skipped**; compileall clean; static audit PASS.
 - SHADOW_SIM-only unchanged. G1 remains BLOCKED; Phase 2.3 remains NOT AUTHORIZED. Acceptance pending project lead review; PR #1 and PR #3 remain open, draft, and unmerged.
 
 ## R-1 remediation follow-up — 2026-11-29

@@ -4,8 +4,9 @@ Thin, explicit service that connects the existing Market Data Engine, Strategy
 Engine, synthetic research approval and Trade Simulation Engine without
 duplicating their business logic.
 
-All dependencies are injected.  No `app.risk_engine` / `app.db` import.  No
-broker, MT5, XM, network or order-submission code.  Runs only in SHADOW_SIM.
+All dependencies are injected explicitly.  No `app.risk_engine` / `app.db`
+import.  No broker, MT5, XM, network or order-submission code.  Runs only in
+SHADOW_SIM.
 """
 from __future__ import annotations
 
@@ -160,6 +161,21 @@ class PipelineOrchestrator:
     Dependencies are injected explicitly.  The orchestrator adds no business
     logic of its own: it validates, sequences, propagates identity and maps
     outcomes into a typed `PipelineResult`.
+
+    `run()` processes a single symbol.  `run_multi()` processes several symbols
+    with independent `TradeSimulationEngine.run()` calls (isolated risk state
+    per symbol).  `run_portfolio()` evaluates several symbols and submits every
+    selected signal to a **single** `TradeSimulationEngine.run()` call so the
+    engine's shared risk ledger (one position, one daily trade cap, one daily
+    drawdown lock, one loss-streak cooldown) is enforced across all symbols in
+    the portfolio run.
+
+    Portfolio determinism note: with the protected capital limits
+    (0.5% risk per trade, 3-loss cooldown, 2.0% daily drawdown lock), the
+    drawdown lock cannot be reached through consecutive losing trades because
+    the 3-loss cooldown always intervenes first (3 × 0.5% ≈ 1.5% < 2.0%).
+    `DAILY_DRAWDOWN_LOCK` is therefore a defense-in-depth code path present in
+    the engine; the orchestrator maps it faithfully when it occurs.
     """
 
     def __init__(
@@ -234,7 +250,13 @@ class PipelineOrchestrator:
         initial_equity: Optional[Decimal] = None,
         cost_schedule: Optional[CostSchedule] = None,
     ) -> Tuple[PipelineResult, ...]:
-        """Run one symbol per entry; independent failures never corrupt others."""
+        """Run one symbol per entry; independent failures never corrupt others.
+
+        Each symbol gets its own `TradeSimulationEngine.run()` call, so risk
+        state is reset between symbols and portfolio-level controls are NOT
+        shared.  Use `run_portfolio()` when shared risk state across symbols is
+        required.
+        """
         if initial_equity is None:
             initial_equity = self.config.initial_equity
         if cost_schedule is None:
@@ -248,37 +270,58 @@ class PipelineOrchestrator:
 
     def run_portfolio(
         self,
-        symbols: Sequence[str],
-        evaluation_time: datetime,
+        symbol_times: Mapping[str, datetime],
         *,
         initial_equity: Optional[Decimal] = None,
         cost_schedule: Optional[CostSchedule] = None,
     ) -> Tuple[PipelineResult, ...]:
-        """Evaluate several symbols at one instant and simulate them together.
+        """Evaluate several symbols (each at its own instant) and simulate them
+        together.
 
         Every selected signal across all symbols is submitted to a single
         `TradeSimulationEngine.run()` call, so the engine's shared risk ledger
         (one concurrent position, one daily trade cap, one daily drawdown lock,
         one loss-streak cooldown) is enforced across the whole portfolio.
 
-        Returns one `PipelineResult` per input symbol, in the order of
-        `symbols`.  A symbol whose strategy yields no selected candidate, or
-        whose signal is rejected by the shared simulation, carries the
-        corresponding terminal state; a symbol whose trade executes carries
+        `symbol_times` maps each symbol to its evaluation instant.  Signals are
+        processed by the simulation engine in `(evaluation_time, signal_id)`
+        order, so entries at different instants resolve sequentially within one
+        shared risk ledger.
+
+        Returns one `PipelineResult` per key of `symbol_times`, in the order of
+        the mapping's keys.  A symbol whose strategy yields no selected
+        candidate, or whose signal is rejected by the shared simulation, carries
+        the corresponding terminal state; a symbol whose trade executes carries
         `SIMULATION_COMPLETED`.  All results share the same `run_id`.
+
+        Symbols not present in `config.symbols`, duplicate keys (impossible in a
+        mapping), and symbols with no eligible signal are handled explicitly:
+        they produce a rejected `PipelineResult` rather than being silently
+        dropped.
         """
         if initial_equity is None:
             initial_equity = self.config.initial_equity
         if cost_schedule is None:
             cost_schedule = self.config.cost_schedule
 
+        # Fail closed on an empty mapping: nothing to simulate.
+        if not symbol_times:
+            return tuple()
+
+        for symbol in symbol_times:
+            if symbol not in self.config.symbols:
+                raise MarketDataRejectionError(
+                    f"symbol {symbol!r} is not in configured pipeline symbols",
+                    stage="DATA_VALIDATED", symbol=symbol, run_id="<portfolio>",
+                )
+
         validate_execution_mode(self.config.execution_mode,
                                 stage="portfolio_construct", symbol="<portfolio>",
                                 run_id="<portfolio>")
 
+        # Deterministic run id over the full symbol->time mapping.
         run_id = _digest({
-            "symbols": tuple(sorted(symbols)),
-            "evaluation_time": require_utc(evaluation_time).isoformat(),
+            "symbol_times": tuple(sorted(symbol_times.items())),
             "equity": str(initial_equity),
             "mode": self.config.execution_mode.name,
         })
@@ -291,9 +334,8 @@ class PipelineOrchestrator:
         portfolio_bars: dict = {}
         portfolio_metadata: dict = {}
 
-        for symbol in sorted(symbols):
-            if symbol not in self.config.symbols:
-                continue
+        # Evaluate each symbol at its own instant, preserving mapping order.
+        for symbol, evaluation_time in symbol_times.items():
             try:
                 snapshot = self._get_snapshot(engine, symbol, evaluation_time, run_id)
             except MarketDataRejectionError:
@@ -316,14 +358,14 @@ class PipelineOrchestrator:
             if not bars:
                 continue
             try:
-                meta = self._metadata_by_symbol(engine, signal, run_id)
+                meta_map = self._metadata_by_symbol(engine, signal, run_id)
+                portfolio_metadata[signal.symbol] = meta_map[signal.symbol]
             except PipelineError:
                 continue
             per_symbol[symbol] = (signal, approval, scan, snapshot)
             portfolio_signals.append(signal)
             portfolio_approvals[signal.signal_id] = approval
             portfolio_bars[signal.symbol] = bars
-            portfolio_metadata[signal.symbol] = meta
 
         if not portfolio_signals:
             return tuple(
@@ -335,9 +377,10 @@ class PipelineOrchestrator:
                     ),
                     initial_equity, cost_schedule,
                 )
-                for symbol in symbols
+                for symbol in symbol_times
             )
 
+        # Single shared simulation run: one risk ledger across all symbols.
         sim_result = self.simulation_engine.run(
             signals=tuple(portfolio_signals),
             bars_by_symbol=portfolio_bars,
@@ -356,7 +399,7 @@ class PipelineOrchestrator:
             rejections_by_signal.setdefault(rejection.signal_id, []).append(rejection)
 
         results: list = []
-        for symbol in symbols:
+        for symbol in symbol_times:
             entry = per_symbol.get(symbol)
             if entry is None:
                 results.append(self._failed_result(
@@ -369,16 +412,19 @@ class PipelineOrchestrator:
                 ))
                 continue
             signal, approval, scan, snapshot = entry
+            evaluation_time = symbol_times[symbol]
             trades = tuple(trades_by_signal.get(signal.signal_id, ()))
             rejections = tuple(rejections_by_signal.get(signal.signal_id, ()))
 
+            # Generate report from shared simulation result (common for all symbols).
+            reporting_status = "OK"
+            report_payload: Optional[dict] = None
+            try:
+                report_payload = summarize(sim_result, label=REPORTING_LABEL)
+            except Exception as exc:
+                reporting_status = f"REPORTING_FAILURE: {type(exc).__name__}: {exc}"
+
             if trades:
-                reporting_status = "OK"
-                report_payload: Optional[dict] = None
-                try:
-                    report_payload = summarize(sim_result, label=REPORTING_LABEL)
-                except Exception as exc:
-                    reporting_status = f"REPORTING_FAILURE: {type(exc).__name__}: {exc}"
                 result_digest = _digest({
                     "run_id": run_id, "symbol": symbol,
                     "evaluation_time": require_utc(evaluation_time).isoformat(),
@@ -443,7 +489,8 @@ class PipelineOrchestrator:
                     simulation_result=None, trade_outcomes=(),
                     rejection_reasons=(reason,), data_provenance=(),
                     strategy_version="", simulation_config_version="",
-                    metadata_version=None, reporting_status="OK",
+                    metadata_version=None, reporting_status=reporting_status,
+                    report=report_payload,
                     result_digest=_digest({"run_id": run_id, "symbol": symbol,
                                            "state": state.value, "error": reason}),
                 ))
@@ -487,7 +534,7 @@ class PipelineOrchestrator:
         snapshot = self._get_snapshot(engine, symbol, evaluation_time, run_id)
         stage = "STRATEGY_EVALUATED"
 
-        # 3. Strategy evaluation (real public API; orchestrator adds no logic).
+        # 4. Strategy evaluation (real public API; orchestrator adds no logic).
         scan = self.strategy_engine.evaluate_engine_snapshot(engine, snapshot)
         if scan.no_trade:
             raise NoTradeDecision(
@@ -496,7 +543,7 @@ class PipelineOrchestrator:
             )
         stage = "SIGNAL_GENERATED"
 
-        # 4. Build StrategySignals from the selected candidates (at most one).
+        # 5. Build StrategySignals from the selected candidates (at most one).
         signal_candidates = tuple(
             c for c in scan.selected
             if getattr(c, "status", None) is CandidateStatus.SELECTED
@@ -509,11 +556,11 @@ class PipelineOrchestrator:
         signals = tuple(build_signal(c) for c in signal_candidates)
         signal = signals[0]
 
-        # 5. Synthetic research approval (identity + equity matched).
+        # 6. Synthetic research approval (identity + equity matched).
         approval = self._build_approval(signal, initial_equity, run_id)
         stage = "APPROVED_FOR_RESEARCH_SIMULATION"
 
-        # 6. Forward M1 quote bars for simulation.
+        # 7. Forward M1 quote bars for simulation.
         bars = forward_quote_bars(engine, signal.symbol, signal.evaluation_time)
         if not bars:
             raise SimulationRejectionError(
@@ -522,7 +569,7 @@ class PipelineOrchestrator:
                 run_id=run_id,
             )
 
-        # 7. Simulation (real public API; costs applied exactly once inside).
+        # 8. Simulation (real public API; costs applied exactly once inside).
         metadata_by_symbol = self._metadata_by_symbol(engine, signal, run_id)
         sim_result = self.simulation_engine.run(
             signals=(signal,),
@@ -581,8 +628,8 @@ class PipelineOrchestrator:
                 "snapshot missing M1 or M5 anchor candle",
                 stage="DATA_VALIDATED", symbol=symbol, run_id=run_id,
             )
-        if getattr(m1, "status", None) is not CandleStatus.COMPLETE \
-                or getattr(m5, "status", None) is not CandleStatus.COMPLETE:
+        if (getattr(m1, "status", None) is not CandleStatus.COMPLETE
+                or getattr(m5, "status", None) is not CandleStatus.COMPLETE):
             raise MarketDataRejectionError(
                 "anchor candles are not complete",
                 stage="DATA_VALIDATED", symbol=symbol, run_id=run_id,

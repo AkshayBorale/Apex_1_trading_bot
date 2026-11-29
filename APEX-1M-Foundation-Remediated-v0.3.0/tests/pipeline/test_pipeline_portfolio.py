@@ -232,7 +232,7 @@ class TestRunPortfolio:
             engine, StrategyEngine(), TradeSimulationEngine(),
             config_pipe, engine.clock,
         )
-        results = orch.run_portfolio(("XAUUSD", "BTCUSD"), EVAL_TIME)
+        results = orch.run_portfolio({"XAUUSD": EVAL_TIME, "BTCUSD": EVAL_TIME})
         assert len(results) == 2
         assert all(r.run_id == results[0].run_id for r in results)  # shared run_id
         # Both symbols ineligible (insufficient history) -> no simulation.

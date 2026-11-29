@@ -85,14 +85,21 @@ The INT-001 orchestration layer is implemented as a single new, additive package
 ## 7. Git state
 
 Commit `116835e076b53018630b34b2a1fcb0` (`feat(pipeline): integrate end-to-end SHADOW_SIM workflow`)
-is the initial INT-001 implementation on `feature/int001-shadow-pipeline` (at `344ee02`). The
-remediation work (positive end-to-end test, portfolio-wide risk state, skip-accounting fix,
-reporting capture, documentation reconciliation) is on branch
-`remediation/int001-p1-portfolio-risk` and is committed separately. Nothing on the published
-`116835e` commit was amended or force-pushed; PR #1 and PR #3 remain open, draft, and unmerged.
+is the initial INT-001 implementation on `feature/int001-shadow-pipeline` (at `344ee02`). 
 
-Nothing committed, pushed, merged, reset, or deleted on `feature/int001-shadow-pipeline` beyond
-commit `116835e`.
+Remediation Round 1 (positive end-to-end test, portfolio-wide risk state, skip-accounting fix,
+reporting capture, documentation reconciliation) is on branch
+`remediation/int001-p1-portfolio-risk` at commit `e4afeb9`.
+
+Remediation Round 2 (portfolio-level verification) is on branch
+`remediation/int001-p2-portfolio-verification` (from `e4afeb9`). This branch adds:
+- `run_portfolio(symbol_times)` with per-symbol evaluation times and shared risk ledger
+- `tests/pipeline/test_pipeline_portfolio_verification.py` (7 tests)
+- Adversarial test data fix (3 formerly-skipped tests now execute)
+- Documentation reconciliation
+
+Nothing on the published commits `116835e` or `e4afeb9` was amended or force-pushed.
+PR #1 and PR #3 remain open, draft, and unmerged.
 
 ---
 
