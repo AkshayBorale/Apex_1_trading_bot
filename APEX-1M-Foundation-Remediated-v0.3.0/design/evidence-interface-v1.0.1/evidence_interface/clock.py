@@ -13,7 +13,6 @@ import subprocess
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Callable
 
 
 class ClockFault(RuntimeError):
@@ -69,7 +68,7 @@ def _selected_source(sources_output: str, approved_sources: frozenset[str], max_
         if len(parts) < 6 or not parts[0].startswith("^"):
             continue
         state = parts[0]
-        if "*" not in state:
+        if state != "^*":
             continue
         source = parts[1]
         try:
