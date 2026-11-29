@@ -94,13 +94,15 @@ def _require_nts(authdata_output: str, selected_source: str) -> None:
             continue
         try:
             key_id, algorithm, key_length = int(parts[2]), int(parts[3]), int(parts[4])
+            last_key_age = _duration_seconds(parts[5])
             attempts, naks, cookies, cookie_length = map(int, parts[6:10])
         except ValueError:
             break
         # Chrony KeyID starts at zero on the first successful NTS-KE exchange.
         # Require active AEAD/key material and usable cookies; reject NAK state.
         if (parts[1] == "NTS" and key_id >= 0 and algorithm > 0 and key_length > 0
-                and attempts <= 1 and naks == 0 and cookies > 0 and cookie_length > 0):
+                and last_key_age >= 0 and attempts <= 1 and naks == 0
+                and cookies > 0 and cookie_length > 0):
             return
         break
     raise ClockFault("CHRONY_SELECTED_SOURCE_NOT_NTS_AUTHENTICATED")
@@ -210,6 +212,8 @@ class ChronyNTSClock:
 
         if leap != "normal" or stratum < 1 or stratum > self.max_stratum:
             raise ClockFault("CHRONY_NOT_SYNCHRONIZED")
+        if not reference_id:
+            raise ClockFault("CHRONY_TRACKING_INCOMPLETE")
         if "7F7F0101" in reference_id or "LOCL" in reference_id:
             raise ClockFault("CHRONY_LOCAL_REFERENCE_REJECTED")
         if root_delay < 0 or root_dispersion < 0:
@@ -324,6 +328,7 @@ def trusted_clock_sample() -> ClockSample:
                 or sample.monotonic_ns < 0
                 or type(sample.source_id) is not str
                 or not sample.source_id
+                or (isinstance(authority, ChronyNTSClock) and sample.source_id not in authority.approved_sources)
                 or type(sample.sample_id) is not str
                 or len(sample.sample_id) != 64
                 or any(char not in "0123456789abcdef" for char in sample.sample_id.lower())
