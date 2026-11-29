@@ -1,4 +1,5 @@
 """Deterministic tests for the local Chrony/NTS host clock adapter."""
+from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -88,13 +89,15 @@ def test_missing_selected_source_fails_closed():
 
 def test_wall_clock_discontinuity_latches_until_explicit_recovery():
     fake = FakeChrony()
-    wall = iter([
+    wall = [
         1_767_600_000_000_000_000,
         1_767_600_010_000_000_000,
         1_767_600_002_000_000_000,
-    ])
-    mono = iter([1_000_000_000, 2_000_000_000, 3_000_000_000, 4_000_000_000, 5_000_000_000, 6_000_000_000])
-    clock = build_clock(fake, wall_values=list(wall), mono_values=list(mono))
+        1_767_600_003_000_000_000,
+    ]
+    mono = [1_000_000_000, 2_000_000_000, 3_000_000_000, 4_000_000_000,
+            5_000_000_000, 6_000_000_000, 7_000_000_000, 8_000_000_000]
+    clock = build_clock(fake, wall_values=wall, mono_values=mono)
     clock.sample()
     with pytest.raises(ClockFault, match="CLOCK_DISCONTINUITY"):
         clock.sample()
@@ -102,9 +105,11 @@ def test_wall_clock_discontinuity_latches_until_explicit_recovery():
         clock.sample()
     recovered = clock.recover_after_verified_clock_health()
     assert recovered.wall_utc.timestamp() > 1_767_600_000
-    assert clock.sample().wall_utc == recovered.wall_utc.replace(microsecond=recovered.wall_utc.microsecond + 0) or True
+    assert clock.sample().wall_utc == recovered.wall_utc + timedelta(seconds=1)
 
 
 def test_unapproved_source_allowlist_is_rejected_at_construction():
     with pytest.raises(ValueError, match="allowlist"):
         ChronyNTSClock(approved_sources=set())
+    with pytest.raises(ValueError, match="allowlist"):
+        ChronyNTSClock(approved_sources=SOURCE)
