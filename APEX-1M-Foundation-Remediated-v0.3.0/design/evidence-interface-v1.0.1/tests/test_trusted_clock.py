@@ -92,12 +92,6 @@ def test_missing_selected_source_fails_closed(monkeypatch):
 def test_wall_clock_discontinuity_latches_until_explicit_recovery(monkeypatch):
     fake = FakeChrony()
     wall = [
-        1_767_600_000_000_000_000,
-        1_767_600_010_000_000_000,
-        1_767_600_002_000_000_000,
-        1_767_600_003_000_000_000,
-    ]
-    wall = [
         1_767_600_000_000_000_000, 1_767_600_001_000_000_000,
         1_767_600_001_000_000_000, 1_767_600_011_000_000_000,
         1_767_600_002_000_000_000, 1_767_600_003_000_000_000,
