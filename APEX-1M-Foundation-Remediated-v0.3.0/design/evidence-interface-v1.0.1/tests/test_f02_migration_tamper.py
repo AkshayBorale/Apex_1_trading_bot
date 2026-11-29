@@ -1367,3 +1367,177 @@ def test_rejected_missing_check_preserves_all_state(tmp_path):
     assert after["checkpoint_bytes"] == before["checkpoint_bytes"], "checkpoint changed"
     assert after["anchor_generation"] == before["anchor_generation"], "anchor generation changed"
     assert after["anchor_digest"] == before["anchor_digest"], "anchor digest changed"
+
+
+# ---------------------------------------------------------------------------
+# Work Order 006: CHECK constraint SQL parsing hardening
+# ---------------------------------------------------------------------------
+# These tests confirm that CHECK-like text inside SQL string literals,
+# comments, and other non-constraint contexts is NOT mistaken for a real
+# CHECK constraint. The SQL tokenizer tracks state (normal code,
+# single-quoted string, double-quoted identifier, block comment, line
+# comment) so only CHECK constraints in actual SQL code are recognized.
+
+
+def test_check_constraint_in_default_string_rejected(tmp_path):
+    """CHECK text inside a DEFAULT string literal must be rejected.
+
+    The text "CHECK(singleton=1)" appears inside a string literal, not
+    as an actual constraint. The tokenizer must skip it.
+    """
+    db, cp, anchor = _build_schema_variant_store(
+        tmp_path,
+        recovery_state_ddl_override="""
+          CREATE TABLE recovery_state(singleton INTEGER PRIMARY KEY DEFAULT 'CHECK(singleton=1)', state TEXT NOT NULL, generation INTEGER NOT NULL, proof_sha256 TEXT, proof_highwater INTEGER NOT NULL, transition_id TEXT);
+        """)
+    with pytest.raises(RecoveryRequired):
+        ReplayStore(db, cp, anchor=anchor)
+
+
+def test_check_constraint_in_block_comment_rejected(tmp_path):
+    """CHECK text inside a block comment must be rejected."""
+    db, cp, anchor = _build_schema_variant_store(
+        tmp_path,
+        recovery_state_ddl_override="""
+          CREATE TABLE recovery_state(singleton INTEGER PRIMARY KEY /* CHECK(singleton=1) */, state TEXT NOT NULL, generation INTEGER NOT NULL, proof_sha256 TEXT, proof_highwater INTEGER NOT NULL, transition_id TEXT);
+        """)
+    with pytest.raises(RecoveryRequired):
+        ReplayStore(db, cp, anchor=anchor)
+
+
+def test_check_constraint_in_line_comment_rejected(tmp_path):
+    """CHECK text inside a line comment must be rejected."""
+    db, cp, anchor = _build_schema_variant_store(
+        tmp_path,
+        recovery_state_ddl_override="""
+          CREATE TABLE recovery_state(
+            singleton INTEGER PRIMARY KEY, -- CHECK(singleton=1)
+            state TEXT NOT NULL, generation INTEGER NOT NULL, proof_sha256 TEXT, proof_highwater INTEGER NOT NULL, transition_id TEXT);
+        """)
+    with pytest.raises(RecoveryRequired):
+        ReplayStore(db, cp, anchor=anchor)
+
+
+def test_check_constraint_quoted_identifier_accepted(tmp_path):
+    """CHECK("singleton" = 1) with quoted identifier must be accepted.
+
+    SQLite stores quoted identifiers in CREATE TABLE SQL; the tokenizer
+    recognizes them as identifiers (DOUBLE_QUOTE state), not as
+    string literals, and the CHECK expression is still validated.
+    """
+    db, cp, anchor = _build_schema_variant_store(
+        tmp_path,
+        recovery_state_ddl_override="""
+          CREATE TABLE recovery_state(singleton INTEGER PRIMARY KEY CHECK("singleton" = 1), state TEXT NOT NULL, generation INTEGER NOT NULL, proof_sha256 TEXT, proof_highwater INTEGER NOT NULL, transition_id TEXT);
+        """)
+    store = ReplayStore(db, cp, anchor=anchor)
+    assert store.high_watermark("broker|server|account|-|-|account_snapshot") == 1
+
+
+def test_check_constraint_whitespace_case_accepted(tmp_path):
+    """CHECK with extra whitespace and mixed case must be accepted."""
+    db, cp, anchor = _build_schema_variant_store(
+        tmp_path,
+        recovery_state_ddl_override="""
+          CREATE TABLE recovery_state(singleton INTEGER PRIMARY KEY CHECK(  SIngLeToN  =  1  ), state TEXT NOT NULL, generation INTEGER NOT NULL, proof_sha256 TEXT, proof_highwater INTEGER NOT NULL, transition_id TEXT);
+        """)
+    store = ReplayStore(db, cp, anchor=anchor)
+    assert store.high_watermark("broker|server|account|-|-|account_snapshot") == 1
+
+
+def test_check_constraint_nested_parentheses_rejected(tmp_path):
+    """CHECK with nested parentheses must be rejected (not canonical form)."""
+    db, cp, anchor = _build_schema_variant_store(
+        tmp_path,
+        recovery_state_ddl_override="""
+          CREATE TABLE recovery_state(singleton INTEGER PRIMARY KEY CHECK((singleton = 1)), state TEXT NOT NULL, generation INTEGER NOT NULL, proof_sha256 TEXT, proof_highwater INTEGER NOT NULL, transition_id TEXT);
+        """)
+    with pytest.raises(RecoveryRequired):
+        ReplayStore(db, cp, anchor=anchor)
+
+
+def test_check_constraint_default_and_authentic_rejected(tmp_path):
+    """A DEFAULT string containing CHECK text plus no real CHECK must be rejected.
+
+    Even though the string literal contains "CHECK(singleton=1)", there is
+    no actual CHECK constraint. The tokenizer must not match it.
+    """
+    db, cp, anchor = _build_schema_variant_store(
+        tmp_path,
+        recovery_state_ddl_override="""
+          CREATE TABLE recovery_state(singleton INTEGER PRIMARY KEY DEFAULT 'CHECK(singleton=1)' CHECK(1 = 1), state TEXT NOT NULL, generation INTEGER NOT NULL, proof_sha256 TEXT, proof_highwater INTEGER NOT NULL, transition_id TEXT);
+        """)
+    with pytest.raises(RecoveryRequired):
+        ReplayStore(db, cp, anchor=anchor)
+
+
+# ---------------------------------------------------------------------------
+# Work Order 006: State immutability for SQL parsing rejections
+# ---------------------------------------------------------------------------
+
+def test_check_in_default_string_preserves_all_state(tmp_path):
+    """A rejected DEFAULT-string CHECK must not mutate any state holder."""
+    db, cp, anchor = _build_schema_variant_store(
+        tmp_path,
+        recovery_state_ddl_override="""
+          CREATE TABLE recovery_state(singleton INTEGER PRIMARY KEY DEFAULT 'CHECK(singleton=1)', state TEXT NOT NULL, generation INTEGER NOT NULL, proof_sha256 TEXT, proof_highwater INTEGER NOT NULL, transition_id TEXT);
+        """)
+    before = _capture_full_state(db, cp, anchor)
+
+    with pytest.raises(RecoveryRequired):
+        ReplayStore(db, cp, anchor=anchor)
+
+    after = _capture_full_state(db, cp, anchor)
+
+    assert after["db_bytes"] == before["db_bytes"], "database bytes changed"
+    assert after["schema_sql"] == before["schema_sql"], "schema changed"
+    assert after["digest"] == before["digest"], "database digest changed"
+    assert after["checkpoint_bytes"] == before["checkpoint_bytes"], "checkpoint changed"
+    assert after["anchor_generation"] == before["anchor_generation"], "anchor generation changed"
+    assert after["anchor_digest"] == before["anchor_digest"], "anchor digest changed"
+
+
+def test_check_in_block_comment_preserves_all_state(tmp_path):
+    """A rejected block-comment CHECK must not mutate any state holder."""
+    db, cp, anchor = _build_schema_variant_store(
+        tmp_path,
+        recovery_state_ddl_override="""
+          CREATE TABLE recovery_state(singleton INTEGER PRIMARY KEY /* CHECK(singleton=1) */, state TEXT NOT NULL, generation INTEGER NOT NULL, proof_sha256 TEXT, proof_highwater INTEGER NOT NULL, transition_id TEXT);
+        """)
+    before = _capture_full_state(db, cp, anchor)
+
+    with pytest.raises(RecoveryRequired):
+        ReplayStore(db, cp, anchor=anchor)
+
+    after = _capture_full_state(db, cp, anchor)
+
+    assert after["db_bytes"] == before["db_bytes"], "database bytes changed"
+    assert after["schema_sql"] == before["schema_sql"], "schema changed"
+    assert after["digest"] == before["digest"], "database digest changed"
+    assert after["checkpoint_bytes"] == before["checkpoint_bytes"], "checkpoint changed"
+    assert after["anchor_generation"] == before["anchor_generation"], "anchor generation changed"
+    assert after["anchor_digest"] == before["anchor_digest"], "anchor digest changed"
+
+
+def test_check_in_line_comment_preserves_all_state(tmp_path):
+    """A rejected line-comment CHECK must not mutate any state holder."""
+    db, cp, anchor = _build_schema_variant_store(
+        tmp_path,
+        recovery_state_ddl_override="""
+          CREATE TABLE recovery_state(
+            singleton INTEGER PRIMARY KEY, -- CHECK(singleton=1)
+            state TEXT NOT NULL, generation INTEGER NOT NULL, proof_sha256 TEXT, proof_highwater INTEGER NOT NULL, transition_id TEXT);
+        """)
+    before = _capture_full_state(db, cp, anchor)
+
+    with pytest.raises(RecoveryRequired):
+        ReplayStore(db, cp, anchor=anchor)
+
+    after = _capture_full_state(db, cp, anchor)
+
+    assert after["db_bytes"] == before["db_bytes"], "database bytes changed"
+    assert after["schema_sql"] == before["schema_sql"], "schema changed"
+    assert after["digest"] == before["digest"], "database digest changed"
+    assert after["checkpoint_bytes"] == before["checkpoint_bytes"], "checkpoint changed"
+    assert after["anchor_generation"] == before["anchor_generation"], "anchor generation changed"
+    assert after["anchor_digest"] == before["anchor_digest"], "anchor digest changed"

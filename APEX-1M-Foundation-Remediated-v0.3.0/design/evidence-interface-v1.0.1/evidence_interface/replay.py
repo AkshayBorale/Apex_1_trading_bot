@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
@@ -450,31 +451,28 @@ class ReplayStore:
         ``singleton = 2`` yet still permits other singleton values, breaking
         the invariant that recovery-state singleton must be exactly 1.
 
-        Instead, ALL CHECK expressions are extracted from the table's CREATE
-        SQL and each is compared against the canonical authorized form
-        ``singleton = 1`` (with normal SQL formatting variations such as
-        quoted identifiers, whitespace, and case differences). Only exact
-        structural matches are accepted; all weakened, expanded, or
+        A raw-regex scan of ``sqlite_master.sql`` is also insufficient:
+        CHECK-like text can appear inside SQL string literals, comments,
+        or quoted identifiers, and would be falsely matched as a real
+        constraint.
+
+        Instead, ALL CHECK expressions are extracted using a character-by-
+        character SQL scanner that tracks state (normal code, single-quoted
+        string, double-quoted identifier, block comment, line comment) so
+        that only CHECK constraints in actual SQL code are recognized.
+        Each extracted expression is compared against the canonical
+        authorized form ``singleton = 1`` (with formatting variations such
+        as quoted identifiers, whitespace, and case differences). Only
+        exact structural matches are accepted; all weakened, expanded, or
         alternative expressions are rejected.
 
         Fail closed: any parse failure, unrecognized expression, or missing
         CHECK constraint raises RecoveryRequired.
         """
-        import re
+        check_expressions = self._extract_check_expressions(
+            self._get_table_sql(conn, table))
 
-        sql_row = conn.execute(
-            "SELECT sql FROM sqlite_master WHERE type='table' AND name=?",
-            (table,)).fetchone()
-        if sql_row is None:
-            raise RecoveryRequired("legacy %s table definition missing" % table)
-        table_sql = sql_row[0] or ""
-
-        # Extract ALL CHECK expressions from the CREATE TABLE SQL.
-        # Match CHECK(...) without nested parens (sufficient for the legacy
-        # schema's simple CHECK expressions like singleton=1).
-        check_matches = re.findall(
-            r'CHECK\s*\(([^()]*)\)', table_sql, re.IGNORECASE)
-        if not check_matches:
+        if not check_expressions:
             raise RecoveryRequired(
                 "legacy %s missing CHECK constraint" % table)
 
@@ -499,7 +497,7 @@ class ReplayStore:
 
             # Every CHECK expression must match the canonical form.
             # If any CHECK expression is weakened or alternative, reject.
-            for raw_expr in check_matches:
+            for raw_expr in check_expressions:
                 # Normalize: remove double quotes, lowercase, collapse whitespace.
                 normalized = raw_expr.replace('"', '').lower()
                 normalized = re.sub(r'\s+', ' ', normalized).strip()
@@ -508,6 +506,114 @@ class ReplayStore:
                         "legacy %s CHECK constraint is not the authorized "
                         "expression %s = %s: got %s"
                         % (table, col_name, expected_value, raw_expr.strip()))
+
+    def _get_table_sql(self, conn, table):
+        """Return the CREATE TABLE SQL for the given table from sqlite_master."""
+        row = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name=?",
+            (table,)).fetchone()
+        if row is None:
+            raise RecoveryRequired(
+                "legacy %s table definition missing" % table)
+        return row[0] or ""
+
+    def _extract_check_expressions(self, table_sql):
+        """Extract CHECK constraint expressions from CREATE TABLE SQL.
+
+        Uses a character-by-character SQL scanner that tracks state to
+        distinguish actual CHECK constraints from CHECK-like text inside
+        string literals, comments, or quoted identifiers.
+
+        Returns a list of CHECK expression strings (the content inside
+        the parentheses), or an empty list if no CHECK constraints found.
+        Malformed or unbalanced parentheses cause the offending CHECK to
+        be skipped (fail closed: if no valid CHECK remains, the caller
+        raises RecoveryRequired for a missing constraint).
+        """
+        import re
+
+        expressions = []
+        i = 0
+        n = len(table_sql)
+        state = "NORMAL"  # NORMAL, SINGLE_QUOTE, DOUBLE_QUOTE, BLOCK_COMMENT, LINE_COMMENT
+
+        while i < n:
+            ch = table_sql[i]
+
+            if state == "NORMAL":
+                if ch == "'":
+                    state = "SINGLE_QUOTE"
+                    i += 1
+                elif ch == '"':
+                    state = "DOUBLE_QUOTE"
+                    i += 1
+                elif ch == "/" and i + 1 < n and table_sql[i + 1] == "*":
+                    state = "BLOCK_COMMENT"
+                    i += 2
+                elif ch == "-" and i + 1 < n and table_sql[i + 1] == "-":
+                    state = "LINE_COMMENT"
+                    i += 2
+                elif ch.isalpha() or ch == "_":
+                    word_start = i
+                    while i < n and (table_sql[i].isalnum() or table_sql[i] == "_"):
+                        i += 1
+                    word = table_sql[word_start:i]
+                    if word.upper() == "CHECK":
+                        # Skip whitespace after CHECK keyword
+                        while i < n and table_sql[i] in " \t\n\r":
+                            i += 1
+                        if i < n and table_sql[i] == "(":
+                            # Extract balanced parenthesized expression
+                            i += 1  # skip '('
+                            depth = 1
+                            expr_start = i
+                            while i < n and depth > 0:
+                                if table_sql[i] == "(":
+                                    depth += 1
+                                elif table_sql[i] == ")":
+                                    depth -= 1
+                                i += 1
+                            if depth == 0:
+                                expr = table_sql[expr_start:i - 1]
+                                expressions.append(expr)
+                            # If depth != 0, malformed parentheses: skip this CHECK
+                    # else: some other keyword - continue scanning
+                else:
+                    i += 1
+
+            elif state == "SINGLE_QUOTE":
+                if ch == "'":
+                    if i + 1 < n and table_sql[i + 1] == "'":
+                        i += 2  # escaped quote
+                    else:
+                        state = "NORMAL"
+                        i += 1
+                else:
+                    i += 1
+
+            elif state == "DOUBLE_QUOTE":
+                if ch == '"':
+                    if i + 1 < n and table_sql[i + 1] == '"':
+                        i += 2  # escaped quote
+                    else:
+                        state = "NORMAL"
+                        i += 1
+                else:
+                    i += 1
+
+            elif state == "BLOCK_COMMENT":
+                if ch == "*" and i + 1 < n and table_sql[i + 1] == "/":
+                    state = "NORMAL"
+                    i += 2
+                else:
+                    i += 1
+
+            elif state == "LINE_COMMENT":
+                if ch == "\n":
+                    state = "NORMAL"
+                i += 1
+
+        return expressions
 
     def _get_unique_constraints(self, conn, table):
         """Return list of frozensets of column names for UNIQUE constraints.
