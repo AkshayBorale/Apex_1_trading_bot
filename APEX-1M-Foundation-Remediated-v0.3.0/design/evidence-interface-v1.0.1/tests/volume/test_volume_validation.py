@@ -80,7 +80,7 @@ class VolumeValidationTests(unittest.TestCase):
                 trust_material=trust, now=NOW)
             self.assertFalse(result.accepted)
             self.assertIn(FailureCode.INVALID_POSITION_VOLUME, result.failed_checks)
-            self.assertEqual(store.high_watermark("BrokerSynthetic|server-1|account-1|collector-synthetic|-|position_snapshot"),0)
+            self.assertEqual(store.high_watermark(__import__("evidence_interface.sequence", fromlist=["stream_identity"]).stream_identity(forged)),0)
 
 
 if __name__=="__main__": unittest.main()
