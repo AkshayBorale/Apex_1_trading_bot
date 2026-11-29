@@ -18,6 +18,7 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]          # design/evidence-interface-v1.0.1
@@ -155,6 +156,50 @@ def clone_package(dst: Path) -> None:
     (dst / "reports").mkdir()
 
 
+def run_pytest(cmd: list, *, cwd: Path, env: dict, junit_path: Path):
+    """Run one pytest node and parse JUnit; console text is never a verdict."""
+    full_cmd = cmd + ["--junitxml", str(junit_path)]
+    run = subprocess.run(full_cmd, cwd=str(cwd), env=env, text=True,
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    report = {"testcase_count": 0, "failure_count": 0, "error_count": 0,
+              "skipped_count": 0, "testcase_name": None, "classname": None,
+              "failure_text": "", "junit_valid": False}
+    try:
+        root = ET.parse(junit_path).getroot()
+        cases = list(root.iter("testcase"))
+        failures = [node for node in root.iter() if node.tag == "failure"]
+        errors = [node for node in root.iter() if node.tag == "error"]
+        skipped = [node for node in root.iter() if node.tag == "skipped"]
+        report.update({
+            "testcase_count": len(cases), "failure_count": len(failures),
+            "error_count": len(errors), "skipped_count": len(skipped),
+            "testcase_name": cases[0].attrib.get("name") if len(cases) == 1 else None,
+            "classname": cases[0].attrib.get("classname") if len(cases) == 1 else None,
+            "failure_text": "\\n".join(
+                node.attrib.get("message", "") + "\\n" + (node.text or "")
+                for node in failures),
+            "junit_valid": True,
+        })
+    except (ET.ParseError, OSError, ValueError):
+        pass
+    return run, report
+
+
+def intended_junit_failure(report: dict, test_node: str, expected_marker: str) -> bool:
+    """Require one exact test case, one assertion failure, and its exact marker."""
+    if not report.get("junit_valid"):
+        return False
+    if (report["testcase_count"] != 1 or report["failure_count"] != 1
+            or report["error_count"] != 0 or report["skipped_count"] != 0):
+        return False
+    parts = test_node.split("::")
+    if report["testcase_name"] != parts[-1]:
+        return False
+    if len(parts) >= 3 and not (report["classname"] or "").endswith(parts[-2]):
+        return False
+    failure_text = report["failure_text"]
+    return "AssertionError" in failure_text and expected_marker in failure_text
+
 def run_probe_mutation(name: str, file: str, old: str, new: str,
                        test_node: str, probe_dir: Path) -> dict:
     """Apply mutation and run test.  Returns result dict."""
@@ -169,14 +214,13 @@ def run_probe_mutation(name: str, file: str, old: str, new: str,
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
 
     # Prove the unmodified test is healthy before applying the mutation.
-    baseline = subprocess.run(cmd, cwd=str(probe_dir), env=env,
-                              text=True, stdout=subprocess.PIPE,
-                              stderr=subprocess.STDOUT)
+    baseline, baseline_junit = run_pytest(
+        cmd, cwd=probe_dir, env=env, junit_path=probe_dir / "baseline.junit.xml")
     if baseline.returncode != 0:
         return {"mutation": name, "changed_targets": 0,
                 "command": " ".join(cmd), "exit_code": baseline.returncode,
-                "classification": "INVALID_MUTATION",
-                "output": "BASELINE FAILED; mutation not evaluated\n" + baseline.stdout}
+                "classification": "INVALID_MUTATION", "baseline_junit": baseline_junit,
+                "output": "BASELINE FAILED; mutation not evaluated\\n" + baseline.stdout}
 
     changed = 0
     for src in targets:
@@ -193,11 +237,9 @@ def run_probe_mutation(name: str, file: str, old: str, new: str,
                 "classification": "INVALID_MUTATION",
                 "output": f"Expected exactly one changed target; got {changed}"}
 
-    run = subprocess.run(cmd, cwd=str(probe_dir), env=env,
-                         text=True, stdout=subprocess.PIPE,
-                         stderr=subprocess.STDOUT)
+    run, junit = run_pytest(
+        cmd, cwd=probe_dir, env=env, junit_path=probe_dir / "mutated.junit.xml")
 
-    test_name = test_node.rsplit("::", 1)[-1]
     expected_marker = {
         "R01_signature_verification": "AssertionError: unexpectedly None",
         "R01_issuer_check": "AssertionError: unexpectedly None",
@@ -220,11 +262,8 @@ def run_probe_mutation(name: str, file: str, old: str, new: str,
         "R05_revoked_key_status": "RECOVERY_KEY_DISABLED",
     }.get(name)
     intended_failure = (
-        run.returncode != 0
-        and "AssertionError" in run.stdout
-        and test_name in run.stdout
-        and expected_marker is not None
-        and expected_marker in run.stdout
+        run.returncode != 0 and expected_marker is not None
+        and intended_junit_failure(junit, test_node, expected_marker)
     )
     if intended_failure:
         classification = "KILLED"
@@ -237,6 +276,7 @@ def run_probe_mutation(name: str, file: str, old: str, new: str,
             "command": " ".join(cmd), "exit_code": run.returncode,
             "classification": classification,
             "baseline_exit_code": baseline.returncode,
+            "baseline_junit": baseline_junit, "mutated_junit": junit,
             "expected_failure_marker": expected_marker,
             "output": run.stdout}
 
@@ -279,12 +319,12 @@ def run_r06_probe(probe_dir: Path) -> dict:
     cmd = [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "-q", test_node]
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
     env.pop("APEX_HISTORICAL_REPORT_PATH", None)
-    baseline = subprocess.run(cmd, cwd=str(probe_dir), env=env, text=True,
-                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    baseline, baseline_junit = run_pytest(
+        cmd, cwd=probe_dir, env=env, junit_path=probe_dir / "r06-baseline.junit.xml")
     if baseline.returncode != 0:
         return {"mutation": "R06_restored_direct_write", "changed_targets": 0,
                 "command": " ".join(cmd), "exit_code": baseline.returncode,
-                "classification": "INVALID_MUTATION",
+                "classification": "INVALID_MUTATION", "baseline_junit": baseline_junit,
                 "output": "R06 BASELINE FAILED; mutation not evaluated\\n" + baseline.stdout}
 
     tool = stage / "tools/run_historical_isolated.py"
@@ -297,16 +337,17 @@ def run_r06_probe(probe_dir: Path) -> dict:
                 "classification": "INVALID_MUTATION",
                 "output": "R06 report-isolation mutation target not found"}
     tool.write_text(source.replace(old, new, 1), encoding="utf-8")
-    mutated = subprocess.run(cmd, cwd=str(probe_dir), env=env, text=True,
-                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    mutated, mutated_junit = run_pytest(
+        cmd, cwd=probe_dir, env=env, junit_path=probe_dir / "r06-mutated.junit.xml")
     marker = "must be outside repository"
-    intended = (mutated.returncode != 0 and marker in mutated.stdout
-                and "test_default_behavior_writes_to_temp_when_env_unset" in mutated.stdout)
+    intended = (mutated.returncode != 0 and
+                intended_junit_failure(mutated_junit, test_node, marker))
     classification = "KILLED" if intended else (
         "SURVIVED" if mutated.returncode == 0 else "INVALID_MUTATION")
     return {"mutation": "R06_restored_direct_write", "changed_targets": 1,
             "command": " ".join(cmd), "exit_code": mutated.returncode,
             "baseline_exit_code": baseline.returncode,
+            "baseline_junit": baseline_junit, "mutated_junit": mutated_junit,
             "expected_failure_marker": marker,
             "classification": classification, "output": mutated.stdout}
 
@@ -336,26 +377,26 @@ def run_r1_probe(probe_dir: Path) -> dict:
     cmd = [sys.executable, "-m", "pytest", "-p", "no:cacheprovider",
            "-q", "tests/recovery/test_replay_store.py::ReplayStoreTests::test_public_consume_fails_closed_without_persisting"]
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
-    baseline = subprocess.run(cmd, cwd=str(probe_dir), env=env, text=True,
-                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    baseline, baseline_junit = run_pytest(
+        cmd, cwd=probe_dir, env=env, junit_path=probe_dir / "r1-baseline.junit.xml")
     if baseline.returncode != 0:
         return {"mutation": "R1_public_consume_direct_write", "changed_targets": 0,
                 "command": " ".join(cmd), "exit_code": baseline.returncode,
-                "classification": "INVALID_MUTATION",
+                "classification": "INVALID_MUTATION", "baseline_junit": baseline_junit,
                 "output": "R1 BASELINE FAILED; mutation not evaluated\\n" + baseline.stdout}
 
     replay.write_text(source.replace(vulnerable, restored, 1), encoding="utf-8")
-    run = subprocess.run(cmd, cwd=str(probe_dir), env=env, text=True,
-                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    intended = (run.returncode != 0
-                and "test_public_consume_fails_closed_without_persisting" in run.stdout
-                and "assertFalse(result.accepted)" in run.stdout
-                and "AssertionError" in run.stdout)
+    run, mutated_junit = run_pytest(
+        cmd, cwd=probe_dir, env=env, junit_path=probe_dir / "r1-mutated.junit.xml")
+    intended = (run.returncode != 0 and
+                intended_junit_failure(mutated_junit, cmd[-1],
+                    "assertFalse(result.accepted)"))
     classification = "KILLED" if intended else (
         "SURVIVED" if run.returncode == 0 else "INVALID_MUTATION")
     return {"mutation": "R1_public_consume_direct_write", "changed_targets": 1,
             "command": " ".join(cmd), "exit_code": run.returncode,
             "baseline_exit_code": baseline.returncode,
+            "baseline_junit": baseline_junit, "mutated_junit": mutated_junit,
             "expected_failure_marker": "assertFalse(result.accepted)",
             "classification": classification, "output": run.stdout}
 
