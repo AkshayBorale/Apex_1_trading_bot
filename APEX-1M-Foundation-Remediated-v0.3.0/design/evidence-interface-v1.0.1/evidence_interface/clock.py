@@ -94,9 +94,13 @@ def _require_nts(authdata_output: str, selected_source: str) -> None:
             continue
         try:
             key_id, algorithm, key_length = int(parts[2]), int(parts[3]), int(parts[4])
+            attempts, naks, cookies, cookie_length = map(int, parts[6:10])
         except ValueError:
             break
-        if parts[1] == "NTS" and key_id > 0 and algorithm > 0 and key_length > 0:
+        # Chrony KeyID starts at zero on the first successful NTS-KE exchange.
+        # Require active AEAD/key material and usable cookies; reject NAK state.
+        if (parts[1] == "NTS" and key_id >= 0 and algorithm > 0 and key_length > 0
+                and attempts <= 1 and naks == 0 and cookies > 0 and cookie_length > 0):
             return
         break
     raise ClockFault("CHRONY_SELECTED_SOURCE_NOT_NTS_AUTHENTICATED")
@@ -173,8 +177,10 @@ class ChronyNTSClock:
 
     def _read_healthy_sample(self) -> ClockSample:
         probe_start = time.monotonic_ns()
-        if type(probe_start) is not int or probe_start < 0:
-            raise ClockFault("CLOCK_MONOTONIC_SAMPLE_INVALID")
+        probe_wall_start_ns = time.time_ns()
+        if (type(probe_start) is not int or probe_start < 0
+                or type(probe_wall_start_ns) is not int or probe_wall_start_ns <= 0):
+            raise ClockFault("CLOCK_START_SAMPLE_INVALID")
         tracking = _fields(self._command("tracking"))
         sources_output = self._command("sources")
         authdata_output = self._command("authdata")
@@ -182,8 +188,15 @@ class ChronyNTSClock:
         mono_ns = time.monotonic_ns()
         if type(wall_ns) is not int or wall_ns <= 0 or type(mono_ns) is not int or mono_ns < probe_start:
             raise ClockFault("CLOCK_SAMPLE_INVALID")
-        if mono_ns - probe_start > int(self.max_probe_seconds * 1_000_000_000):
+        probe_mono_seconds = (mono_ns - probe_start) / 1_000_000_000
+        probe_wall_seconds = (wall_ns - probe_wall_start_ns) / 1_000_000_000
+        if probe_mono_seconds > self.max_probe_seconds:
             raise ClockFault("CHRONY_PROBE_TOO_SLOW")
+        probe_tolerance = self.max_clock_step_ms / 1000.0 + probe_mono_seconds * 100e-6
+        if probe_wall_seconds <= 0:
+            raise ClockFault("CLOCK_NOT_MONOTONIC")
+        if abs(probe_wall_seconds - probe_mono_seconds) > probe_tolerance:
+            raise ClockFault("CLOCK_DISCONTINUITY")
 
         try:
             stratum = int(tracking["stratum"])
