@@ -83,7 +83,7 @@ jobs:
 
           excluded_dirs = {
               ".git", "__pycache__", ".pytest_cache", ".mypy_cache",
-              ".ruff_cache", ".venv", "venv", "node_modules", "_work"
+              ".ruff_cache", ".venv", "venv", "node_modules", "_work", "evidence-interface-v1.0.0"
           }
           excluded_suffixes = {
               ".zip", ".pyc", ".pyo", ".db", ".sqlite", ".sqlite3",
@@ -105,6 +105,8 @@ jobs:
 
           if not files:
               raise SystemExit("Refusing to create an empty release archive")
+          if any("evidence-interface-v1.0.0" in pathlib.PurePosixPath(rel).parts for _, rel in files):
+              raise SystemExit("Vulnerable historical evidence-interface v1.0.0 must never ship in a release archive")
 
           stage_name = f"APEX-1M-{version}"
           archive = dist / f"{stage_name}.zip"
