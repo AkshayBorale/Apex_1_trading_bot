@@ -1,6 +1,7 @@
 """Immutable value objects. Untrusted wire input is parsed separately."""
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date
+from .clock import ClockSample
 from typing import Mapping, Optional, Tuple
 from .enums import EvidenceClass, FailureCode, Outcome, RecoveryState
 
@@ -105,7 +106,7 @@ class ValidationContext:
     surface_contract: SurfaceContract
     policy: object
     prior_state: Optional[PriorStreamState]
-    now: datetime
+    clock_sample: ClockSample
     trust_material: Optional[object] = None
 
 
