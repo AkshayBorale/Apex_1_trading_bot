@@ -136,3 +136,24 @@ def test_chrony_command_failure_fails_closed_and_latches(monkeypatch):
         clock.sample()
     with pytest.raises(ClockFault, match="CLOCK_FAULT_LATCHED"):
         clock.sample()
+
+
+
+def test_host_bootstrap_requires_explicit_allowlist_and_installs_once(monkeypatch):
+    from evidence_interface import clock as clock_module
+    from evidence_interface.bootstrap import install_host_clock_from_environment
+
+    monkeypatch.setattr(clock_module, "_CLOCK_AUTHORITY", None)
+    monkeypatch.delenv("APEX_TRUSTED_NTS_SOURCES", raising=False)
+    with pytest.raises(ClockFault, match="TRUSTED_NTS_SOURCE_ALLOWLIST_MISSING"):
+        install_host_clock_from_environment()
+
+    monkeypatch.setenv("APEX_TRUSTED_NTS_SOURCES", SOURCE + ",," + SOURCE)
+    with pytest.raises(ClockFault, match="TRUSTED_NTS_SOURCE_ALLOWLIST_INVALID"):
+        install_host_clock_from_environment()
+
+    monkeypatch.setenv("APEX_TRUSTED_NTS_SOURCES", SOURCE)
+    install_host_clock_from_environment()
+    assert isinstance(clock_module._CLOCK_AUTHORITY, ChronyNTSClock)
+    with pytest.raises(ClockFault, match="CLOCK_AUTHORITY_ALREADY_INSTALLED"):
+        install_host_clock_from_environment()
