@@ -46,6 +46,7 @@ from tests.support import FileBackedAnchor
 
 ROOT = Path(__file__).resolve().parent.parent
 DRIVER = ROOT / "tests" / "crash_driver.py"
+from tests.crash_driver import CRASH_EXIT_CODE  # noqa: E402
 
 CRASH_POINTS = [
     "before_legacy_verify",
@@ -259,15 +260,23 @@ def _assert_historical_provenance_null(db: Path, columns: set):
 # ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize("crash_point", CRASH_POINTS)
-def test_crash_subprocess_terminates_and_exits_nonzero(tmp_path, crash_point):
-    """The subprocess must terminate (exit 1) at the configured crash point;
-    an unexpected error (exit 2) is a test failure, never swallowed."""
+def test_crash_subprocess_terminates_abruptly(tmp_path, crash_point):
+    """The subprocess must terminate abruptly (exit code 86) at the
+    configured crash point. os._exit bypasses Python exception handling,
+    finally blocks, and normal connection cleanup, so no traceback is
+    printed to stderr and no graceful cleanup occurs.
+
+    An unexpected error (exit 2) or a caught exception (exit 1) is a test
+    failure, never swallowed.
+    """
     db, cp, anchor_path = _build_legacy_store(tmp_path)
     result = _run_crash_driver(crash_point, db, cp, anchor_path)
-    assert result.returncode == 1, (
-        "crash driver exited %d for %s; expected 1\nstderr:\n%s"
-        % (result.returncode, crash_point, result.stderr))
-    assert "simulated crash at %s" % crash_point in result.stderr
+    assert result.returncode == CRASH_EXIT_CODE, (
+        "crash driver exited %d for %s; expected %d\nstderr:\n%s"
+        % (result.returncode, crash_point, CRASH_EXIT_CODE, result.stderr))
+    # os._exit produces no traceback; stderr should be empty.
+    assert result.stderr == "", (
+        "unexpected stderr on abrupt termination: %r" % result.stderr)
 
 
 @pytest.mark.parametrize("crash_point", CRASH_POINTS)
@@ -287,7 +296,7 @@ def test_crash_restart_exact_outcome_and_digests(tmp_path, crash_point):
 
     # Simulate the crash in a subprocess.
     result = _run_crash_driver(crash_point, db, cp, anchor_path)
-    assert result.returncode == 1, (
+    assert result.returncode == CRASH_EXIT_CODE, (
         "crash driver exited %d for %s\nstderr:\n%s"
         % (result.returncode, crash_point, result.stderr))
 
@@ -357,11 +366,12 @@ def test_crash_restart_never_accepts_tampered_db(tmp_path, crash_point):
     finally:
         conn.close()
 
-    # Crash at the given point (or fail closed immediately).
+    # Crash at the given point (or fail closed immediately if legacy
+    # verification fails before reaching the crash point).
     result = _run_crash_driver(crash_point, db, cp, anchor_path)
-    assert result.returncode == 1, (
-        "crash driver exited %d for tampered db at %s\nstderr:\n%s"
-        % (result.returncode, crash_point, result.stderr))
+    assert result.returncode in (CRASH_EXIT_CODE, 1), (
+        "crash driver exited %d for tampered db at %s; expected %d or 1\nstderr:\n%s"
+        % (result.returncode, crash_point, CRASH_EXIT_CODE, result.stderr))
 
     # Reopen: must still reject the tampered database.
     try:

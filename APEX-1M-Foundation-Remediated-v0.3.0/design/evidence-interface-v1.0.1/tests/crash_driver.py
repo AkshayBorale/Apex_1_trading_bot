@@ -3,15 +3,17 @@
 Usage:
     python crash_driver.py <crash_point> <db_path> <checkpoint_path> <anchor_path>
 
-Instantiates a CrashingStore (ReplayStore subclass that raises at the given
-_fault point) and lets the process terminate on the simulated crash. The
-database, checkpoint sidecar and file-backed anchor persist on disk so a
-subsequent process can reopen them and verify crash-safety.
+Instantiates a CrashingStore (ReplayStore subclass that terminates the
+process abruptly at the given _fault point via os._exit). The database,
+checkpoint sidecar and file-backed anchor persist on disk so a subsequent
+process can reopen them and verify crash-safety.
 
 Exit codes:
     0   migration completed without hitting the crash point
-    1   simulated crash at the configured point (expected), or clean
-        fail-closed rejection of an unverified legacy store
+    86  abrupt process termination at the configured crash point
+        (expected hard crash; bypasses exception handling, finally blocks,
+        normal connection cleanup, and graceful SQLite closure)
+    1   clean fail-closed rejection of an unverified legacy store
     2   unexpected error
 """
 from __future__ import annotations
@@ -41,9 +43,14 @@ CRASH_POINTS = [
     "after_anchor_before_complete",
 ]
 
+# Exit code for abrupt process termination at a crash point. os._exit(86)
+# bypasses Python exception handling, finally blocks, and normal connection
+# cleanup, simulating a real process crash (kill -9, power loss, etc.).
+CRASH_EXIT_CODE = 86
+
 
 class CrashingStore(ReplayStore):
-    """ReplayStore that raises at a configured _fault point."""
+    """ReplayStore that abruptly terminates at a configured _fault point."""
 
     def __init__(self, db_path, checkpoint_path=None, *, anchor,
                  crash_point=None):
@@ -52,7 +59,10 @@ class CrashingStore(ReplayStore):
 
     def _fault(self, point):
         if point == self._crash_point:
-            raise RuntimeError("simulated crash at %s" % point)
+            # Abrupt process termination: bypass Python exception handling,
+            # finally blocks, and normal connection cleanup. Simulates a real
+            # crash (kill -9, power loss, etc.).
+            os._exit(CRASH_EXIT_CODE)
 
 
 def main() -> int:
@@ -72,10 +82,6 @@ def main() -> int:
         return 0
     except RecoveryRequired as exc:
         # Legacy verification failed before any mutation; clean fail-closed.
-        print(str(exc), file=sys.stderr)
-        return 1
-    except RuntimeError as exc:
-        # Expected: simulated crash at the configured point.
         print(str(exc), file=sys.stderr)
         return 1
     except Exception as exc:  # unexpected error
