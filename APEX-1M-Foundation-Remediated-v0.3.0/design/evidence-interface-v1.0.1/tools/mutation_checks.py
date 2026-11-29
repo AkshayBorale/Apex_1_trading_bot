@@ -75,12 +75,12 @@ PROBES = [
     # R04 probes bypass only the persistence-layer guard. Dedicated tests call
     # _persist_validated directly so validation-layer checks cannot mask it.
     ("R04_evidence_id_uniqueness", "replay.py",
-     "duplicate = conn.execute(\\"SELECT 1 FROM records WHERE stream_id=? AND evidence_id=?\\", (sid, envelope.evidence_id)).fetchone()",
+     '''duplicate = conn.execute("SELECT 1 FROM records WHERE stream_id=? AND evidence_id=?", (sid, envelope.evidence_id)).fetchone()''',
      "duplicate = None  # R04 MUTATION: bypass evidence-ID lookup",
      "tests/replay_v101/test_unchanged_snapshots.py::UnchangedSnapshotReplayTests::test_persistence_layer_rejects_duplicate_evidence_id"),
 
     ("R04_capture_id_uniqueness", "replay.py",
-     "duplicate = conn.execute(\\"SELECT 1 FROM records WHERE stream_id=? AND capture_id=?\\", (sid, envelope.capture_id)).fetchone()",
+     '''duplicate = conn.execute("SELECT 1 FROM records WHERE stream_id=? AND capture_id=?", (sid, envelope.capture_id)).fetchone()''',
      "duplicate = None  # R04 MUTATION: bypass capture-ID lookup",
      "tests/replay_v101/test_unchanged_snapshots.py::UnchangedSnapshotReplayTests::test_persistence_layer_rejects_duplicate_capture_id"),
 
