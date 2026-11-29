@@ -122,6 +122,9 @@ class ValidationResult:
     recovery_required: bool
     validation_timestamp: str
     safe_diagnostic: Optional[str] = None
+    clock_source_id: Optional[str] = None
+    clock_sample_id: Optional[str] = None
+    clock_uncertainty_ms: Optional[float] = None
 
 
 @dataclass(frozen=True)
