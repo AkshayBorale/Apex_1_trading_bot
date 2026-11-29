@@ -1,3 +1,13 @@
+## R-1 remediation follow-up — 2026-11-29
+
+- Removed the importable replay-persistence sentinel after independent review demonstrated it could be imported by any same-process module and used to persist forged evidence.
+- Made the process-integrity trust boundary explicit in the v1.0.1 security limitations: Python private methods are not privilege separation; untrusted plugins/extensions must not share this process.
+- Corrected replay test submissions to use the validated ingestion API with the expected capture identity and preserve the full validation failure set.
+- Added synthetic regressions for forged Ed25519 signatures, unknown signing key IDs, invalid HMAC, D_CALLER evidence, untrusted collector identity, and a valid signed control. Each checks the replay high-watermark.
+- Migrated the manual volume-boundary test to the validated ingestion path.
+- Added the v1.0.1 evidence-interface test suite to the offline GitHub Actions workflow. Test status is pending exact-commit CI; no pass claim is made here.
+- SHADOW_SIM-only remains unchanged. G1 remains BLOCKED; Phase 2.3 remains NOT AUTHORIZED.
+
 # Changelog
 
 ## Documentation Revision 4.3 — 2026-11-25
