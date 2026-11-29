@@ -35,3 +35,9 @@ Ruff, mypy, Bandit, pip-audit and external SAST are not installed in this enviro
 static scan is not a substitute for those tools. SQLite triggers and a local HMAC key cannot defend against a
 privileged local operator; the chain head is not externally anchored. Broker snapshot authenticity and
 component accounting are unverified. No network/broker/VPS access occurred.
+
+## Evidence-interface v1.0.1 R-1 remediation status
+
+The independent review at `R1_REMEDIATION_INDEPENDENT_REVIEW.md` found the original direct `consume()` bypass and confirmed it at the vulnerable baseline. The public method now fails closed. The review also demonstrated that an in-process Python sentinel is importable and bypassable; that sentinel has been removed. The remaining private persistence method is explicitly documented as an in-process trust convention, not a security boundary. All external/untrusted evidence must enter through `validate_and_consume_evidence()`; in-process code and dependencies are trusted. Do not load untrusted plugins into this process.
+
+The v1.0.1 evidence-interface pytest suite is now included in the GitHub Actions offline workflow, alongside the application suite, compile check and runtime-boundary scan. A green result is not claimed until the exact commit's workflow completes successfully. The tracked v1.0.1 test-result snapshot remains historical until a real post-fix run is available.
