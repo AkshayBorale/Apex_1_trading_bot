@@ -14,7 +14,7 @@ from evidence_interface.policy import reference_policy
 from evidence_interface.sequence import stream_identity
 from evidence_interface.canonicalization import canonical_json
 from evidence_interface.hashing import content_digest
-from tests.support import NOW,MemoryAnchor,create_test_keys,expected,make_mapping,registry,seal,synthetic_ready
+from tests.support import NOW,MemoryAnchor,create_test_keys,expected,make_mapping,registry,seal,synthetic_ready,set_test_clock
 from tests.unit.test_completeness import finish
 
 HERE=Path(__file__).resolve().parents[2]
@@ -44,9 +44,10 @@ class UnchangedSnapshotReplayTests(unittest.TestCase):
     def tearDown(self): self.temp.cleanup()
 
     def consume(self,raw,capture,now):
+        set_test_clock(now)
         return validate_and_consume_evidence(raw,expected_identity=expected("account_snapshot",capture=capture),
             policy_registry=registry(),policy_version="offline-synthetic-v1",replay_store=self.store,
-            trust_material=self.trust,now=now)
+            trust_material=self.trust)
 
     def persist_directly(self, raw, validated_at):
         """Exercise ReplayStore persistence without validation-layer masking."""
@@ -250,9 +251,10 @@ class UnchangedSnapshotReplayTests(unittest.TestCase):
         self.assertIn(FailureCode.STALE_EVIDENCE,result.failed_checks)
         wrong=expected("account_snapshot",capture="capture-2",account="account-other")
         _,_,trust=create_test_keys()
+        set_test_clock(datetime(2026,1,5,12,0,2,tzinfo=timezone.utc))
         result=validate_and_consume_evidence(snapshot(2,"capture-2","2026-01-05T12:00:02.000000Z",evidence_id="snapshot-wrong-account"),
             expected_identity=wrong,policy_registry=registry(),policy_version="offline-synthetic-v1",replay_store=self.store,trust_material=trust,
-            now=datetime(2026,1,5,12,0,2,tzinfo=timezone.utc))
+            )
         self.assertIn(FailureCode.ACCOUNT_MISMATCH,result.failed_checks)
 
     def test_sequence_gap_is_rejected_and_state_does_not_advance(self):
@@ -269,9 +271,10 @@ class UnchangedSnapshotReplayTests(unittest.TestCase):
         m=json.loads(snapshot(2,"capture-2","2026-01-05T12:00:01.000000Z",evidence_id="wrong-server"))
         m["server_id"]="server-2";m["content_hash"]="0"*64
         m["content_hash"]=content_digest(m)
+        set_test_clock(datetime(2026,1,5,12,0,1,tzinfo=timezone.utc))
         result=validate_and_consume_evidence(canonical_json(m),expected_identity=expected("account_snapshot",capture="capture-2"),
             policy_registry=registry(),policy_version="offline-synthetic-v1",replay_store=self.store,trust_material=self.trust,
-            now=datetime(2026,1,5,12,0,1,tzinfo=timezone.utc))
+            )
         self.assertIn(FailureCode.SERVER_MISMATCH,result.failed_checks)
         m=json.loads(snapshot(2,"capture-2","2026-01-05T12:00:01.000000Z",evidence_id="class-d"))
         m["evidence_class"]="D_CALLER_SUPPLIED_UNTRUSTED";m["collector_id"]=None;m["collector_version"]=None;m["content_hash"]=content_digest(m)
