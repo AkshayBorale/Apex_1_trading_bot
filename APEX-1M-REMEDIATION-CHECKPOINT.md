@@ -7,13 +7,13 @@
 - PR state at checkpoint: open, draft, unmerged
 - Branch: `remediation/f4-structured-mutation-classifier`
 - Previous verified code HEAD: `e46d438b0a7dd32de9697caab49b17e5b70b94c0`
-- Current PR head before this checkpoint refresh: `fc208912c32daada53320cf376f603f55385eb92`
+- Current PR head at latest checkpoint refresh: `57e42155a081bafa09d01cf344771a1b48ef67b8`
 - Base branch: `feature/market-data-engine-v1.0.0`
 - Previous exact-HEAD CI: [run #85](https://github.com/AkshayBorale/Apex_1_trading_bot/actions/runs/46264130745), successful
 - Previous evidence: 740 application tests; 138 v1.0.1 tests; 21/21 mutation probes; both static audits and compilation passed.
 - Previous CI artifact: ID `15311218443`; SHA-256 `af5fa114dabd52d259efde024957c388e1f5ceb6635557d19573a58cf33dc9b2`.
 
-Run #86 also passed on checkpoint commit `c674158574019ec616d5f46a55fdddee5408a334`: 740 application tests, 138 v1.0.1 tests, 21/21 mutation probes, static audits/compile pass. Artifact ID `15311811062`; SHA-256 `e72290dff679cd1f5cc0ba0855b1364bf93d70641a74ec3b094b8f1868d933ad`. The subsequent F-7 design note commit is documentation-only; the next exact-HEAD CI run must validate the latest branch head.
+Run #86 also passed on checkpoint commit `c674158574019ec616d5f46a55fdddee5408a334`: 740 application tests, 138 v1.0.1 tests, 21/21 mutation probes, static audits/compile pass. Artifact ID `15311811062`; SHA-256 `e72290dff679cd1f5cc0ba0855b1364bf93d70641a74ec3b094b8f1868d933ad`. The subsequent F-7 design note and verification-report refresh commits are documentation-only; no runtime or test code changed after the successful run #86 tested commit.
 
 ## Finding status
 
@@ -27,7 +27,7 @@ Implemented in PR #1. Mutation outcomes use JUnit testcase-level evidence; a mut
 
 The current v1.0.1 API still accepts caller-supplied `now` in `validate_evidence()` and `validate_and_consume_evidence()`. `freshness_failures()` and `sequence_failures()` rely on that value. `SECURITY_LIMITATIONS.md` correctly records that this is not an independent clock guarantee.
 
-A design-only specification has now been added at `design/evidence-interface-v1.0.1/F7_TRUSTED_CLOCK_DESIGN.md`. It records the required trusted-adapter contract, fail-closed behavior, monotonic/restart semantics, and adversarial test matrix. It explicitly does not claim mitigation.
+A design-only specification has now been added at `design/evidence-interface-v1.0.1/F7_TRUSTED_CLOCK_DESIGN.md`. The v1.0.1 `reports/TEST_RESULTS.md` was refreshed to identify run #86 and its artifact. It records the required trusted-adapter contract, fail-closed behavior, monotonic/restart semantics, and adversarial test matrix. It explicitly does not claim mitigation.
 
 A call-site inventory was performed across all 19 v1.0.1 Python test modules. The clock flows through `validate_evidence()`, `validate_and_consume_evidence()`, `freshness_failures()`, `sequence_failures()`, and `ReplayStore._persist_validated(validated_at=...)`. The same immutable trusted sample must be used end-to-end.
 
