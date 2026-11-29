@@ -77,9 +77,15 @@ class HistoricalHarnessIsolationTests(unittest.TestCase):
         # Verify report indicates temp directory was removed
         self.assertIn("temporary_directory_removed", report)
         self.assertTrue(report["temporary_directory_removed"])
-        # Verify report path is outside the repository (starts with /var/folders/ on macOS or /tmp on Linux)
-        self.assertIn(report_path.parts[1], ("var", "tmp"),
-            f"Report path {report_path} should be outside the repository checkout")
+        # A /tmp prefix alone is insufficient: a checkout itself may live under
+        # /tmp. Assert the resolved report is not contained by the repository.
+        try:
+            report_path.resolve().relative_to(REPO.resolve())
+            is_inside_repo = True
+        except ValueError:
+            is_inside_repo = False
+        self.assertFalse(is_inside_repo,
+            f"Report path {report_path} must be outside repository {REPO}")
 
 
 if __name__=="__main__": unittest.main()

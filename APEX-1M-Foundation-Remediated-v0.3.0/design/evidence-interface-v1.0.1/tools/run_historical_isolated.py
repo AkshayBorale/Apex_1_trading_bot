@@ -34,7 +34,7 @@ else:
     temp_dir=tempfile.mkdtemp(prefix="historical-report-")
     out=Path(temp_dir)/"HISTORICAL_V012_ISOLATION.json"
 temp_root=None
-with tempfile.TemporaryDirectory(prefix="v012-disposable-",dir=str(ROOT/"reports")) as td:
+with tempfile.TemporaryDirectory(prefix="v012-disposable-") as td:
     temp_root=Path(td)
     with zipfile.ZipFile(str(ZIP)) as zf: zf.extractall(temp_root)
     tests=temp_root/"trust-validation-harness-v0.1.2"/"tests"
