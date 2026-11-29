@@ -155,16 +155,15 @@ class ReplayStore:
         """Reject direct persistence; use validate_and_consume_evidence() instead."""
         return ReplayResult(False, FailureCode.INVALID_CONFIGURATION, "")
 
-    def _consume_after_validation(self, envelope, *, validated_at, authorization):
-        """Internal persistence primitive; authorization is issued only by validation.py.
+    def _persist_validated(self, envelope, *, validated_at):
+        """Persist an envelope after the caller's validation pipeline accepts it.
 
-        This is an in-process API guard against accidental bypass, not a sandbox
-        against hostile code already executing inside this Python process.
+        TRUST BOUNDARY: this private method is not an authorization boundary.
+        Python code executing in this process is trusted and can call private methods.
+        Do not expose ReplayStore to untrusted plugins or extensions. External input
+        must enter through validate_and_consume_evidence(), which verifies schema,
+        identity, freshness, sequence, completeness and provenance before persistence.
         """
-        from .validation import _REPLAY_PERSISTENCE_AUTHORIZATION
-        if authorization is not _REPLAY_PERSISTENCE_AUTHORIZATION:
-            return ReplayResult(False, FailureCode.INVALID_CONFIGURATION,
-                stream_identity(envelope) if hasattr(envelope, "evidence_class") else "")
         sid = ""
         conn = None
         try:
