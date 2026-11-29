@@ -157,27 +157,36 @@ def clone_package(dst: Path) -> None:
 
 
 def run_pytest(cmd: list, *, cwd: Path, env: dict, junit_path: Path):
-    """Run one pytest node and parse JUnit; console text is never a verdict."""
+    """Run one pytest invocation and parse structured JUnit results."""
     full_cmd = cmd + ["--junitxml", str(junit_path)]
     run = subprocess.run(full_cmd, cwd=str(cwd), env=env, text=True,
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     report = {"testcase_count": 0, "failure_count": 0, "error_count": 0,
-              "skipped_count": 0, "testcase_name": None, "classname": None,
-              "failure_text": "", "junit_valid": False}
+              "skipped_count": 0, "cases": [], "junit_valid": False}
     try:
         root = ET.parse(junit_path).getroot()
-        cases = list(root.iter("testcase"))
-        failures = [node for node in root.iter() if node.tag == "failure"]
-        errors = [node for node in root.iter() if node.tag == "error"]
-        skipped = [node for node in root.iter() if node.tag == "skipped"]
-        report.update({
-            "testcase_count": len(cases), "failure_count": len(failures),
-            "error_count": len(errors), "skipped_count": len(skipped),
-            "testcase_name": cases[0].attrib.get("name") if len(cases) == 1 else None,
-            "classname": cases[0].attrib.get("classname") if len(cases) == 1 else None,
-            "failure_text": "\\n".join(
+        cases = []
+        for case in root.iter("testcase"):
+            failures = [node for node in case if node.tag == "failure"]
+            errors = [node for node in case if node.tag == "error"]
+            skipped = [node for node in case if node.tag == "skipped"]
+            failure_text = "\\n".join(
                 node.attrib.get("message", "") + "\\n" + (node.text or "")
-                for node in failures),
+                for node in failures)
+            cases.append({
+                "name": case.attrib.get("name"),
+                "classname": case.attrib.get("classname"),
+                "failure_count": len(failures),
+                "error_count": len(errors),
+                "skipped_count": len(skipped),
+                "failure_text": failure_text,
+            })
+        report.update({
+            "testcase_count": len(cases),
+            "failure_count": sum(case["failure_count"] for case in cases),
+            "error_count": sum(case["error_count"] for case in cases),
+            "skipped_count": sum(case["skipped_count"] for case in cases),
+            "cases": cases,
             "junit_valid": True,
         })
     except (ET.ParseError, OSError, ValueError):
@@ -185,20 +194,43 @@ def run_pytest(cmd: list, *, cwd: Path, env: dict, junit_path: Path):
     return run, report
 
 
+def _matching_cases(report: dict, test_node: str) -> list:
+    parts = test_node.split("::")
+    name = parts[-1]
+    matches = [case for case in report.get("cases", []) if case["name"] == name]
+    if len(parts) >= 3:
+        matches = [case for case in matches
+                   if (case["classname"] or "").endswith(parts[-2])]
+    return matches
+
+
+def healthy_baseline(run, report: dict, test_node: str) -> bool:
+    """A baseline is healthy only if the named test ran and nothing failed/skipped."""
+    return (run.returncode == 0 and report.get("junit_valid")
+            and report["testcase_count"] >= 1
+            and report["failure_count"] == 0
+            and report["error_count"] == 0
+            and report["skipped_count"] == 0
+            and len(_matching_cases(report, test_node)) == 1)
+
+
 def intended_junit_failure(report: dict, test_node: str, expected_marker: str) -> bool:
-    """Require one exact test case, one assertion failure, and its exact marker."""
+    """Require exactly one assertion failure in the specifically named test case."""
     if not report.get("junit_valid"):
         return False
-    if (report["testcase_count"] != 1 or report["failure_count"] != 1
-            or report["error_count"] != 0 or report["skipped_count"] != 0):
+    if (report["failure_count"] != 1 or report["error_count"] != 0
+            or report["skipped_count"] != 0):
         return False
-    parts = test_node.split("::")
-    if report["testcase_name"] != parts[-1]:
+    matches = _matching_cases(report, test_node)
+    if len(matches) != 1:
         return False
-    if len(parts) >= 3 and not (report["classname"] or "").endswith(parts[-2]):
-        return False
-    failure_text = report["failure_text"]
-    return "AssertionError" in failure_text and expected_marker in failure_text
+    case = matches[0]
+    failure_text = case["failure_text"]
+    return (case["failure_count"] == 1 and case["error_count"] == 0
+            and case["skipped_count"] == 0
+            and "AssertionError" in failure_text
+            and expected_marker in failure_text)
+
 
 def run_probe_mutation(name: str, file: str, old: str, new: str,
                        test_node: str, probe_dir: Path) -> dict:
@@ -216,7 +248,7 @@ def run_probe_mutation(name: str, file: str, old: str, new: str,
     # Prove the unmodified test is healthy before applying the mutation.
     baseline, baseline_junit = run_pytest(
         cmd, cwd=probe_dir, env=env, junit_path=probe_dir / "baseline.junit.xml")
-    if baseline.returncode != 0:
+    if not healthy_baseline(baseline, baseline_junit, test_node):
         return {"mutation": name, "changed_targets": 0,
                 "command": " ".join(cmd), "exit_code": baseline.returncode,
                 "classification": "INVALID_MUTATION", "baseline_junit": baseline_junit,
@@ -321,7 +353,7 @@ def run_r06_probe(probe_dir: Path) -> dict:
     env.pop("APEX_HISTORICAL_REPORT_PATH", None)
     baseline, baseline_junit = run_pytest(
         cmd, cwd=probe_dir, env=env, junit_path=probe_dir / "r06-baseline.junit.xml")
-    if baseline.returncode != 0:
+    if not healthy_baseline(baseline, baseline_junit, test_node):
         return {"mutation": "R06_restored_direct_write", "changed_targets": 0,
                 "command": " ".join(cmd), "exit_code": baseline.returncode,
                 "classification": "INVALID_MUTATION", "baseline_junit": baseline_junit,
@@ -379,7 +411,7 @@ def run_r1_probe(probe_dir: Path) -> dict:
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
     baseline, baseline_junit = run_pytest(
         cmd, cwd=probe_dir, env=env, junit_path=probe_dir / "r1-baseline.junit.xml")
-    if baseline.returncode != 0:
+    if not healthy_baseline(baseline, baseline_junit, cmd[-1]):
         return {"mutation": "R1_public_consume_direct_write", "changed_targets": 0,
                 "command": " ".join(cmd), "exit_code": baseline.returncode,
                 "classification": "INVALID_MUTATION", "baseline_junit": baseline_junit,
