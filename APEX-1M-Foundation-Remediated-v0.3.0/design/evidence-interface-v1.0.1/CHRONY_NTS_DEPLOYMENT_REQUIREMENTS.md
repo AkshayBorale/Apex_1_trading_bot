@@ -13,14 +13,14 @@ Official references:
 
 ## Required host checks (read-only)
 
-Run these on the intended APEX host before enabling the adapter:
+Run these on the intended APEX host before enabling the adapter. The explicit `-h 127.0.0.1` matches the adapter's actual command path and verifies loopback command access; do not substitute a Unix-socket-only `chronyc` invocation for this check:
 
 ```bash
 systemctl is-active chrony
 systemctl is-enabled chrony
-chronyc -N tracking
-chronyc -N sources
-chronyc -N authdata
+chronyc -h 127.0.0.1 -N tracking
+chronyc -h 127.0.0.1 -N sources
+chronyc -h 127.0.0.1 -N authdata
 ```
 
 Acceptance requirements:
