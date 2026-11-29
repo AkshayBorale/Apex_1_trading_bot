@@ -347,7 +347,8 @@ def run_r06_probe(probe_dir: Path) -> dict:
     (stage / "reports/PREIMPLEMENTATION_INVENTORY.json").write_text(
         json.dumps({"entries": rows}, indent=2), encoding="utf-8")
 
-    test_node = str(stage / "tests/test_isolation/test_historical_harness_isolation.py")
+    test_node = (str(stage / "tests/test_isolation/test_historical_harness_isolation.py")
+                 + "::HistoricalHarnessIsolationTests::test_default_behavior_writes_to_temp_when_env_unset")
     cmd = [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "-q", test_node]
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
     env.pop("APEX_HISTORICAL_REPORT_PATH", None)
