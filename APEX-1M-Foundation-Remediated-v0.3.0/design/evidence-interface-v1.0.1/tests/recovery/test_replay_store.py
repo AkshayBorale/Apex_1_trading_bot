@@ -8,7 +8,7 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from evidence_interface.enums import FailureCode, Surface
-from evidence_interface.replay import RecoveryRequired, ReplayStore
+from evidence_interface.replay import RecoveryRequired, ReplayResult, ReplayStore
 from evidence_interface.schema import parse_envelope
 from evidence_interface.policy import reference_policy
 from evidence_interface.canonicalization import canonical_json
@@ -41,11 +41,8 @@ def submit(store, item):
         policy_registry=registry(ages={surface.value: 3600 for surface in Surface}),
         policy_version="offline-synthetic-v1", replay_store=store,
         trust_material=trust, now=NOW + timedelta(minutes=10, microseconds=item.sequence_number))
-    class Submission:
-        accepted = result.accepted
-        failure = next(iter(result.failed_checks), None)
-        stream_id = stream_identity(item)
-    return Submission()
+    return ReplayResult(result.accepted, next(iter(result.failed_checks), None),
+        stream_identity(item), store.high_watermark(stream_identity(item)) or 0)
 
 
 class CrashStore(ReplayStore):
