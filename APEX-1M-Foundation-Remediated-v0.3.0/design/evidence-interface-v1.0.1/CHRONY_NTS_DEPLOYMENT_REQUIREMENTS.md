@@ -1,6 +1,6 @@
 # Chrony/NTS host-clock deployment requirements
 
-**Status:** deployment prerequisite and verification guide only. No VPS configuration has been inspected or changed by this repository change. The evidence validator is not yet wired to this adapter; F-7 remains open.
+**Status:** host deployment prerequisite. The public validation/recovery APIs are wired to the Chrony/NTS clock authority and fail closed if it is not installed or healthy. No VPS configuration has been inspected or changed; production deployment acceptance remains pending.
 
 ## Why Chrony/NTS is the selected host integration candidate
 
@@ -31,7 +31,7 @@ Acceptance requirements:
 4. `authdata` for that same selected source reports `Mode NTS`, positive `Type` and `KLen`, and a non-empty cookie state (`Cook` and `CLen` positive) with no NAK. Chrony documents `KeyID` as starting at zero on the first successful NTS-KE exchange, so zero is valid when the other authentication fields are healthy.
 5. The exact source hostnames are copied from the active host configuration and reviewed; do not infer the allowlist solely from the Ubuntu release default.
 
-Ubuntu's guide documents the NTS check: selected source from `chronyc -N sources`, then `chronyc -N authdata`; NTS mode and nonzero key/algorithm fields are evidence that NTS key establishment succeeded.
+Ubuntu's guide documents the NTS check: selected source from `chronyc -N sources`, then `chronyc -N authdata`. Require NTS mode, positive algorithm/key length, active cookie state, and no NAK. Chrony's manual defines KeyID as starting at zero for the first successful NTS-KE exchange, so KeyID zero is valid when the remaining fields are healthy.
 
 ## Read-only command access for the APEX service
 
@@ -72,6 +72,25 @@ Chrony's documented absolute error bound is:
 
 The adapter uses this bound for `uncertainty_ms`. Policy values in code are conservative defaults for offline tests and must be reviewed against the actual deployment's measured NTS source quality before production use.
 
+## Trusted service bootstrap
+
+After the read-only host checks and source allowlist have been reviewed, configure the APEX service environment with the exact comma-separated source hostnames from the active Chrony configuration:
+
+```text
+APEX_TRUSTED_NTS_SOURCES=source-a.example,source-b.example
+```
+
+The values above are placeholders, not approved hostnames. Do not copy them literally. In the trusted service startup path, call this once before validation or recovery APIs:
+
+```python
+from evidence_interface.bootstrap import install_host_clock_from_environment
+install_host_clock_from_environment()
+```
+
+If the environment variable is missing, malformed, or the local Chrony/NTS check fails, the public APIs return `CLOCK_UNTRUSTED` and do not fall back to caller/payload time. After an adapter fault, an operator/bootstrap may call `recover_host_clock_after_verified_health()` only after independently checking host health. This re-arms the adapter without resetting replay watermarks, checkpoints, or anchors.
+
+This repository does not currently wire that function into a production service entrypoint. The actual VPS allowlist and service bootstrap integration remain deployment tasks.
+
 ## Isolation and service safety
 
 - This guide does not authorize or perform any change to the Oracle VPS.
@@ -83,11 +102,12 @@ The adapter uses this bound for `uncertainty_ms`. Policy values in code are cons
 
 ## Integration gate
 
-Before replacing caller-supplied `now` in the validator:
+Before accepting F-7 for the target deployment:
 
 1. Obtain read-only host output for the checks above.
 2. Approve the actual source allowlist and loopback command-access design.
-3. Add the adapter to a trusted host bootstrap that cannot be selected or overridden by evidence/API callers.
-4. Use one immutable clock sample for freshness, sequence, result timestamp and replay persistence.
-5. Add no-write assertions for every clock failure and restart/recovery path.
-6. Run exact-HEAD CI and obtain independent security review.
+3. Integrate `install_host_clock_from_environment()` into the trusted service startup before any validation/recovery API is used.
+4. Verify no public path accepts caller-supplied time or clock providers; preserve the one-sample validation/persistence flow.
+5. Keep no-write assertions for clock faults and replay/checkpoint/anchor integrity.
+6. Obtain Claude's independent security review and resolve findings.
+7. Run exact-HEAD CI and record the deployment-specific verification evidence.
