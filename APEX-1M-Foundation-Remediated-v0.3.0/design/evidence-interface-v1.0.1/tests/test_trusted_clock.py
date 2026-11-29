@@ -67,6 +67,8 @@ def test_healthy_nts_source_returns_bounded_sample_and_uses_loopback_only(monkey
         ({"tracking": TRACKING.replace("CB00710F", "7F7F0101")}, "CHRONY_LOCAL_REFERENCE_REJECTED"),
         ({"sources": SOURCES.replace("1.ntp.ubuntu.com", "unapproved.example")}, "CHRONY_SOURCE_NOT_APPROVED"),
         ({"sources": SOURCES.replace("377", "000")}, "CHRONY_SOURCE_STALE_OR_UNREACHABLE"),
+        ({"sources": SOURCES.replace("15   -10us", "3m  -10us")}, "CHRONY_SOURCE_STALE_OR_UNREACHABLE"),
+        ({"tracking": TRACKING.replace("0.000006523", "1.000006523")}, "CHRONY_SYSTEM_OFFSET_EXCEEDED"),
         ({"authdata": AUTHDATA.replace("NTS", "-")}, "CHRONY_SELECTED_SOURCE_NOT_NTS_AUTHENTICATED"),
         ({"authdata": AUTHDATA.replace("NTS     6", "NTS     0")}, "CHRONY_SELECTED_SOURCE_NOT_NTS_AUTHENTICATED"),
     ],
@@ -111,3 +113,26 @@ def test_unapproved_source_allowlist_is_rejected_at_construction():
         ChronyNTSClock(approved_sources=set())
     with pytest.raises(ValueError, match="allowlist"):
         ChronyNTSClock(approved_sources=SOURCE)
+
+
+def test_clock_provider_cannot_be_injected_through_public_constructor():
+    import inspect
+    parameters = inspect.signature(ChronyNTSClock).parameters
+    assert "command_runner" not in parameters
+    assert "wall_time_ns" not in parameters
+    assert "monotonic_ns" not in parameters
+    assert "chronyc_path" not in parameters
+
+
+def test_chrony_command_failure_fails_closed_and_latches(monkeypatch):
+    class FailedChrony(FakeChrony):
+        def __call__(self, args, **kwargs):
+            if args[-1] == "authdata":
+                return SimpleNamespace(returncode=1, stdout="", stderr="not authorized")
+            return super().__call__(args, **kwargs)
+
+    clock = build_clock(monkeypatch, FailedChrony())
+    with pytest.raises(ClockFault, match="CHRONY_COMMAND_FAILED_AUTHDATA"):
+        clock.sample()
+    with pytest.raises(ClockFault, match="CLOCK_FAULT_LATCHED"):
+        clock.sample()
