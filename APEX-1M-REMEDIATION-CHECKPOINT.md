@@ -6,7 +6,7 @@
 - F-4/F-7 reproduction PR: [PR #1](https://github.com/AkshayBorale/Apex_1_trading_bot/pull/1) — open, draft, unmerged.
 - F-7 trusted-clock implementation PR: [PR #3](https://github.com/AkshayBorale/Apex_1_trading_bot/pull/3) — open, draft, unmerged; targets the PR #1 remediation branch.
 - F-7 branch: `remediation/f7-trusted-clock-boundary`
-- Latest F-7 branch head verified by CI at this checkpoint: `72525e36e956f36fe68b76c98f9ca8b14786b343`
+- Latest F-7 branch head verified by CI at this checkpoint: `8569919d739d5c12fa773ef9268061a5209d592d`
 - Exact code commit validated by latest completed CI: `8ca2b4cb3be4069a1067dfe03f96d996a1026751`
 - Commits after the tested code commit are documentation/checkpoint/review-handoff updates only; no runtime or test code changed after the tested commit.
 
@@ -14,8 +14,8 @@
 
 - Workflow run #126: https://github.com/AkshayBorale/Apex_1_trading_bot/actions/runs/46266726069
 - Conclusion: SUCCESS
-- Latest branch-head CI: run #137 validated `72525e36e956f36fe68b76c98f9ca8b14786b343`, success.
-- Latest branch-head artifact ID: `15312443670`; SHA-256: `fabbad17f90b8c8bd7a34fb57230564f24ff86e25f2485fa511fc6229ae7d28d`.
+- Latest branch-head CI: run #139 validated `8569919d739d5c12fa773ef9268061a5209d592d`, success.
+- Latest branch-head artifact ID: `15312199700`; SHA-256: `ba95c7ffcbd7fc0950adbad0da1c3d23a83d480b7e22b188d5e812ddcc2456c1`.
 - Exact-code CI run #126 validated `8ca2b4cb3be4069a1067dfe03f96d996a1026751`.
 - Application tests: 740 passed.
 - Evidence-interface v1.0.1 tests: 163 passed.
