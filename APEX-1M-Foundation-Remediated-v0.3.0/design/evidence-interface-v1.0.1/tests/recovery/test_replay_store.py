@@ -33,16 +33,15 @@ def envelope(sequence=1, capture=None, evidence_id=None, same_payload=False):
     return parsed
 
 
-def submit(store, item):
-    _, _, trust = create_test_keys()
+def submit(store, item, *, trust=None):
+    if trust is None:
+        _, _, trust = create_test_keys()
     wire = canonical_json(envelope_to_mapping(item))
-    result = validate_and_consume_evidence(wire,
-        expected_identity=expected(kind=item.evidence_type),
+    return validate_and_consume_evidence(wire,
+        expected_identity=expected(kind=item.evidence_type, capture=item.capture_id),
         policy_registry=registry(ages={surface.value: 3600 for surface in Surface}),
         policy_version="offline-synthetic-v1", replay_store=store,
         trust_material=trust, now=NOW + timedelta(minutes=10, microseconds=item.sequence_number))
-    return ReplayResult(result.accepted, next(iter(result.failed_checks), None),
-        stream_identity(item), store.high_watermark(stream_identity(item)) or 0)
 
 
 class CrashStore(ReplayStore):
@@ -196,7 +195,7 @@ class ReplayStoreTests(unittest.TestCase):
         db=self.root/"anchor.sqlite"; cp=self.root/"anchor.json"; anchor=MemoryAnchor()
         base=synthetic_ready(ReplayStore.initialize_synthetic_test_store(db,cp,anchor=anchor))
         crash=object.__new__(CrashStore); crash.db_path=base.db_path; crash.checkpoint_path=base.checkpoint_path; crash.anchor=anchor; crash.point="after_anchor"
-        first=envelope(); self.assertEqual(submit(crash,first).failure, FailureCode.PERSISTENCE_FAILURE)
+        first=envelope(); self.assertIn(FailureCode.PERSISTENCE_FAILURE, submit(crash,first).failed_checks)
         reopened=ReplayStore(db,cp,anchor=anchor)
         self.assertIn(FailureCode.DUPLICATE_EVIDENCE_ID, submit(reopened,first).failed_checks)
 
