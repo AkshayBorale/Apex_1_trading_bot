@@ -173,6 +173,25 @@ New coverage added:
 
 All suites verified offline against commit `880cf48372127f82114e42719c1bd9459dbcec86`.
 
+### 7.4 Latest verification evidence (Work Order 004)
+
+Implementation commit: `c94054997ebf2550bf743000544db887852667d6`.
+
+- Evidence-interface v1.0.1 tests: 274 passed (+15 since Work Order 003: checkpoint durability tests)
+- Application tests: 740 passed (no regression).
+- Python compilation: PASS (58 files, 0 errors).
+- Application static audit: PASS (0 findings).
+- Evidence-interface offline boundary audit: PASS (0 findings).
+- Targeted mutation probes: 19/21 detected (2 pre-existing INVALID_MUTATION probes).
+
+New coverage added:
+- `_verify_table_structure()`: CHECK constraint validation replaced with semantic validation — the actual CHECK expression is tested behaviorally (violating row must be rejected, expected value must be accepted). `CHECK(singleton = 1 OR 1 = 1)`, `CHECK(singleton IN (1, 2))`, `CHECK(1 = 1)` are all correctly rejected as logically weakened.
+- `_write_checkpoint()`: directory fsync failure now raises `CheckpointDurabilityError` (subclass of `RecoveryRequired`) instead of silently swallowing `OSError`.
+- Checkpoint durability regression tests: successful write, temp write failure, file fsync failure, replace failure, directory open failure, directory fsync failure after replacement, fd cleanup, restart recovery after directory fsync failure.
+- State immutability tests: rejected migrations produce zero database/checkpoint/anchor mutation.
+
+All suites verified offline against commit `c94054997ebf2550bf743000544db887852667d6`.
+
 ## 8. Remaining acceptance steps
 
 1. Run the documented read-only checks on the actual Oracle VPS.
