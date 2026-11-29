@@ -46,6 +46,11 @@ jobs:
         run: python -m compileall -q app tests tools
       - name: Enforce offline runtime boundary
         run: python tools/static_audit.py
+      - name: Run evidence-interface mutation regression checks
+        working-directory: APEX-1M-Foundation-Remediated-v0.3.0/design/evidence-interface-v1.0.1
+        env:
+          APEX_MUTATION_REPORT_PATH: ${{ runner.temp }}/apex-mutation-results.json
+        run: python tools/mutation_checks.py
 
   release-candidate:
     if: github.event_name == 'push' && github.ref == 'refs/heads/feature/market-data-engine-v1.0.0'
