@@ -10,6 +10,7 @@ import hashlib
 import math
 import re
 import subprocess
+import threading
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -150,6 +151,7 @@ class ChronyNTSClock:
         self.max_probe_seconds = float(max_probe_seconds)
         self._last_sample: ClockSample | None = None
         self._fault_latched = False
+        self._lock = threading.Lock()
 
     def _command(self, name: str) -> str:
         try:
@@ -225,6 +227,10 @@ class ChronyNTSClock:
         return ClockSample(wall_utc, mono_ns, source_id, uncertainty_ms, sample_id, True)
 
     def sample(self) -> ClockSample:
+        with self._lock:
+            return self._sample_locked()
+
+    def _sample_locked(self) -> ClockSample:
         """Return one healthy sample; any fault latches until explicit recovery."""
         if self._fault_latched:
             raise ClockFault("CLOCK_FAULT_LATCHED")
@@ -250,6 +256,10 @@ class ChronyNTSClock:
             raise ClockFault("CLOCK_PROVIDER_FAILURE") from exc
 
     def recover_after_verified_clock_health(self) -> ClockSample:
+        with self._lock:
+            return self._recover_after_verified_clock_health_locked()
+
+    def _recover_after_verified_clock_health_locked(self) -> ClockSample:
         """Explicit operator/bootstrap recovery; never resets persisted replay state."""
         try:
             sample = self._read_healthy_sample()
@@ -272,15 +282,17 @@ class ChronyNTSClock:
 # The authority is installed once by the trusted host bootstrap. Request/evidence
 # APIs do not accept a clock, clock sample, or timestamp from their callers.
 _CLOCK_AUTHORITY = None
+_CLOCK_AUTHORITY_LOCK = threading.Lock()
 
 
 def _install_clock_authority(authority) -> None:
     global _CLOCK_AUTHORITY
     if not isinstance(authority, ChronyNTSClock):
         raise ClockFault("CLOCK_AUTHORITY_TYPE_INVALID")
-    if _CLOCK_AUTHORITY is not None:
-        raise ClockFault("CLOCK_AUTHORITY_ALREADY_INSTALLED")
-    _CLOCK_AUTHORITY = authority
+    with _CLOCK_AUTHORITY_LOCK:
+        if _CLOCK_AUTHORITY is not None:
+            raise ClockFault("CLOCK_AUTHORITY_ALREADY_INSTALLED")
+        _CLOCK_AUTHORITY = authority
 
 
 def trusted_clock_sample() -> ClockSample:
@@ -301,6 +313,8 @@ def trusted_clock_sample() -> ClockSample:
                 or not sample.source_id
                 or type(sample.sample_id) is not str
                 or len(sample.sample_id) != 64
+                or any(char not in "0123456789abcdef" for char in sample.sample_id.lower())
+                or type(sample.synchronized) is not bool
                 or not sample.synchronized
                 or type(sample.uncertainty_ms) not in (int, float)
                 or not math.isfinite(sample.uncertainty_ms)
