@@ -1541,3 +1541,150 @@ def test_check_in_line_comment_preserves_all_state(tmp_path):
     assert after["checkpoint_bytes"] == before["checkpoint_bytes"], "checkpoint changed"
     assert after["anchor_generation"] == before["anchor_generation"], "anchor generation changed"
     assert after["anchor_digest"] == before["anchor_digest"], "anchor digest changed"
+
+
+# ---------------------------------------------------------------------------
+# Work Order 007: SQLite identifier-quoting bypass hardening
+# ---------------------------------------------------------------------------
+# These tests confirm that CHECK-like text inside backtick-quoted and
+# bracket-quoted identifiers is NOT mistaken for a real CHECK constraint.
+# The SQL scanner tracks state through backtick-quoted identifiers
+# (`` `identifier` ``) and bracket-quoted identifiers ([identifier]),
+# so CHECK text appearing inside such quoted names is ignored.
+
+
+def test_check_constraint_backtick_quoted_fake_name_rejected(tmp_path):
+    """CHECK text inside a backtick-quoted constraint name must be rejected.
+
+    The text "CHECK(singleton=1)" appears inside a backtick-quoted
+    constraint name, not as an actual CHECK constraint. The tokenizer
+    must skip it.
+    """
+    db, cp, anchor = _build_schema_variant_store(
+        tmp_path,
+        recovery_state_ddl_override="""
+          CREATE TABLE recovery_state(singleton INTEGER PRIMARY KEY,
+            state TEXT NOT NULL, generation INTEGER NOT NULL,
+            proof_sha256 TEXT, proof_highwater INTEGER NOT NULL,
+            transition_id TEXT,
+            CONSTRAINT `CHECK(singleton=1)` UNIQUE(state));
+        """)
+    with pytest.raises(RecoveryRequired):
+        ReplayStore(db, cp, anchor=anchor)
+
+
+def test_check_constraint_bracket_quoted_fake_name_rejected(tmp_path):
+    """CHECK text inside a bracket-quoted constraint name must be rejected.
+
+    The text "CHECK(singleton=1)" appears inside a bracket-quoted
+    constraint name, not as an actual CHECK constraint. The tokenizer
+    must skip it.
+    """
+    db, cp, anchor = _build_schema_variant_store(
+        tmp_path,
+        recovery_state_ddl_override="""
+          CREATE TABLE recovery_state(singleton INTEGER PRIMARY KEY,
+            state TEXT NOT NULL, generation INTEGER NOT NULL,
+            proof_sha256 TEXT, proof_highwater INTEGER NOT NULL,
+            transition_id TEXT,
+            CONSTRAINT [CHECK(singleton=1)] UNIQUE(state));
+        """)
+    with pytest.raises(RecoveryRequired):
+        ReplayStore(db, cp, anchor=anchor)
+
+
+def test_check_constraint_backtick_quoted_real_check_accepted(tmp_path):
+    """Real CHECK(singleton=1) plus backtick-quoted name must be accepted.
+
+    When an actual CHECK constraint exists alongside a backtick-quoted
+    identifier containing CHECK-like text, only the actual CHECK
+    constraint is validated.
+    """
+    db, cp, anchor = _build_schema_variant_store(
+        tmp_path,
+        recovery_state_ddl_override="""
+          CREATE TABLE recovery_state(singleton INTEGER PRIMARY KEY
+            CHECK(singleton = 1), state TEXT NOT NULL,
+            generation INTEGER NOT NULL, proof_sha256 TEXT,
+            proof_highwater INTEGER NOT NULL, transition_id TEXT,
+            CONSTRAINT `CK_singleton` UNIQUE(state));
+        """)
+    store = ReplayStore(db, cp, anchor=anchor)
+    assert store.high_watermark("broker|server|account|-|-|account_snapshot") == 1
+
+
+def test_check_constraint_bracket_quoted_real_check_accepted(tmp_path):
+    """Real CHECK(singleton=1) plus bracket-quoted name must be accepted.
+
+    When an actual CHECK constraint exists alongside a bracket-quoted
+    identifier containing CHECK-like text, only the actual CHECK
+    constraint is validated.
+    """
+    db, cp, anchor = _build_schema_variant_store(
+        tmp_path,
+        recovery_state_ddl_override="""
+          CREATE TABLE recovery_state(singleton INTEGER PRIMARY KEY
+            CHECK(singleton = 1), state TEXT NOT NULL,
+            generation INTEGER NOT NULL, proof_sha256 TEXT,
+            proof_highwater INTEGER NOT NULL, transition_id TEXT,
+            CONSTRAINT [CK_singleton] UNIQUE(state));
+        """)
+    store = ReplayStore(db, cp, anchor=anchor)
+    assert store.high_watermark("broker|server|account|-|-|account_snapshot") == 1
+
+
+# ---------------------------------------------------------------------------
+# Work Order 007: State immutability for SQL parsing rejections
+# ---------------------------------------------------------------------------
+
+
+def test_check_in_backtick_quoted_name_preserves_all_state(tmp_path):
+    """A rejected backtick-quoted fake CHECK must not mutate any state holder."""
+    db, cp, anchor = _build_schema_variant_store(
+        tmp_path,
+        recovery_state_ddl_override="""
+          CREATE TABLE recovery_state(singleton INTEGER PRIMARY KEY,
+            state TEXT NOT NULL, generation INTEGER NOT NULL,
+            proof_sha256 TEXT, proof_highwater INTEGER NOT NULL,
+            transition_id TEXT,
+            CONSTRAINT `CHECK(singleton=1)` UNIQUE(state));
+        """)
+    before = _capture_full_state(db, cp, anchor)
+
+    with pytest.raises(RecoveryRequired):
+        ReplayStore(db, cp, anchor=anchor)
+
+    after = _capture_full_state(db, cp, anchor)
+
+    assert after["db_bytes"] == before["db_bytes"], "database bytes changed"
+    assert after["schema_sql"] == before["schema_sql"], "schema changed"
+    assert after["digest"] == before["digest"], "database digest changed"
+    assert after["checkpoint_bytes"] == before["checkpoint_bytes"], "checkpoint changed"
+    assert after["anchor_generation"] == before["anchor_generation"], "anchor generation changed"
+    assert after["anchor_digest"] == before["anchor_digest"], "anchor digest changed"
+
+
+def test_check_in_bracket_quoted_name_preserves_all_state(tmp_path):
+    """A rejected bracket-quoted fake CHECK must not mutate any state holder."""
+    db, cp, anchor = _build_schema_variant_store(
+        tmp_path,
+        recovery_state_ddl_override="""
+          CREATE TABLE recovery_state(singleton INTEGER PRIMARY KEY,
+            state TEXT NOT NULL, generation INTEGER NOT NULL,
+            proof_sha256 TEXT, proof_highwater INTEGER NOT NULL,
+            transition_id TEXT,
+            CONSTRAINT [CHECK(singleton=1)] UNIQUE(state));
+        """)
+    before = _capture_full_state(db, cp, anchor)
+
+    with pytest.raises(RecoveryRequired):
+        ReplayStore(db, cp, anchor=anchor)
+
+    after = _capture_full_state(db, cp, anchor)
+
+    assert after["db_bytes"] == before["db_bytes"], "database bytes changed"
+    assert after["schema_sql"] == before["schema_sql"], "schema changed"
+    assert after["digest"] == before["digest"], "database digest changed"
+    assert after["checkpoint_bytes"] == before["checkpoint_bytes"], "checkpoint changed"
+    assert after["anchor_generation"] == before["anchor_generation"], "anchor generation changed"
+    assert after["anchor_digest"] == before["anchor_digest"], "anchor digest changed"

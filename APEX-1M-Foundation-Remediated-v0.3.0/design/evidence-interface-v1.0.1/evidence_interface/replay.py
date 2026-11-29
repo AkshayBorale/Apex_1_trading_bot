@@ -529,13 +529,22 @@ class ReplayStore:
         Malformed or unbalanced parentheses cause the offending CHECK to
         be skipped (fail closed: if no valid CHECK remains, the caller
         raises RecoveryRequired for a missing constraint).
+
+        Scanner states:
+          NORMAL           - SQL code outside any quotes/comments
+          SINGLE_QUOTE     - inside a single-quoted string literal
+          DOUBLE_QUOTE     - inside a double-quoted identifier
+          BACKTICK_QUOTE   - inside a backtick-quoted identifier
+          BRACKET_QUOTE    - inside a bracket-quoted identifier
+          BLOCK_COMMENT    - inside a /* ... */ comment
+          LINE_COMMENT     - inside a -- ... comment
         """
         import re
 
         expressions = []
         i = 0
         n = len(table_sql)
-        state = "NORMAL"  # NORMAL, SINGLE_QUOTE, DOUBLE_QUOTE, BLOCK_COMMENT, LINE_COMMENT
+        state = "NORMAL"
 
         while i < n:
             ch = table_sql[i]
@@ -546,6 +555,12 @@ class ReplayStore:
                     i += 1
                 elif ch == '"':
                     state = "DOUBLE_QUOTE"
+                    i += 1
+                elif ch == "`":
+                    state = "BACKTICK_QUOTE"
+                    i += 1
+                elif ch == "[":
+                    state = "BRACKET_QUOTE"
                     i += 1
                 elif ch == "/" and i + 1 < n and table_sql[i + 1] == "*":
                     state = "BLOCK_COMMENT"
@@ -598,6 +613,23 @@ class ReplayStore:
                     else:
                         state = "NORMAL"
                         i += 1
+                else:
+                    i += 1
+
+            elif state == "BACKTICK_QUOTE":
+                if ch == "`":
+                    if i + 1 < n and table_sql[i + 1] == "`":
+                        i += 2  # escaped backtick
+                    else:
+                        state = "NORMAL"
+                        i += 1
+                else:
+                    i += 1
+
+            elif state == "BRACKET_QUOTE":
+                if ch == "]":
+                    state = "NORMAL"
+                    i += 1
                 else:
                     i += 1
 
