@@ -1,0 +1,93 @@
+# Chrony/NTS host-clock deployment requirements
+
+**Status:** deployment prerequisite and verification guide only. No VPS configuration has been inspected or changed by this repository change. The evidence validator is not yet wired to this adapter; F-7 remains open.
+
+## Why Chrony/NTS is the selected host integration candidate
+
+The APEX target environment recorded for this project is Ubuntu 26.04 on an Oracle Cloud VPS. Ubuntu 26.04 release notes state that Chrony is the default time daemon for new installations and that NTS is enabled by default with Ubuntu time servers. This makes Chrony/NTS the most compatible candidate for the target host, but the actual VPS configuration must still be checked before it is trusted.
+
+Official references:
+- Ubuntu 26.04 release notes: https://documentation.ubuntu.com/release-notes/26.04/summary-for-lts-users/
+- Ubuntu Chrony client guide: https://ubuntu.com/server/docs/how-to/networking/chrony-client/
+- Chrony `chronyc` manual: https://chrony-project.org/doc/latest/chronyc.html
+
+## Required host checks (read-only)
+
+Run these on the intended APEX host before enabling the adapter:
+
+```bash
+systemctl is-active chrony
+systemctl is-enabled chrony
+chronyc -N tracking
+chronyc -N sources
+chronyc -N authdata
+```
+
+Acceptance requirements:
+
+1. `chrony` service is active and enabled.
+2. `tracking` reports `Leap status: Normal`, an acceptable stratum, a non-local reference, and bounded system offset/root dispersion.
+3. `sources` has exactly one selected network source (`^*`) from the explicit deployment allowlist; it is reachable and its `LastRx` age is within policy.
+4. `authdata` for that same selected source reports `Mode NTS` and nonzero `KeyID`, `Type`, and `KLen`.
+5. The exact source hostnames are copied from the active host configuration and reviewed; do not infer the allowlist solely from the Ubuntu release default.
+
+Ubuntu's guide documents the NTS check: selected source from `chronyc -N sources`, then `chronyc -N authdata`; NTS mode and nonzero key/algorithm fields are evidence that NTS key establishment succeeded.
+
+## Read-only command access for the APEX service
+
+The adapter invokes only:
+
+- `/usr/bin/chronyc -h 127.0.0.1 -N tracking`
+- `/usr/bin/chronyc -h 127.0.0.1 -N sources`
+- `/usr/bin/chronyc -h 127.0.0.1 -N authdata`
+
+It pins the command target to loopback, does not invoke a shell, and does not access Chrony's privileged Unix command socket. Chrony's documentation says ordinary monitoring commands are allowed from localhost by default, while `authdata` requires an explicit `opencommands` allowance for network/loopback access.
+
+If the host owner approves this access pattern, the Chrony configuration should be reviewed to ensure command access is bound to loopback only and only the `authdata` monitoring command is opened. A minimal configuration intent is:
+
+```text
+bindcmdaddress 127.0.0.1
+cmdallow 127.0.0.1
+opencommands authdata
+```
+
+Do not expose the command port on a public or private network interface. Do not grant the APEX process access to Chrony's privileged Unix command socket, run APEX as root, or grant broad Chrony control privileges. The above is a proposed host configuration; do not apply it without a separate owner-approved change and a backup of the existing Chrony configuration.
+
+## Source allowlist
+
+The adapter constructor requires an explicit `approved_sources` allowlist. For a default Ubuntu 26.04 install, the release notes identify Ubuntu time sources in `/etc/chrony/sources.d/ubuntu-ntp-pools.sources`. The actual host may have been customized or upgraded, so the configured source list must be read and approved on-host before populating the allowlist.
+
+The adapter must fail closed if:
+- the selected source is not in the allowlist;
+- the selected source is not NTS-authenticated;
+- source reachability/age is inadequate;
+- Chrony reports unsynchronized/local-reference status;
+- calculated uncertainty exceeds policy;
+- wall-clock and monotonic progression disagree;
+- the adapter has latched a fault and has not completed explicit verified recovery.
+
+Chrony's documented absolute error bound is:
+
+`clock_error <= |system_time_offset| + root_dispersion + (0.5 * root_delay)`
+
+The adapter uses this bound for `uncertainty_ms`. Policy values in code are conservative defaults for offline tests and must be reviewed against the actual deployment's measured NTS source quality before production use.
+
+## Isolation and service safety
+
+- This guide does not authorize or perform any change to the Oracle VPS.
+- Do not restart, stop, or reconfigure `gold-agent.service` or `mt5-wine.service`.
+- Do not install packages or change firewall/service configuration as part of this code PR.
+- Chronyd performs NTS network synchronization; the APEX adapter only reads the local monitoring interface.
+- This does not authenticate broker evidence or make broker timestamps trustworthy.
+- G1 remains blocked; Phase 2.3 remains unauthorized; execution remains SHADOW_SIM-only.
+
+## Integration gate
+
+Before replacing caller-supplied `now` in the validator:
+
+1. Obtain read-only host output for the checks above.
+2. Approve the actual source allowlist and loopback command-access design.
+3. Add the adapter to a trusted host bootstrap that cannot be selected or overridden by evidence/API callers.
+4. Use one immutable clock sample for freshness, sequence, result timestamp and replay persistence.
+5. Add no-write assertions for every clock failure and restart/recovery path.
+6. Run exact-HEAD CI and obtain independent security review.
