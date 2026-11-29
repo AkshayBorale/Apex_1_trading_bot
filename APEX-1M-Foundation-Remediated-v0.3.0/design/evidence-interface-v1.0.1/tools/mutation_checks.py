@@ -26,12 +26,10 @@ PROBES=[
  ("R05_revoked_key_status","recovery.py","if key.key_status == \"REVOKED\" or key.revoked_at is not None:\n            return FailureCode.RECOVERY_KEY_REVOKED\n        if key.key_status != \"ACTIVE\":\n            return FailureCode.RECOVERY_KEY_DISABLED","if False:\n            return FailureCode.RECOVERY_KEY_REVOKED\n        if False:\n            return FailureCode.RECOVERY_KEY_DISABLED","tests/recovery/test_recovery_state_machine.py::RecoveryKeyRegistryTests::test_issuer_key_unknown_revoked_disabled_purpose_and_duplicate_ids"),
 ]
 
-
 def clone_package(dst):
     shutil.copytree(ROOT/"evidence_interface",dst/"evidence_interface")
     shutil.copytree(ROOT/"tests",dst/"tests",ignore=shutil.ignore_patterns("__pycache__",".pytest_cache"))
     (dst/"reports").mkdir()
-
 
 results=[]
 with tempfile.TemporaryDirectory(prefix="v101-mutations-",dir=str(ROOT/"reports")) as temp:
@@ -54,9 +52,9 @@ with tempfile.TemporaryDirectory(prefix="v101-mutations-",dir=str(ROOT/"reports"
                 if source.name=="replay.py" and name=="R04_evidence_id_uniqueness":
                     t=source.read_text();t=t.replace("UNIQUE(stream_id, evidence_id),","",1);source.write_text(t)
                 if source.name=="replay.py" and name=="R04_capture_id_uniqueness":
-                    t=source.read_text();t=t.replace("UNIQUE(stream_id, capture_id));", ");",1);source.write_text(t)
+                    t=source.read_text();t=t.replace("UNIQUE(stream_id, capture_id)): ", ")",1);source.write_text(t)
                 if name=="R04_sequence_progression" and source.name=="replay.py":
-                    t=source.read_text();t=t.replace("if envelope.sequence_number != high + 1:","if False and envelope.sequence_number != high + 1:",1);source.write_text(t)
+                    t=source.read_text();t=t.replace("if envelope.sequence_number != high + 1:", "if False and envelope.sequence_number != high + 1:",1);source.write_text(t)
         if name=="R05_key_validity_windows":
             source=targets[0];text=source.read_text()
             text=text.replace("if issued < key_from:\n            return FailureCode.RECOVERY_KEY_NOT_YET_VALID","if False and issued < key_from:\n            return FailureCode.RECOVERY_KEY_NOT_YET_VALID",1)
@@ -66,11 +64,11 @@ with tempfile.TemporaryDirectory(prefix="v101-mutations-",dir=str(ROOT/"reports"
         if name.startswith("R04_") and file=="MULTI":
             source=probe/"evidence_interface/replay.py";text=source.read_text()
             if name=="R04_evidence_id_uniqueness":
-                text=text.replace('duplicate = conn.execute("SELECT 1 FROM records WHERE stream_id=? AND evidence_id=?", (sid, envelope.evidence_id)).fetchone()\n            if duplicate:', 'duplicate = None\n            if duplicate:',1)
+                text=text.replace('duplicate = conn.execute("SELECT 1 FROM records WHERE stream_id=? AND evidence_id=?", (sid, envelope.evidence_id)).fetchone()\n            if duplicate','duplicate = None\n            if duplicate:',1)
             if name=="R04_capture_id_uniqueness":
-                text=text.replace('duplicate = conn.execute("SELECT 1 FROM records WHERE stream_id=? AND capture_id=?", (sid, envelope.capture_id)).fetchone()\n            if duplicate:', 'duplicate = None\n            if duplicate:',1)
+                text=text.replace('duplicate = conn.execute("SELECT 1 FROM records WHERE stream_id=? AND capture_id=?", (sid, envelope.capture_id)).fetchone()\n            if duplicate','duplicate = None\n            if duplicate:',1)
             if name=="R04_sequence_progression":
-                text=text.replace("if envelope.sequence_number != high + 1:","if False and envelope.sequence_number != high + 1:",1)
+                text=text.replace("if envelope.sequence_number != high + 1:", "if False and envelope.sequence_number != high + 1:",1)
             source.write_text(text)
         if name=="R05_revoked_key_status":
             # Also neutralize generic non-ACTIVE rejection so the test proves the revocation gate.
@@ -96,15 +94,14 @@ with tempfile.TemporaryDirectory(prefix="v101-mutations-",dir=str(ROOT/"reports"
         p=probe/rel;rows.append({"path":rel,"sha256":hashlib.sha256(p.read_bytes()).hexdigest(),"size_bytes":p.stat().st_size,"classification":"MUTATION_SANDBOX"})
     baseline.write_text(json.dumps({"entries":rows},indent=2),encoding="utf-8")
     tool=stage/"tools/run_historical_isolated.py";text=tool.read_text()
-    text=text.replace('with zipfile.ZipFile(str(ZIP)) as zf: zf.extractall(temp_root)\n    tests=temp_root/"trust-validation-harness-v0.1.2"/"tests"', 'tests=REPO/"trust-validation-harness-v0.1.2"/"tests"',1)
+    text=text.replace('with zipfile.ZipFile(str(ZIP)) as zf: zf.extractall(temp_root)\n    tests=temp_root/\"trust-validation-harness-v0.1.2\"/\"tests\"', 'tests=REPO/\"trust-validation-harness-v0.1.2\"/"tests"',1)
     tool.write_text(text)
     cmd=[sys.executable,"-m","pytest","-p","no:cacheprovider","-q",str(stage/"tests/test_isolation/test_historical_harness_isolation.py")]
     run=subprocess.run(cmd,cwd=str(probe),env=dict(os.environ,PYTHONDONTWRITEBYTECODE="1"),text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
     results.append({"mutation":"R06_restored_direct_write","changed_targets":1,"command":" ".join(cmd),"exit_code":run.returncode,
         "detected":run.returncode!=0 and " failed" in run.stdout,"output":run.stdout})
 
-# R-1 mutation: restore direct persistence in the public consume() method.
-if True:
+    # R-1 mutation: restore direct persistence in the public consume() method.
     probe=temp/"R1_public_consume_direct_write";probe.mkdir(parents=True);clone_package(probe)
     replay=probe/"evidence_interface/replay.py"
     source=replay.read_text(encoding="utf-8")

@@ -24,6 +24,15 @@ if unexpected_missing:
     raise SystemExit("Unexpected missing protected baseline files: "+", ".join(unexpected_missing))
 available_baseline=[entry for entry in baseline if (REPO/entry["path"]).is_file()]
 all_before={entry["path"]:hashlib.sha256((REPO/entry["path"]).read_bytes()).hexdigest() for entry in available_baseline}
+report_path_env=os.environ.get("APEX_HISTORICAL_REPORT_PATH")
+# Determine report output location
+if report_path_env:
+    out=Path(report_path_env)
+    out.parent.mkdir(parents=True, exist_ok=True)
+else:
+    # Write to temp location outside repository when env var not set
+    temp_dir=tempfile.mkdtemp(prefix="historical-report-",dir=str(ROOT.parent))
+    out=Path(temp_dir)/"HISTORICAL_V012_ISOLATION.json"
 temp_root=None
 with tempfile.TemporaryDirectory(prefix="v012-disposable-",dir=str(ROOT/"reports")) as td:
     temp_root=Path(td)
@@ -42,13 +51,13 @@ after={str(p.relative_to(REPO)):hashlib.sha256(p.read_bytes()).hexdigest() for p
 all_after={entry["path"]:hashlib.sha256((REPO/entry["path"]).read_bytes()).hexdigest() for entry in available_baseline}
 result={"source_zip":str(ZIP.relative_to(REPO)),"source_zip_sha256":before[str(ZIP.relative_to(REPO))],
         "original_hashes_before":before,"original_hashes_after":after,"originals_unchanged":before==after,
-        "repository_baseline_files_unchanged":all_before==all_after,"repository_baseline_count":len(available_baseline),"repository_baseline_missing_private_paths":missing_baseline,
+        "repository_baseline_files_unchanged":all_before==all_after,"repository_baseline_count":len(available_baseline),
+        "repository_baseline_missing_private_paths":missing_baseline,
         "disposable_copy_report_was_modified":captured["copied_report_sha256_before"]!=captured["copied_report_sha256_after"],
         "temporary_directory_removed":not temp_root.exists(),"test":captured}
-out=Path(os.environ.get("APEX_HISTORICAL_REPORT_PATH", str(ROOT/"reports/HISTORICAL_V012_ISOLATION.json")))
-out.parent.mkdir(parents=True, exist_ok=True)
 out.write_text(json.dumps(result,indent=2,sort_keys=True)+"\n",encoding="utf-8")
 print(json.dumps({"test_exit":proc.returncode,"test_output":proc.stdout,"originals_unchanged":before==after,
-    "repository_baseline_files_unchanged":all_before==all_after,"repository_baseline_missing_private_paths":missing_baseline,"disposable_copy_report_was_modified":captured["copied_report_sha256_before"]!=captured["copied_report_sha256_after"],
+    "repository_baseline_files_unchanged":all_before==all_after,"repository_baseline_missing_private_paths":missing_baseline,
+    "disposable_copy_report_was_modified":captured["copied_report_sha256_before"]!=captured["copied_report_sha256_after"],
     "temporary_directory_removed":not temp_root.exists(),"report":str(out)},indent=2))
 sys.exit(0 if proc.returncode==0 and before==after and all_before==all_after and not temp_root.exists() else 1)
