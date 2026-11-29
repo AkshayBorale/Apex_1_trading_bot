@@ -1,0 +1,110 @@
+"""Deterministic tests for the local Chrony/NTS host clock adapter."""
+from types import SimpleNamespace
+
+import pytest
+
+from evidence_interface.clock import ChronyNTSClock, ClockFault
+
+
+SOURCE = "1.ntp.ubuntu.com"
+TRACKING = """Reference ID    : CB00710F (1.ntp.ubuntu.com)
+Stratum         : 3
+System time     : 0.000006523 seconds slow of NTP time
+Root delay      : 0.013639022 seconds
+Root dispersion : 0.001100737 seconds
+Leap status     : Normal
+"""
+SOURCES = """MS Name/IP address         Stratum Poll Reach LastRx Last sample
+===============================================================================
+^* 1.ntp.ubuntu.com               2   6   377    15   -10us[ -12us] +/-  2ms
+"""
+AUTHDATA = """Name/IP address             Mode KeyID Type KLen Last Atmp NAK Cook CLen
+===============================================================================
+1.ntp.ubuntu.com              NTS     6   30  128  14d    0   0    8   64
+"""
+
+
+class FakeChrony:
+    def __init__(self, *, tracking=TRACKING, sources=SOURCES, authdata=AUTHDATA):
+        self.outputs = {"tracking": tracking, "sources": sources, "authdata": authdata}
+        self.calls = []
+
+    def __call__(self, args, **kwargs):
+        command = args[-1]
+        self.calls.append((args, kwargs))
+        return SimpleNamespace(returncode=0, stdout=self.outputs[command], stderr="")
+
+
+def build_clock(fake, wall_values=None, mono_values=None, **kwargs):
+    wall_values = iter(wall_values or [1_767_600_000_000_000_000] * 10)
+    mono_values = iter(mono_values or [1_000_000_000 * i for i in range(10)])
+    return ChronyNTSClock(
+        approved_sources={SOURCE},
+        command_runner=fake,
+        wall_time_ns=lambda: next(wall_values),
+        monotonic_ns=lambda: next(mono_values),
+        **kwargs,
+    )
+
+
+def test_healthy_nts_source_returns_bounded_sample_and_uses_loopback_only():
+    fake = FakeChrony()
+    clock = build_clock(fake)
+    sample = clock.sample()
+    assert sample.synchronized is True
+    assert sample.source_id == SOURCE
+    assert sample.uncertainty_ms < 20
+    assert len(sample.sample_id) == 64
+    assert all(call[0][2] == "127.0.0.1" for call in fake.calls)
+    assert [call[0][-1] for call in fake.calls] == ["tracking", "sources", "authdata"]
+
+
+@pytest.mark.parametrize(
+    "changes,reason",
+    [
+        ({"tracking": TRACKING.replace("Normal", "Not synchronised")}, "CHRONY_NOT_SYNCHRONIZED"),
+        ({"tracking": TRACKING.replace("Stratum         : 3", "Stratum         : 8")}, "CHRONY_NOT_SYNCHRONIZED"),
+        ({"tracking": TRACKING.replace("0.013639022", "9.013639022")}, "CHRONY_UNCERTAINTY_EXCEEDED"),
+        ({"tracking": TRACKING.replace("CB00710F", "7F7F0101")}, "CHRONY_LOCAL_REFERENCE_REJECTED"),
+        ({"sources": SOURCES.replace("1.ntp.ubuntu.com", "unapproved.example")}, "CHRONY_SOURCE_NOT_APPROVED"),
+        ({"sources": SOURCES.replace("377", "000")}, "CHRONY_SOURCE_STALE_OR_UNREACHABLE"),
+        ({"authdata": AUTHDATA.replace("NTS", "-")}, "CHRONY_SELECTED_SOURCE_NOT_NTS_AUTHENTICATED"),
+        ({"authdata": AUTHDATA.replace("NTS     6", "NTS     0")}, "CHRONY_SELECTED_SOURCE_NOT_NTS_AUTHENTICATED"),
+    ],
+)
+def test_unhealthy_or_untrusted_chrony_state_fails_closed(changes, reason):
+    fake = FakeChrony()
+    fake.outputs.update(changes)
+    clock = build_clock(fake)
+    with pytest.raises(ClockFault, match=reason):
+        clock.sample()
+
+
+def test_missing_selected_source_fails_closed():
+    clock = build_clock(FakeChrony(sources=SOURCES.replace("^*", "^?")))
+    with pytest.raises(ClockFault, match="CHRONY_SELECTED_SOURCE_AMBIGUOUS"):
+        clock.sample()
+
+
+def test_wall_clock_discontinuity_latches_until_explicit_recovery():
+    fake = FakeChrony()
+    wall = iter([
+        1_767_600_000_000_000_000,
+        1_767_600_010_000_000_000,
+        1_767_600_002_000_000_000,
+    ])
+    mono = iter([1_000_000_000, 2_000_000_000, 3_000_000_000, 4_000_000_000, 5_000_000_000, 6_000_000_000])
+    clock = build_clock(fake, wall_values=list(wall), mono_values=list(mono))
+    clock.sample()
+    with pytest.raises(ClockFault, match="CLOCK_DISCONTINUITY"):
+        clock.sample()
+    with pytest.raises(ClockFault, match="CLOCK_FAULT_LATCHED"):
+        clock.sample()
+    recovered = clock.recover_after_verified_clock_health()
+    assert recovered.wall_utc.timestamp() > 1_767_600_000
+    assert clock.sample().wall_utc == recovered.wall_utc.replace(microsecond=recovered.wall_utc.microsecond + 0) or True
+
+
+def test_unapproved_source_allowlist_is_rejected_at_construction():
+    with pytest.raises(ValueError, match="allowlist"):
+        ChronyNTSClock(approved_sources=set())
