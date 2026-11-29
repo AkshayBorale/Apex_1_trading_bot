@@ -1,4 +1,5 @@
 """Crash and persistence tests use disposable files contained in this package's reports/."""
+import json
 import shutil
 import sqlite3
 import tempfile
