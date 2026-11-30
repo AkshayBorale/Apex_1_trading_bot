@@ -125,16 +125,17 @@ class TestPortfolioSharedRiskLedger:
 
         symbols = tuple(f"SYM_{index}" for index in range(6))
         first_eval = EVAL_TIME
-        # Ten-minute spacing allows each quick-win trade to close before the
-        # next symbol's entry, so POSITION_ALREADY_OPEN cannot mask the cap.
+        # The shared fixture's normal win path reaches target in about 66
+        # M1 bars. Space entries 80 minutes apart so each position is closed
+        # before the next signal, without forcing an entry-price gap.
         symbol_times = {
-            symbol: first_eval + timedelta(minutes=10 * index)
+            symbol: first_eval + timedelta(minutes=80 * index)
             for index, symbol in enumerate(symbols)
         }
         strategy = make_strategy_engine_with_symbols(symbols)
         engine, _, _ = make_multi_symbol_trend_engine(
             symbol_times,
-            resolutions={symbol: "quick_win" for symbol in symbols},
+            resolutions={symbol: "win" for symbol in symbols},
             strategy_engine=strategy,
         )
         config = make_multi_symbol_pipeline_config(symbols)
