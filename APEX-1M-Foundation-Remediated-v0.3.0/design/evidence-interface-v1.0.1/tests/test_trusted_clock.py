@@ -101,6 +101,20 @@ def test_selected_source_last_rx_accepts_documented_seconds_and_minute_units(mon
         assert clock.sample().source_id == SOURCE
 
 
+def test_authdata_missing_selected_source_fails_closed(monkeypatch):
+    authdata = AUTHDATA.replace(SOURCE, "other.ntp.ubuntu.com")
+    clock = build_clock(monkeypatch, FakeChrony(authdata=authdata))
+    with pytest.raises(ClockFault, match="CHRONY_SELECTED_SOURCE_NOT_NTS_AUTHENTICATED"):
+        clock.sample()
+
+
+def test_unknown_last_rx_unit_fails_closed(monkeypatch):
+    sources = SOURCES.replace("15   -10us", "15w   -10us")
+    clock = build_clock(monkeypatch, FakeChrony(sources=sources))
+    with pytest.raises(ClockFault, match="CHRONY_INVALID_SOURCE_AGE"):
+        clock.sample()
+
+
 def test_authdata_requires_exactly_one_complete_row_for_selected_source(monkeypatch):
     short = "Name/IP address Mode KeyID Type KLen Last Atmp NAK Cook CLen\n" + SOURCE + " NTS"
     clock = build_clock(monkeypatch, FakeChrony(authdata=short))
