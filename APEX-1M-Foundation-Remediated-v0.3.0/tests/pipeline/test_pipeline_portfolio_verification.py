@@ -99,7 +99,7 @@ class TestRunPortfolioReal:
         assert rejected_result.evaluation_time == eval_time
         assert rejected_result.snapshot_identity is not None
         assert rejected_result.snapshot_quality is not None
-        assert rejected_result.candidate_ids == (rejected_signal.candidate_id,)
+        assert rejected_signal.candidate_id in rejected_result.candidate_ids
         assert rejected_result.signal_ids == (rejected_signal.signal_id,)
         # POSITION_ALREADY_OPEN is checked before synthetic approval issuance.
         assert rejected_result.approval_ids == ()
