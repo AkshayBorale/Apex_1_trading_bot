@@ -89,6 +89,74 @@ def test_one_immutable_clock_sample_flows_through_validation_and_replay_persiste
     assert row[3] == result.clock_uncertainty_ms
 
 
+def test_same_process_module_authority_replacement_is_documented_trust_boundary(monkeypatch):
+    class SameProcessReplacement:
+        def sample(self):
+            return ClockSample(
+                wall_utc=datetime(2026, 11, 30, tzinfo=timezone.utc),
+                monotonic_ns=1,
+                source_id="REPLACED_IN_PROCESS",
+                uncertainty_ms=0.0,
+                sample_id="a" * 64,
+                synchronized=True,
+            )
+
+    # This is an intentional limitation test, not an approved installation
+    # path: hostile code already executing in-process can replace private
+    # module state. Isolation requires a separate OS process and authenticated IPC.
+    monkeypatch.setattr(clock_module, "_CLOCK_AUTHORITY", SameProcessReplacement())
+    sample = clock_module.trusted_clock_sample()
+    assert sample.source_id == "REPLACED_IN_PROCESS"
+
+
+def test_concurrent_clock_sampling_and_recovery_are_serialized(monkeypatch):
+    clock = ChronyNTSClock(approved_sources={"ntp.example.test"})
+    samples = [
+        ClockSample(datetime(2026, 11, 30, tzinfo=timezone.utc), 1_000_000_000,
+                    "ntp.example.test", 1.0, "1" * 64),
+        ClockSample(datetime(2026, 11, 30, tzinfo=timezone.utc) + timedelta(seconds=1),
+                    2_000_000_000, "ntp.example.test", 1.0, "2" * 64),
+    ]
+    first_read_entered = threading.Event()
+    release_first_read = threading.Event()
+    recovery_started = threading.Event()
+    counter_lock = threading.Lock()
+    calls = {"count": 0}
+
+    def read_sample():
+        with counter_lock:
+            index = calls["count"]
+            calls["count"] += 1
+        if index == 0:
+            first_read_entered.set()
+            assert release_first_read.wait(timeout=3)
+        return samples[index]
+
+    monkeypatch.setattr(clock, "_read_healthy_sample", read_sample)
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        sample_future = executor.submit(clock.sample)
+        assert first_read_entered.wait(timeout=3)
+
+        def recover():
+            recovery_started.set()
+            return clock.recover_after_verified_clock_health()
+
+        recovery_future = executor.submit(recover)
+        assert recovery_started.wait(timeout=3)
+        # Recovery has started but cannot enter the provider while sample()
+        # holds the same adapter lock.
+        assert calls["count"] == 1
+        release_first_read.set()
+        first = sample_future.result(timeout=3)
+        recovered = recovery_future.result(timeout=3)
+
+    assert calls["count"] == 2
+    assert recovered.wall_utc > first.wall_utc
+    assert recovered.monotonic_ns > first.monotonic_ns
+    assert clock._last_sample == recovered
+
+
 def test_public_validation_api_does_not_accept_a_caller_supplied_clock():
     _, _, trust = create_test_keys()
     with pytest.raises(TypeError):
