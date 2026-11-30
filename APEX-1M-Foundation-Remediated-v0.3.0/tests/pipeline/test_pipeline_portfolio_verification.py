@@ -200,18 +200,18 @@ class TestRunPortfolioReal:
 class TestPortfolioConstraintsDocumentation:
     """Tests documenting known constraints of the portfolio simulation.
 
-    The simulation engine's equity check (SIM-05) requires approval equity to
-    match the simulation equity at both issuance and entry time. 
-    With the equity trajectory projection fix, sequential trades now work correctly.
+    SIM-05 requires approval equity to match the simulator's equity at both
+    issuance and entry. Portfolio research approvals are now materialized by
+    the shared engine at entry time from its own sequential equity ledger.
     """
 
-    def test_sequential_trades_now_work_with_equity_projection(self):
-        """After the equity trajectory fix, sequential trades work correctly.
+    def test_sequential_trades_use_engine_owned_approval_issuance(self):
+        """Sequential portfolio trades use the engine's real equity state.
 
-        Previously, SIM-05 would reject subsequent signals with
-        RISK_APPROVAL_EQUITY_MISMATCH because all approvals carried the
-        same initial equity. Now the equity trajectory is projected and
-        each approval carries the correct equity at its entry time.
+        Previously, independently projected equity could diverge from engine
+        state when a trade was rejected or an engine-only risk gate intervened.
+        The engine now issues each synthetic approval only after its own gates
+        pass, using the exact entry timestamp and equity snapshot.
         """
         base = BASE_TIME + timedelta(hours=1)
         symbol_times = {
