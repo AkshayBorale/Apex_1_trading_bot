@@ -166,3 +166,23 @@ R7 adds regressions for:
 - A strategy-evaluation exception returning a per-symbol `STRATEGY_EVALUATED` result without aborting an eligible sibling.
 
 R7 independent Hermes review of pre-correction head `00c3220c81b1f4f6efb79d03961a306e3c1e75f6` found one stale integration test expecting the prior exception behaviour. The test was aligned with the R7 per-symbol `DATA_REJECTED` contract in commit `0ef7e024f0f70bfb3de2e024bec43fe6e43c937f`; it now also asserts that the valid XAUUSD sibling completes with a trade and that requested result order is preserved. Hermes' pre-correction evidence: 19 focused orchestrator tests passed; pipeline suite 60 passed, 1 failed, 1 skipped; full application suite 800 passed, 1 failed, 1 skipped; compileall and static audit passed. These results apply only to the pre-correction SHA. Corrected exact-head CI and independent re-review are pending; no corrected-head pass count or acceptance is claimed.
+
+
+---
+
+## 13. R7 corrected exact-head CI and independent re-review — PR #8
+
+PR #8 merged at `330d08a8d030d4e4ea26f0036bf3154df25bd4c2` from exact reviewed head `dbbfc6087724a5866b90fd186335cb850990edfc`.
+
+GitHub Actions run #197 succeeded on that exact PR head:
+- Canonical application suite: **801 passed, 1 skipped**.
+- Evidence-interface v1.0.1 suite: **134 passed**.
+- Application compilation: PASS.
+- Application static offline-boundary audit: PASS (86 modules parsed).
+- Evidence-interface offline-boundary audit: PASS (0 findings).
+- Mutation checks: **21/21** targeted mutations detected.
+- Release-candidate job: SKIPPED.
+
+Independent Hermes read-only re-review of the exact corrected head: **APPROVE WITH NON-BLOCKING COMMENTS**. Finding B-1 is resolved. The non-blocking observation R7-OBS-1 notes that the broad strategy-evaluation `except Exception` boundary can also catch programming errors; the implementation retains exception type/message/cause, and no mandatory change was requested.
+
+**Scope limitation:** run #197 verifies the exact PR head. A separate post-merge workflow run on merge commit `330d08a8d030d4e4ea26f0036bf3154df25bd4c2` is not verified. The release-candidate job was skipped. These results do not establish final INT-001 acceptance, release/deployment readiness, profitability, or broker-faithful economics.
