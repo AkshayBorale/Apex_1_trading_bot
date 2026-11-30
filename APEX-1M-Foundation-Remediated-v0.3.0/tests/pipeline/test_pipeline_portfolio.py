@@ -149,9 +149,14 @@ class TestPortfolioSharedRiskLedger:
             reason for result in results for reason in result.rejection_reasons
         ]
 
-        assert len(trades) == 5
-        assert sum("DAILY_TRADE_LIMIT" in reason for reason in rejection_reasons) == 1
-        assert not any("POSITION_ALREADY_OPEN" in reason for reason in rejection_reasons)
+        diagnostic = (
+            f"trades={len(trades)}; "
+            f"results={[(result.symbol, result.state.value, result.rejection_reasons) for result in results]}; "
+            f"signals={[(result.symbol, result.signal_ids) for result in results]}"
+        )
+        assert len(trades) == 5, diagnostic
+        assert sum("DAILY_TRADE_LIMIT" in reason for reason in rejection_reasons) == 1, diagnostic
+        assert not any("POSITION_ALREADY_OPEN" in reason for reason in rejection_reasons), diagnostic
 
     def test_symbol_ordering_does_not_change_risk_outcomes(self):
         """Reversing symbol order yields the same accepted/rejected set."""
