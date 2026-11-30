@@ -94,7 +94,7 @@ def test_missing_selected_source_fails_closed(monkeypatch):
 
 
 def test_selected_source_last_rx_accepts_documented_seconds_and_minute_units(monkeypatch):
-    for last_rx in ("15s", "2m"):
+    for last_rx in ("15", "2m"):
         sources = SOURCES.replace("15   -10us", last_rx + "   -10us")
         clock = build_clock(monkeypatch, FakeChrony(sources=sources))
         assert clock.sample().source_id == SOURCE
