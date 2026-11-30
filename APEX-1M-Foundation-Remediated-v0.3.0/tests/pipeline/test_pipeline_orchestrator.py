@@ -303,3 +303,51 @@ class TestPositiveEndToEnd:
         assert result.simulation_result is None
         assert result.trade_outcomes == ()
         assert len(result.rejection_reasons) >= 1
+
+
+class TestPortfolioPerSymbolFaultIsolation:
+    def test_unconfigured_symbol_is_rejected_without_aborting_eligible_sibling(self):
+        symbol_times = {"UNKNOWN_SYMBOL": EVAL_TIME, "XAUUSD": EVAL_TIME}
+        engine, _, _ = make_multi_symbol_trend_engine({"XAUUSD": EVAL_TIME})
+        orchestrator = PipelineOrchestrator(
+            engine, StrategyEngine(), TradeSimulationEngine(SimulationConfig()),
+            make_multi_symbol_pipeline_config(("XAUUSD",)), engine.clock,
+        )
+
+        results = orchestrator.run_portfolio(symbol_times)
+        by_symbol = {result.symbol: result for result in results}
+
+        assert tuple(result.symbol for result in results) == tuple(symbol_times)
+        assert by_symbol["UNKNOWN_SYMBOL"].state == PipelineState.DATA_REJECTED
+        assert "not in configured pipeline symbols" in by_symbol["UNKNOWN_SYMBOL"].rejection_reasons[0]
+        assert by_symbol["XAUUSD"].state == PipelineState.SIMULATION_COMPLETED
+        assert by_symbol["XAUUSD"].trade_outcomes
+
+    def test_strategy_exception_is_recorded_without_aborting_eligible_sibling(self):
+        symbol_times = {"BTCUSD": EVAL_TIME, "XAUUSD": EVAL_TIME}
+        engine, _, _ = make_multi_symbol_trend_engine(symbol_times)
+
+        class FaultingStrategyEngine:
+            def __init__(self):
+                self.delegate = StrategyEngine()
+
+            def evaluate_engine_snapshot(self, market_engine, snapshot):
+                if snapshot.symbol == "BTCUSD":
+                    raise ValueError("strategy profile unavailable")
+                return self.delegate.evaluate_engine_snapshot(market_engine, snapshot)
+
+        orchestrator = PipelineOrchestrator(
+            engine, FaultingStrategyEngine(), TradeSimulationEngine(SimulationConfig()),
+            make_multi_symbol_pipeline_config(("BTCUSD", "XAUUSD")), engine.clock,
+        )
+
+        results = orchestrator.run_portfolio(symbol_times)
+        by_symbol = {result.symbol: result for result in results}
+
+        assert tuple(result.symbol for result in results) == tuple(symbol_times)
+        assert by_symbol["BTCUSD"].state == PipelineState.STRATEGY_EVALUATED
+        assert "strategy evaluation failed: ValueError: strategy profile unavailable" in (
+            by_symbol["BTCUSD"].rejection_reasons[0]
+        )
+        assert by_symbol["XAUUSD"].state == PipelineState.SIMULATION_COMPLETED
+        assert by_symbol["XAUUSD"].trade_outcomes
