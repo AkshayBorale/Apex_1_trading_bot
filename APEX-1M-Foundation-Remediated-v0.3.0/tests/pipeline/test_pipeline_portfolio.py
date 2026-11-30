@@ -116,33 +116,41 @@ class TestPortfolioSharedRiskLedger:
         assert RejectionCode.POSITION_ALREADY_OPEN in codes, codes
 
     def test_daily_trade_cap_is_shared_across_symbols(self):
-        """MAX_DAILY_TRADES=5 shared: six eligible signals in one day -> max 5 trades."""
-        engine, eval_time = make_trend_market_data_engine("XAUUSD", EVAL_TIME)
-        snap = engine.snapshot_at_replay_time("XAUUSD", EVAL_TIME)
-        scan = StrategyEngine().evaluate_engine_snapshot(engine, snap)
-        sig = build_signal(next(iter(scan.selected)))
-
-        # Submit the same signal 6 times with distinct intents -> 6 signals, one day.
-        signals = tuple(
-            replace(sig, signal_id=f"SIG_DAY_{i}", candidate_id=f"CAND_DAY_{i}")
-            for i in range(6)
+        """Six sequentially eligible signals produce five entries and a cap rejection."""
+        from .conftest import (
+            make_multi_symbol_trend_engine,
+            make_multi_symbol_pipeline_config,
+            make_strategy_engine_with_symbols,
         )
-        approvals = {s.signal_id: _make_approval(s) for s in signals}
 
-        bars = forward_quote_bars(engine, sig.symbol, sig.evaluation_time)
-        meta = make_symbol_metadata("XAUUSD", version="1")
-
-        result = _single_sim_run(
-            signals=signals,
-            bars_by_symbol={"XAUUSD": bars},
-            metadata_by_symbol={"XAUUSD": meta},
-            approvals=approvals,
+        symbols = tuple(f"SYM_{index}" for index in range(6))
+        first_eval = EVAL_TIME
+        # Ten-minute spacing allows each quick-win trade to close before the
+        # next symbol's entry, so POSITION_ALREADY_OPEN cannot mask the cap.
+        symbol_times = {
+            symbol: first_eval + timedelta(minutes=10 * index)
+            for index, symbol in enumerate(symbols)
+        }
+        strategy = make_strategy_engine_with_symbols(symbols)
+        engine, _, _ = make_multi_symbol_trend_engine(
+            symbol_times,
+            resolutions={symbol: "quick_win" for symbol in symbols},
+            strategy_engine=strategy,
         )
-        # Daily trade cap shared: not all 6 signals can execute in one day.
-        assert len(result.trades) < 6
-        codes = {r.reason for r in result.rejections}
-        assert codes & {RejectionCode.DAILY_TRADE_LIMIT,
-                        RejectionCode.POSITION_ALREADY_OPEN}, codes
+        config = make_multi_symbol_pipeline_config(symbols)
+        orchestrator = PipelineOrchestrator(
+            engine, strategy, TradeSimulationEngine(), config, engine.clock,
+        )
+
+        results = orchestrator.run_portfolio(symbol_times)
+        trades = [trade for result in results for trade in result.trade_outcomes]
+        rejection_reasons = [
+            reason for result in results for reason in result.rejection_reasons
+        ]
+
+        assert len(trades) == 5
+        assert sum("DAILY_TRADE_LIMIT" in reason for reason in rejection_reasons) == 1
+        assert not any("POSITION_ALREADY_OPEN" in reason for reason in rejection_reasons)
 
     def test_symbol_ordering_does_not_change_risk_outcomes(self):
         """Reversing symbol order yields the same accepted/rejected set."""
