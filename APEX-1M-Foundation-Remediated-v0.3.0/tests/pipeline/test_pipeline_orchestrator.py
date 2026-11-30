@@ -114,6 +114,37 @@ class TestRejectionHandling:
         assert results[0].trade_outcomes == ()
         assert results[0].rejection_reasons
 
+    def test_portfolio_no_trade_symbol_does_not_hide_eligible_sibling(self):
+        symbol_times = {"XAUUSD": EVAL_TIME, "BTCUSD": EVAL_TIME}
+        engine, _, _ = make_multi_symbol_trend_engine(symbol_times)
+
+        no_trade_engine = make_market_data_engine("BTCUSD", count=1200)
+        no_trade_snapshot = no_trade_engine.snapshot_at_replay_time("BTCUSD", EVAL_TIME)
+        no_trade_scan = StrategyEngine().evaluate_engine_snapshot(
+            no_trade_engine, no_trade_snapshot,
+        )
+        assert no_trade_scan.no_trade
+
+        class SelectiveStrategyEngine:
+            def __init__(self):
+                self.delegate = StrategyEngine()
+
+            def evaluate_engine_snapshot(self, market_engine, snapshot):
+                if snapshot.symbol == "BTCUSD":
+                    return no_trade_scan
+                return self.delegate.evaluate_engine_snapshot(market_engine, snapshot)
+
+        orchestrator = PipelineOrchestrator(
+            engine, SelectiveStrategyEngine(), TradeSimulationEngine(SimulationConfig()),
+            make_multi_symbol_pipeline_config(("XAUUSD", "BTCUSD")), engine.clock,
+        )
+        results = orchestrator.run_portfolio(symbol_times)
+        by_symbol = {result.symbol: result for result in results}
+
+        assert by_symbol["BTCUSD"].state == PipelineState.NO_TRADE
+        assert by_symbol["XAUUSD"].state == PipelineState.SIMULATION_COMPLETED
+        assert by_symbol["XAUUSD"].trade_outcomes
+
     def test_portfolio_preserves_market_data_rejection(self, monkeypatch):
         orch, _ = make_orchestrator()
 
