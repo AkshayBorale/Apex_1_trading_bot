@@ -147,232 +147,6 @@ def forward_quote_bars(
     return tuple(bars)
 
 
-def _project_equity_trajectory(
-    signals: Sequence[StrategySignal],
-    bars_by_symbol: Mapping[str, Sequence[QuoteBar]],
-    metadata_by_symbol: Mapping[str, SymbolMetadata],
-    approvals: Mapping[str, RiskApproval],
-    initial_equity: Decimal,
-    cost_schedule: CostSchedule,
-) -> Mapping[str, Decimal]:
-    """Project the equity trajectory for a portfolio of signals.
-
-    Performs a dry-run simulation to determine the equity at each signal's
-    entry time. This ensures SIM-05 equity validation passes: each approval
-    carries the equity that will exist at its signal's actual entry time.
-
-    Uses the same deterministic resolution and cost logic as the real engine.
-    """
-    from bisect import bisect_left
-    from ..simulation.costs import compute_costs, conservative_exit_spread, contract_unit_value, gross_pnl, spread_price
-    from ..simulation.enums import DataBasis, PriceBasis, TradeResult
-    from ..strategy.enums import Direction
-    from datetime import timedelta
-
-    ZERO = Decimal("0")
-    equity = initial_equity
-    equity_at_entry: Dict[str, Decimal] = {}
-
-    # Build feed for dry-run
-    feed = {}
-    for symbol, raw_bars in bars_by_symbol.items():
-        bars = tuple(raw_bars)
-        if any(not isinstance(bar, QuoteBar) for bar in bars):
-            raise ValueError("INVALID_MARKET_DATA: QuoteBar values required")
-        feed[symbol] = bars
-
-    metadata = {}
-    for symbol, item in metadata_by_symbol.items():
-        if not isinstance(item, SymbolMetadata):
-            raise ValueError("symbol metadata must be SymbolMetadata values")
-        if item.canonical_symbol != symbol:
-            raise ValueError("symbol metadata does not match its mapping key")
-        metadata[symbol] = item
-
-    # Sort signals by (evaluation_time, signal_id) to match engine processing order
-    ordered_signals = sorted(signals, key=lambda s: (s.evaluation_time, s.signal_id))
-
-    # Track open position and trade resolution for equity projection
-    has_open_position = False
-    position_open_until = None
-
-    # For equity projection: we track closed trades and their P&L
-    # Equity at any time = initial_equity + sum of P&L from trades closed before that time
-    closed_trades = []  # (exit_time, account_delta)
-
-    for signal in ordered_signals:
-        # Skip if not SELECTED
-        if signal.status is not CandidateStatus.SELECTED:
-            equity_at_entry[signal.signal_id] = _compute_equity_at(initial_equity, closed_trades, signal.evaluation_time)
-            continue
-
-        meta = metadata.get(signal.symbol)
-        if meta is None:
-            equity_at_entry[signal.signal_id] = _compute_equity_at(initial_equity, closed_trades, signal.evaluation_time)
-            continue
-
-        bars = feed.get(signal.symbol, ())
-        if not bars:
-            equity_at_entry[signal.signal_id] = _compute_equity_at(initial_equity, closed_trades, signal.evaluation_time)
-            continue
-
-        # Find entry bar (first bar at/after evaluation_time)
-        starts = [bar.start_time for bar in bars]
-        idx = bisect_left(starts, require_utc(signal.evaluation_time))
-        if idx >= len(bars):
-            equity_at_entry[signal.signal_id] = _compute_equity_at(initial_equity, closed_trades, signal.evaluation_time)
-            continue
-        entry_bar = bars[idx]
-
-        # Check position conflict (same logic as engine)
-        if has_open_position or (position_open_until is not None and entry_bar.start_time < position_open_until):
-            equity_at_entry[signal.signal_id] = _compute_equity_at(initial_equity, closed_trades, entry_bar.start_time)
-            continue
-
-        # Record equity at this signal's entry time (BEFORE any trade from this signal)
-        equity_at_entry[signal.signal_id] = _compute_equity_at(initial_equity, closed_trades, entry_bar.start_time)
-
-        # Project trade resolution using engine's logic
-        entry_price = entry_bar.executable(signal.direction, entering=True).open
-        stop = signal.stop_loss
-        target = signal.take_profit
-        long_side = signal.direction is Direction.BUY
-
-        # Quick checks for gap openings
-        if long_side:
-            if entry_price <= stop or entry_price >= target:
-                continue
-        else:
-            if entry_price >= stop or entry_price <= target:
-                continue
-
-        # Resolve trade against forward bars (same logic as engine._resolve)
-        forward = bars[idx + 1:]
-        expiry = entry_bar.start_time + timedelta(minutes=240)  # max_holding_minutes default
-        result = TradeResult.OPEN
-        exit_time = None
-        exit_price = None
-        exit_bar = None
-
-        for offset, bar in enumerate(forward, start=1):
-            prices = bar.executable(signal.direction, entering=False)
-            if long_side:
-                if prices.open <= stop:
-                    result = TradeResult.STOP_GAP
-                    exit_time = bar.start_time
-                    exit_price = prices.open
-                    exit_bar = bar
-                    break
-                if prices.open >= target:
-                    result = TradeResult.TARGET_GAP
-                    exit_time = bar.start_time
-                    exit_price = prices.open
-                    exit_bar = bar
-                    break
-            else:
-                if prices.open >= stop:
-                    result = TradeResult.STOP_GAP
-                    exit_time = bar.start_time
-                    exit_price = prices.open
-                    exit_bar = bar
-                    break
-                if prices.open <= target:
-                    result = TradeResult.TARGET_GAP
-                    exit_time = bar.start_time
-                    exit_price = prices.open
-                    exit_bar = bar
-                    break
-            if bar.start_time >= expiry:
-                result = TradeResult.EXPIRY
-                exit_time = bar.start_time
-                exit_price = prices.open
-                exit_bar = bar
-                break
-            hit_stop = prices.low <= stop if long_side else prices.high >= stop
-            hit_target = prices.high >= target if long_side else prices.low <= target
-            if hit_stop and hit_target:
-                result = TradeResult.STOP
-                exit_time = bar.end_time
-                exit_price = stop
-                exit_bar = bar
-                break
-            if hit_stop:
-                result = TradeResult.STOP
-                exit_time = bar.end_time
-                exit_price = stop
-                exit_bar = bar
-                break
-            if hit_target:
-                result = TradeResult.TARGET
-                exit_time = bar.end_time
-                exit_price = target
-                exit_bar = bar
-                break
-
-        if result in (TradeResult.OPEN, TradeResult.DATA_GAP):
-            # Trade stays open - no equity change yet
-            has_open_position = True
-        else:
-            # Trade closed - compute P&L and update equity
-            if entry_bar.data_basis is DataBasis.BID_ASK:
-                spread = spread_price(entry_bar, cost_schedule)
-                if spread is None:
-                    continue
-                exit_spread_value = conservative_exit_spread(exit_bar, entry_spread=spread, schedule=cost_schedule)
-                entry_half = spread / Decimal(2)
-                exit_half = exit_spread_value / Decimal(2)
-                entry_mid = (entry_price - entry_half if long_side else entry_price + entry_half)
-                exit_mid = (exit_price + exit_half if long_side else exit_price - exit_half)
-            else:
-                spread = spread_price(entry_bar, cost_schedule)
-                if spread is None:
-                    continue
-                exit_spread_value = conservative_exit_spread(exit_bar, entry_spread=spread, schedule=cost_schedule)
-                entry_mid = entry_price
-                exit_mid = exit_price
-
-            try:
-                unit = contract_unit_value(meta)
-            except ValueError:
-                continue
-
-            approval = approvals.get(signal.signal_id)
-            if approval is None:
-                continue
-
-            gross = gross_pnl(signal.direction, entry_mid, exit_mid, approval.volume, unit)
-            executed = gross_pnl(signal.direction, entry_price, exit_price, approval.volume, unit)
-            holding_days = max(0, (exit_time.date() - entry_bar.start_time.date()).days)
-            costs = compute_costs(
-                data_basis=entry_bar.data_basis,
-                gross_pnl_value=gross,
-                executed_pnl_value=executed,
-                entry_spread=spread,
-                exit_spread=exit_spread_value,
-                volume=approval.volume,
-                unit_value=unit,
-                tick_size=meta.tick_size,
-                holding_days=holding_days,
-                schedule=cost_schedule,
-            )
-            account_delta = costs.fully_adjusted_pnl if costs.fully_adjusted_pnl is not None else costs.spread_adjusted_pnl
-            closed_trades.append((exit_time, account_delta))
-            has_open_position = False
-
-    return equity_at_entry
-
-
-def _compute_equity_at(initial_equity: Decimal, closed_trades: list, at_time: datetime) -> Decimal:
-    """Compute equity at a given time from closed trades."""
-    from ..market_data.clock import require_utc
-    stamp = require_utc(at_time)
-    total = initial_equity
-    for exit_time, delta in closed_trades:
-        if exit_time <= stamp:
-            total += delta
-    return total
-
-
 @dataclass(frozen=True)
 class _RunInputs:
     symbol: str
@@ -554,7 +328,7 @@ class PipelineOrchestrator:
         stage = "PORTFOLIO_EVALUATED"
 
         engine = self.market_data_engine
-        per_symbol: dict = {}  # symbol -> (signal, approval, scan, snapshot)
+        per_symbol: dict = {}  # symbol -> (signal, scan, snapshot)
         portfolio_signals: list = []
         portfolio_approvals: dict = {}
         portfolio_bars: dict = {}
@@ -576,11 +350,6 @@ class PipelineOrchestrator:
             if len(signal_candidates) != 1:
                 continue
             signal = build_signal(signal_candidates[0])
-            try:
-                # Build a temporary approval with initial equity; we'll replace with correct equity after projection
-                temp_approval = self._build_approval(signal, initial_equity, run_id)
-            except PipelineError:
-                continue
             bars = forward_quote_bars(engine, signal.symbol, signal.evaluation_time)
             if not bars:
                 continue
@@ -589,11 +358,9 @@ class PipelineOrchestrator:
                 portfolio_metadata[signal.symbol] = meta_map[signal.symbol]
             except PipelineError:
                 continue
-            per_symbol[symbol] = (signal, temp_approval, scan, snapshot)
+            per_symbol[symbol] = (signal, scan, snapshot)
             portfolio_signals.append(signal)
             portfolio_bars[signal.symbol] = bars
-            # Store temp approval for now; we'll rebuild with correct equity after projection
-            portfolio_approvals[signal.signal_id] = temp_approval
 
         if not portfolio_signals:
             return tuple(
@@ -608,37 +375,27 @@ class PipelineOrchestrator:
                 for symbol in symbol_times
             )
 
-        # Project equity trajectory: compute the equity at each signal's entry time
-        # This ensures SIM-05 validation passes (approval equity matches entry-time equity)
-        equity_at_entry = _project_equity_trajectory(
-            signals=tuple(portfolio_signals),
-            bars_by_symbol=portfolio_bars,
-            metadata_by_symbol=portfolio_metadata,
-            approvals=portfolio_approvals,  # temp approvals have correct signal_ids
-            initial_equity=initial_equity,
-            cost_schedule=cost_schedule,
-        )
-
-        # Rebuild approvals with correct equity for each signal's entry time
-        portfolio_approvals = {}
-        for signal in portfolio_signals:
-            equity_at_signal_entry = equity_at_entry.get(signal.signal_id, initial_equity)
-            approval = self._build_approval(signal, equity_at_signal_entry, run_id)
+        # The simulator owns the one sequential risk/equity/position ledger.
+        # It materializes each explicitly synthetic research approval only after
+        # the signal survives the engine's portfolio gates, using the exact
+        # entry timestamp and engine-computed equity. No shadow trade resolver
+        # or second risk-state implementation is maintained here.
+        def issue_research_approval(signal, entry_time, entry_equity):
+            approval = self._build_approval(
+                signal, entry_equity, run_id, approved_at=entry_time,
+            )
             portfolio_approvals[signal.signal_id] = approval
-            # Update per_symbol with the correct approval
-            for sym, entry in per_symbol.items():
-                if entry[0].signal_id == signal.signal_id:
-                    per_symbol[sym] = (signal, approval, entry[2], entry[3])
-                    break
+            return approval
 
         # Single shared simulation run: one risk ledger across all symbols.
         sim_result = self.simulation_engine.run(
             signals=tuple(portfolio_signals),
             bars_by_symbol=portfolio_bars,
             metadata_by_symbol=portfolio_metadata,
-            approvals=portfolio_approvals,
+            approvals={},
             initial_equity=initial_equity,
             cost_schedule=cost_schedule,
+            approval_factory=issue_research_approval,
         )
         stage = "PORTFOLIO_SIMULATED"
 
@@ -662,10 +419,11 @@ class PipelineOrchestrator:
                     initial_equity, cost_schedule,
                 ))
                 continue
-            signal, approval, scan, snapshot = entry
+            signal, scan, snapshot = entry
             evaluation_time = symbol_times[symbol]
             trades = tuple(trades_by_signal.get(signal.signal_id, ()))
             rejections = tuple(rejections_by_signal.get(signal.signal_id, ()))
+            approval = portfolio_approvals.get(signal.signal_id)
 
             # Generate report from shared simulation result (common for all symbols).
             reporting_status = "OK"
@@ -675,7 +433,7 @@ class PipelineOrchestrator:
             except Exception as exc:
                 reporting_status = f"REPORTING_FAILURE: {type(exc).__name__}: {exc}"
 
-            if trades:
+            if trades and approval is not None:
                 result_digest = _digest({
                     "run_id": run_id, "symbol": symbol,
                     "evaluation_time": require_utc(evaluation_time).isoformat(),
@@ -892,8 +650,16 @@ class PipelineOrchestrator:
         signal: StrategySignal,
         equity: Decimal,
         run_id: str,
+        *,
+        approved_at: Optional[datetime] = None,
     ) -> RiskApproval:
-        from datetime import timezone
+        """Issue a labelled synthetic approval at its declared issue instant.
+
+        Single-symbol research uses the signal evaluation instant. Portfolio
+        research supplies the actual simulated entry instant so SIM-05 checks
+        the exact equity snapshot owned by the sequential simulation ledger.
+        """
+        issue_time = approved_at or signal.evaluation_time
 
         decision = RiskDecision(
             approved=True,
@@ -917,7 +683,7 @@ class PipelineOrchestrator:
                 volume=Decimal("0.01"),
                 equity=equity,
                 account_currency="USD",
-                approved_at=signal.evaluation_time,
+                approved_at=issue_time,
                 policy=ResearchApprovalPolicy(),
                 source=self.config.approval_source,
             )
