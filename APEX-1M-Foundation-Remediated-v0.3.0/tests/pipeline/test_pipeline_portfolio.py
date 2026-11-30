@@ -143,6 +143,24 @@ class TestPortfolioSharedRiskLedger:
             engine, strategy, TradeSimulationEngine(), config, engine.clock,
         )
 
+        snapshot_diagnostics = []
+        for symbol, evaluation_time in symbol_times.items():
+            try:
+                snapshot = engine.snapshot_at_replay_time(symbol, evaluation_time)
+                scan = strategy.evaluate_engine_snapshot(engine, snapshot)
+                snapshot_diagnostics.append((
+                    symbol,
+                    getattr(getattr(snapshot, "quality", None), "state", None),
+                    getattr(getattr(snapshot, "quality", None), "reasons", ()),
+                    snapshot.tick.source_timestamp if snapshot.tick else None,
+                    snapshot.m1.end_time if snapshot.m1 else None,
+                    snapshot.m5.end_time if snapshot.m5 else None,
+                    len(scan.selected),
+                    getattr(scan, "no_trade", None),
+                ))
+            except Exception as exc:
+                snapshot_diagnostics.append((symbol, type(exc).__name__, str(exc)))
+
         results = orchestrator.run_portfolio(symbol_times)
         trades = [trade for result in results for trade in result.trade_outcomes]
         rejection_reasons = [
@@ -152,7 +170,8 @@ class TestPortfolioSharedRiskLedger:
         diagnostic = (
             f"trades={len(trades)}; "
             f"results={[(result.symbol, result.state.value, result.rejection_reasons) for result in results]}; "
-            f"signals={[(result.symbol, result.signal_ids) for result in results]}"
+            f"signals={[(result.symbol, result.signal_ids) for result in results]}; "
+            f"snapshots={snapshot_diagnostics}"
         )
         assert len(trades) == 5, diagnostic
         assert sum("DAILY_TRADE_LIMIT" in reason for reason in rejection_reasons) == 1, diagnostic
