@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from .canonicalization import CanonicalizationError, canonical_json, parse_timestamp
+from .clock import ClockFault, trusted_clock_sample
 from .enums import FailureCode, RecoveryState
 
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
@@ -74,7 +75,6 @@ class RecoveryAuthorizationContext:
     recovery_session_id: str
     evidence_reference: str
     trust_configuration: RecoveryTrustConfiguration
-    validation_time: datetime
 
 
 TRANSITIONS = {
@@ -100,11 +100,11 @@ def canonical_permit_bytes(permit):
     return canonical_json(mapping)
 
 
-def recovery_authorization_failure(permit, *, expected_issuer, expected_key_id, expected_scope,
-                                   recovery_session_id, evidence_reference, target_state,
-                                   trust_configuration, now, nonce_used=False,
-                                   expected_database_sha256=None, expected_high_watermark=None):
-    """Return stable failure code or None after verifying every signed/context field."""
+def _recovery_authorization_failure_at(permit, *, expected_issuer, expected_key_id, expected_scope,
+                                        recovery_session_id, evidence_reference, target_state,
+                                        trust_configuration, now, nonce_used=False,
+                                        expected_database_sha256=None, expected_high_watermark=None):
+    """Internal verifier using a previously acquired trusted clock instant."""
     if not isinstance(permit, RecoveryPermit) or not isinstance(trust_configuration, RecoveryTrustConfiguration):
         return FailureCode.RECOVERY_SIGNATURE_MISSING
     try:
@@ -184,6 +184,25 @@ def recovery_authorization_failure(permit, *, expected_issuer, expected_key_id, 
         return FailureCode.RECOVERY_SIGNATURE_INVALID
 
 
+def recovery_authorization_failure(permit, *, expected_issuer, expected_key_id, expected_scope,
+                                   recovery_session_id, evidence_reference, target_state,
+                                   trust_configuration, nonce_used=False,
+                                   expected_database_sha256=None, expected_high_watermark=None):
+    """Verify a recovery permit using the process-installed trusted host clock."""
+    try:
+        now = trusted_clock_sample().wall_utc
+    except ClockFault:
+        return FailureCode.CLOCK_UNTRUSTED
+    return _recovery_authorization_failure_at(
+        permit, expected_issuer=expected_issuer, expected_key_id=expected_key_id,
+        expected_scope=expected_scope, recovery_session_id=recovery_session_id,
+        evidence_reference=evidence_reference, target_state=target_state,
+        trust_configuration=trust_configuration, now=now, nonce_used=nonce_used,
+        expected_database_sha256=expected_database_sha256,
+        expected_high_watermark=expected_high_watermark,
+    )
+
+
 class RecoveryController:
     def __init__(self, initial=RecoveryState.INITIAL):
         if not isinstance(initial, RecoveryState):
@@ -205,7 +224,7 @@ class RecoveryController:
                 expected_issuer=authorization.issuer_id, expected_key_id=authorization.key_id,
                 expected_scope=authorization.scope, recovery_session_id=authorization.recovery_session_id,
                 evidence_reference=authorization.evidence_reference, target_state=target,
-                trust_configuration=authorization.trust_configuration, now=authorization.validation_time,
+                trust_configuration=authorization.trust_configuration,
                 nonce_used=nonce_used, expected_database_sha256=expected_database_sha256,
                 expected_high_watermark=expected_high_watermark)
             if failure is not None:

@@ -16,7 +16,7 @@ from evidence_interface.canonicalization import canonical_json
 from evidence_interface.provenance import envelope_to_mapping
 from evidence_interface.sequence import stream_identity
 from evidence_interface.validation import validate_and_consume_evidence
-from tests.support import NOW, MemoryAnchor, make_mapping, seal, synthetic_ready, create_test_keys, registry, expected
+from tests.support import NOW, MemoryAnchor, make_mapping, seal, synthetic_ready, create_test_keys, registry, expected, set_test_clock
 
 HERE = Path(__file__).resolve().parents[2]
 
@@ -38,11 +38,12 @@ def submit(store, item, *, trust=None):
     if trust is None:
         _, _, trust = create_test_keys()
     wire = canonical_json(envelope_to_mapping(item))
+    set_test_clock(NOW + timedelta(minutes=10, microseconds=item.sequence_number))
     return validate_and_consume_evidence(wire,
         expected_identity=expected(kind=item.evidence_type, capture=item.capture_id),
         policy_registry=registry(ages={surface.value: 3600 for surface in Surface}),
         policy_version="offline-synthetic-v1", replay_store=store,
-        trust_material=trust, now=NOW + timedelta(minutes=10, microseconds=item.sequence_number))
+        trust_material=trust)
 
 
 class CrashStore(ReplayStore):
@@ -99,11 +100,12 @@ class ReplayStoreTests(unittest.TestCase):
                 case_anchor = MemoryAnchor()
                 store = synthetic_ready(ReplayStore.initialize_synthetic_test_store(
                     case_dir / "ledger.sqlite", case_dir / "ledger.checkpoint.json", anchor=case_anchor))
+                set_test_clock(NOW + timedelta(minutes=10))
                 result = validate_and_consume_evidence(
                     wire, expected_identity=expected(kind="account_snapshot", capture=capture),
                     policy_registry=registry(allow_synthetic_a=True, ages={surface.value: 3600 for surface in Surface}),
                     policy_version="offline-synthetic-v1", replay_store=store,
-                    trust_material=trust, now=NOW + timedelta(minutes=10))
+                    trust_material=trust)
                 self.assertFalse(result.accepted)
                 self.assertIn(expected_failure, result.failed_checks)
                 parsed, failures = parse_envelope(wire, reference_policy())
@@ -115,11 +117,12 @@ class ReplayStoreTests(unittest.TestCase):
         mapping = make_mapping(evidence_class=EvidenceClass.A_BROKER_CRYPTOGRAPHIC, capture_id="r1-valid-control")
         wire = seal(mapping, signing_private=private)
         store = self.store()
+        set_test_clock(NOW + timedelta(minutes=10))
         result = validate_and_consume_evidence(
             wire, expected_identity=expected(kind="account_snapshot", capture=mapping["capture_id"]),
             policy_registry=registry(allow_synthetic_a=True, ages={surface.value: 3600 for surface in Surface}),
             policy_version="offline-synthetic-v1", replay_store=store,
-            trust_material=trust, now=NOW + timedelta(minutes=10))
+            trust_material=trust)
         self.assertTrue(result.accepted)
         parsed, failures = parse_envelope(wire, reference_policy())
         self.assertIsNotNone(parsed, failures)

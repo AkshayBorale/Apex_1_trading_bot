@@ -3,7 +3,10 @@ import base64
 import copy
 import hashlib
 import hmac
+import json
+import os
 from datetime import date, datetime, timezone
+from pathlib import Path
 from evidence_interface.canonicalization import canonical_json
 from evidence_interface.enums import EvidenceClass
 from evidence_interface.hashing import content_digest, signed_material
@@ -11,12 +14,48 @@ from evidence_interface.models import CollectorRecord, ExpectedIdentity, TrustMa
 from evidence_interface.anchor import AnchorState
 from evidence_interface.policy import PolicyRegistry, make_policy, reference_policy
 from evidence_interface.models import PriorStreamState
+from evidence_interface import clock as trusted_clock_module
+from evidence_interface.clock import ClockSample
+from evidence_interface.replay import RecoveryRequired
 
 NOW_TEXT = "2026-01-05T12:00:00.000000Z"
 START_TEXT = "2026-01-05T11:59:00.000000Z"
 END_TEXT = NOW_TEXT
 NOW = datetime(2026, 1, 5, 12, 0, tzinfo=timezone.utc)
 BROKER_DATE = date(2026, 1, 5)
+
+
+class TestClockAuthority:
+    """Synthetic clock used only by the isolated test suite."""
+    def __init__(self, value=NOW):
+        self._wall = value
+        self._monotonic = 0
+        self.sample_calls = 0
+        import threading
+        self._lock = threading.Lock()
+
+    def set(self, value):
+        if not isinstance(value, datetime) or value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("test clock requires timezone-aware datetime")
+        self._wall = value.astimezone(timezone.utc)
+
+    def sample(self):
+        import hashlib
+        with self._lock:
+            self.sample_calls += 1
+            self._monotonic += 1_000_000_000
+            wall_ns = int(self._wall.timestamp() * 1_000_000_000)
+            sample_id = hashlib.sha256(
+                ("SYNTHETIC_TEST_CLOCK|" + str(wall_ns) + "|" + str(self._monotonic)).encode("ascii")
+            ).hexdigest()
+            return ClockSample(self._wall, self._monotonic, "SYNTHETIC_TEST_CLOCK", 0.0, sample_id, True)
+
+
+def set_test_clock(value):
+    authority = trusted_clock_module._CLOCK_AUTHORITY
+    if not isinstance(authority, TestClockAuthority):
+        raise AssertionError("synthetic test clock fixture is not installed")
+    authority.set(value)
 
 
 def base_payload(kind):
@@ -116,7 +155,8 @@ def signed_recovery_permit(store, private, *, target_state, nonce, permit_id, ev
 def recovery_context(trust, *, session="session-1", scope="synthetic-scope-1", evidence_reference="proof-1",
                      issuer="reviewer-synthetic", key_id="synthetic-recovery-key", now=NOW):
     from evidence_interface.recovery import RecoveryAuthorizationContext
-    return RecoveryAuthorizationContext(issuer, key_id, scope, session, evidence_reference, trust, now)
+    set_test_clock(now)
+    return RecoveryAuthorizationContext(issuer, key_id, scope, session, evidence_reference, trust)
 
 
 def synthetic_ready(store):
@@ -150,6 +190,105 @@ class MemoryAnchor:
         with self._lock:
             if self._state is None or self._state.generation != expected_generation or self._state.database_sha256 != expected_sha256: return False
             self._state = AnchorState(expected_generation + 1, new_sha256); return True
+
+
+class AnchorDurabilityError(RecoveryRequired):
+    """Raised when an anchor file was replaced but directory durability
+    could not be confirmed. The file is visible at its path but may not
+    survive a power loss because the directory entry update was not fsynced.
+
+    Fail closed: do not report successful durability when the directory
+    fsync failed. The caller must treat the anchor state as uncertain.
+    """
+    def __init__(self, message, path=None, operation=None):
+        super().__init__(message)
+        self.path = path
+        self.operation = operation
+
+
+class FileBackedAnchor:
+    """File-backed persistent external monotonic anchor.
+
+    Survives process termination and restart, which in-memory anchors cannot.
+    All state transitions are compare-and-swap; the anchor is never blindly
+    reset or rewritten. Used by the F-03 crash-restart tests.
+    """
+    def __init__(self, path):
+        from threading import RLock
+        self._path = Path(path)
+        # Reentrant lock: advance() reads the current state (via read()) while
+        # already holding the lock, so a plain Lock would self-deadlock.
+        self._lock = RLock()
+
+    def read(self):
+        with self._lock:
+            if not self._path.exists():
+                return None
+            try:
+                data = json.loads(self._path.read_text(encoding="utf-8"))
+            except (OSError, UnicodeError, json.JSONDecodeError):
+                return None
+            return AnchorState(int(data["generation"]), str(data["database_sha256"]))
+
+    def initialize(self, digest):
+        with self._lock:
+            if self._path.exists():
+                return False
+            self._path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self._path.with_name(self._path.name + ".pending")
+            with tmp.open("w", encoding="utf-8") as f:
+                f.write(json.dumps({"generation": 0, "database_sha256": digest},
+                                   sort_keys=True, separators=(",", ":")) + "\n")
+                f.flush(); os.fsync(f.fileno())
+            os.replace(str(tmp), str(self._path))
+            self._fsync_parent_directory()
+            return True
+
+    def advance(self, expected_generation, expected_sha256, new_sha256):
+        with self._lock:
+            data = self.read()
+            if data is None:
+                return False
+            if data.generation != expected_generation or data.database_sha256 != expected_sha256:
+                return False
+            self._path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self._path.with_name(self._path.name + ".pending")
+            with tmp.open("w", encoding="utf-8") as f:
+                f.write(json.dumps({"generation": expected_generation + 1,
+                                    "database_sha256": new_sha256},
+                                   sort_keys=True, separators=(",", ":")) + "\n")
+                f.flush(); os.fsync(f.fileno())
+            os.replace(str(tmp), str(self._path))
+            self._fsync_parent_directory()
+            return True
+
+    def _fsync_parent_directory(self):
+        """fsync the parent directory after atomic replacement so the rename is durable.
+
+        Follows the same pattern used by the production checkpoint writer in
+        evidence_interface/replay.py (_write_checkpoint).
+
+        Raises:
+            AnchorDurabilityError: if the directory fsync fails after the
+                atomic os.replace() has already occurred. The file is visible
+                but its durability is unconfirmed. Fail closed: do not report
+                successful durability.
+        """
+        try:
+            fd = os.open(str(self._path.parent), os.O_RDONLY)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+        except OSError as exc:
+            # The atomic os.replace() already completed and the file content
+            # is durable via the preceding file fsync. However, the directory
+            # entry update may not survive a power loss. Fail closed: do not
+            # report successful durability when directory fsync failed.
+            raise AnchorDurabilityError(
+                "directory fsync failed after anchor replacement; "
+                "durability unconfirmed",
+                path=str(self._path), operation="directory_fsync") from exc
 
 
 def registry(*, allow_synthetic_a=False, ages=None, broker_origin_required=False):
