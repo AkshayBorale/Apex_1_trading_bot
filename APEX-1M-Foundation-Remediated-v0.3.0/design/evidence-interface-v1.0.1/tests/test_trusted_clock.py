@@ -87,7 +87,7 @@ def test_missing_selected_source_fails_closed(monkeypatch):
     with pytest.raises(ClockFault, match="CHRONY_SELECTED_SOURCE_AMBIGUOUS"):
         clock.sample()
 \ndef test_selected_source_row_with_too_few_columns_fails_closed(monkeypatch):
-    malformed = "MS Name/IP address Stratum Poll Reach LastRx Last sample\\n^* 1.ntp.ubuntu.com"
+    malformed = "MS Name/IP address Stratum Poll Reach LastRx Last sample\n^* 1.ntp.ubuntu.com"
     clock = build_clock(monkeypatch, FakeChrony(sources=malformed))
     with pytest.raises(ClockFault, match="CHRONY_INVALID_SELECTED_SOURCE"):
         clock.sample()
@@ -101,12 +101,12 @@ def test_selected_source_last_rx_accepts_documented_seconds_and_minute_units(mon
 
 
 def test_authdata_requires_exactly_one_complete_row_for_selected_source(monkeypatch):
-    short = "Name/IP address Mode KeyID Type KLen Last Atmp NAK Cook CLen\\n" + SOURCE + " NTS"
+    short = "Name/IP address Mode KeyID Type KLen Last Atmp NAK Cook CLen\n" + SOURCE + " NTS"
     clock = build_clock(monkeypatch, FakeChrony(authdata=short))
     with pytest.raises(ClockFault, match="CHRONY_SELECTED_SOURCE_NOT_NTS_AUTHENTICATED"):
         clock.sample()
 
-    duplicate = AUTHDATA + SOURCE + " NTS 6 30 128 14d 0 0 8 64\\n"
+    duplicate = AUTHDATA + SOURCE + " NTS 6 30 128 14d 0 0 8 64\n"
     clock = build_clock(monkeypatch, FakeChrony(authdata=duplicate))
     with pytest.raises(ClockFault, match="CHRONY_SELECTED_SOURCE_NOT_NTS_AUTHENTICATED"):
         clock.sample()
