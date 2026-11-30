@@ -106,7 +106,7 @@ def _require_nts(authdata_output: str, selected_source: str) -> None:
         key_id, algorithm, key_length = int(parts[2]), int(parts[3]), int(parts[4])
         last_key_age = _duration_seconds(parts[5])
         attempts, naks, cookies, cookie_length = map(int, parts[6:10])
-    except (ValueError, OverflowError):
+    except (ValueError, OverflowError, ClockFault):
         raise ClockFault("CHRONY_SELECTED_SOURCE_NOT_NTS_AUTHENTICATED")
 
     # Chrony documents NTS AEAD identifiers 15 (AES-SIV-CMAC-256) and
