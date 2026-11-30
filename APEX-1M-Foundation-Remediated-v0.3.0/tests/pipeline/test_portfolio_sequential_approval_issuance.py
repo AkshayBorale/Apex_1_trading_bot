@@ -282,3 +282,76 @@ def test_factory_cannot_issue_operational_foundation_approval(monkeypatch):
             for reason in result.rejection_reasons)
         for result in results
     )
+
+
+def test_real_approval_builder_failure_is_classified_in_portfolio_flow(monkeypatch):
+    """A builder exception is wrapped as SyntheticApprovalRejectionError, not NameError."""
+    first_eval = BASE_TIME + timedelta(hours=1)
+    symbol_times = {
+        "XAUUSD": first_eval,
+        "BTCUSD": first_eval + timedelta(minutes=80),
+    }
+    market_engine, _, _ = make_multi_symbol_trend_engine(
+        symbol_times,
+        base_prices={symbol: Decimal("2000") for symbol in symbol_times},
+        resolutions={symbol: "win" for symbol in symbol_times},
+    )
+    orchestrator = PipelineOrchestrator(
+        market_engine,
+        StrategyEngine(),
+        TradeSimulationEngine(),
+        make_multi_symbol_pipeline_config(tuple(symbol_times)),
+        market_engine.clock,
+    )
+
+    def fail_builder(*args, **kwargs):
+        raise RuntimeError("approval builder exploded")
+
+    monkeypatch.setattr("app.pipeline.orchestrator.build_research_approval", fail_builder)
+
+    results = orchestrator.run_portfolio(symbol_times)
+
+    assert len(results) == 2
+    assert all(result.state is PipelineState.APPROVAL_REJECTED for result in results)
+    assert all(result.trade_outcomes == () for result in results)
+    assert all(
+        any(
+            "approval factory failed: SyntheticApprovalRejectionError:" in reason
+            and "research approval issuance failed: RuntimeError: approval builder exploded" in reason
+            for reason in result.rejection_reasons
+        )
+        for result in results
+    )
+
+
+def test_real_approval_builder_failure_is_classified_in_single_symbol_flow(monkeypatch):
+    """Single-symbol flow returns APPROVAL_REJECTED when approval construction fails."""
+    evaluation_time = BASE_TIME + timedelta(hours=1)
+    symbol_times = {"XAUUSD": evaluation_time}
+    market_engine, _, _ = make_multi_symbol_trend_engine(
+        symbol_times,
+        base_prices={"XAUUSD": Decimal("2000")},
+        resolutions={"XAUUSD": "win"},
+    )
+    orchestrator = PipelineOrchestrator(
+        market_engine,
+        StrategyEngine(),
+        TradeSimulationEngine(),
+        make_multi_symbol_pipeline_config(("XAUUSD",)),
+        market_engine.clock,
+    )
+
+    def fail_builder(*args, **kwargs):
+        raise RuntimeError("approval builder exploded")
+
+    monkeypatch.setattr("app.pipeline.orchestrator.build_research_approval", fail_builder)
+
+    result = orchestrator.run("XAUUSD", evaluation_time)
+
+    assert result.state is PipelineState.APPROVAL_REJECTED
+    assert result.trade_outcomes == ()
+    assert any(
+        "research approval issuance failed: RuntimeError: approval builder exploded"
+        in reason
+        for reason in result.rejection_reasons
+    )
