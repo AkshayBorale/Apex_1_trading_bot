@@ -200,18 +200,18 @@ class TestRunPortfolioReal:
 class TestPortfolioConstraintsDocumentation:
     """Tests documenting known constraints of the portfolio simulation.
 
-    The simulation engine's equity check (SIM-05) requires approval equity to
-    match the simulation equity at both issuance and entry time. 
-    With the equity trajectory projection fix, sequential trades now work correctly.
+    SIM-05 requires approval equity to match the simulator's equity at both
+    issuance and entry. Portfolio research approvals are now materialized by
+    the shared engine at entry time from its own sequential equity ledger.
     """
 
-    def test_sequential_trades_now_work_with_equity_projection(self):
-        """After the equity trajectory fix, sequential trades work correctly.
+    def test_sequential_trades_use_engine_owned_approval_issuance(self):
+        """Sequential portfolio trades use the engine's real equity state.
 
-        Previously, SIM-05 would reject subsequent signals with
-        RISK_APPROVAL_EQUITY_MISMATCH because all approvals carried the
-        same initial equity. Now the equity trajectory is projected and
-        each approval carries the correct equity at its entry time.
+        Previously, independently projected equity could diverge from engine
+        state when a trade was rejected or an engine-only risk gate intervened.
+        The engine now issues each synthetic approval only after its own gates
+        pass, using the exact entry timestamp and equity snapshot.
         """
         base = BASE_TIME + timedelta(hours=1)
         symbol_times = {
@@ -239,15 +239,60 @@ class TestPortfolioConstraintsDocumentation:
         assert len(rejected) == 0, f"unexpected rejections: {rejected}"
 
     def test_drawdown_lock_defense_in_depth(self):
-        """DAILY_DRAWDOWN_LOCK is defense-in-depth: 3-loss cooldown triggers first.
+        """A stop gap beyond the risk budget trips the 2% daily equity lock."""
+        from app.simulation.models import Ohlc, QuoteBar
+        from .conftest import make_approval, make_signal
 
-        With risk_fixed_percent=0.5 and LOSS_STREAK_BREAKER=3:
-        - 3 consecutive losses ≈ 1.5% drawdown
-        - Daily limit = 2.0%
-        - Cooldown triggers at 3rd loss, before drawdown reaches 2.0%
+        first_time = BASE_TIME + timedelta(hours=1)
+        second_time = first_time + timedelta(minutes=2)
+        first_signal = make_signal(
+            evaluation_time=first_time,
+            entry_price=Decimal("1000.0"),
+            stop_loss=Decimal("999.9"),
+            take_profit=Decimal("1000.2"),
+            signal_id="SIG_DRAWDOWN_GAP_1",
+        )
+        second_signal = make_signal(
+            evaluation_time=second_time,
+            entry_price=Decimal("1000.0"),
+            stop_loss=Decimal("999.9"),
+            take_profit=Decimal("1000.2"),
+            signal_id="SIG_DRAWDOWN_GAP_2",
+        )
 
-        This test documents the constraint; the engine code path exists and is
-        mapped by the orchestrator when triggered via other scenarios.
-        """
-        from app.simulation.enums import RejectionCode
-        assert RejectionCode.DAILY_DRAWDOWN_LOCK in RejectionCode
+        def bar(start_time, price):
+            quote = Ohlc(price, price, price, price)
+            return QuoteBar(
+                symbol="XAUUSD",
+                start_time=start_time,
+                end_time=start_time + timedelta(minutes=1),
+                mid=quote,
+                source="SYNTHETIC",
+            )
+
+        # The first position is sized within its stop-risk budget, but the
+        # market gaps far through the stop. The realised loss exceeds 2% of
+        # starting equity, so the later same-day signal must hit the lock.
+        bars = (
+            bar(first_time, Decimal("1000.0")),
+            bar(first_time + timedelta(minutes=1), Decimal("790.0")),
+            bar(second_time, Decimal("790.0")),
+        )
+        simulation = TradeSimulationEngine()
+        result = simulation.run(
+            signals=(first_signal, second_signal),
+            bars_by_symbol={"XAUUSD": bars},
+            metadata_by_symbol={"XAUUSD": make_symbol_metadata("XAUUSD", version="1")},
+            approvals={},
+            initial_equity=Decimal("10000.00"),
+            cost_schedule=make_cost_schedule(),
+            approval_factory=lambda signal, entry_time, equity: make_approval(
+                signal, equity=equity, approved_at=entry_time,
+            ),
+        )
+
+        assert len(result.trades) == 1
+        assert result.trades[0].result is TradeResult.STOP_GAP
+        assert result.final_equity < Decimal("9800.00")
+        assert len(result.rejections) == 1
+        assert result.rejections[0].reason is RejectionCode.DAILY_DRAWDOWN_LOCK

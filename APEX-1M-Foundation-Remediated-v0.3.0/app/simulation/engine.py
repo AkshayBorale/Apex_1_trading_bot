@@ -11,7 +11,7 @@ import json
 from bisect import bisect_left
 from datetime import datetime, timedelta
 from decimal import Decimal
-from typing import Dict, Mapping, Optional, Sequence, Tuple
+from typing import Callable, Dict, Mapping, Optional, Sequence, Tuple
 
 from ..market_data.clock import require_utc
 from ..market_data.models import SymbolMetadata
@@ -21,7 +21,7 @@ from .costs import (
     compute_costs, conservative_exit_spread, contract_unit_value, gross_pnl,
     spread_price,
 )
-from .enums import DataBasis, EventType, PriceBasis, RejectionCode, TradeResult
+from .enums import ApprovalOrigin, DataBasis, EventType, PriceBasis, RejectionCode, TradeResult
 from .models import (
     CostSchedule,
     QuoteBar,
@@ -56,7 +56,9 @@ class TradeSimulationEngine:
             metadata_by_symbol: Mapping[str, SymbolMetadata],
             approvals: Mapping[str, RiskApproval],
             initial_equity: Decimal,
-            cost_schedule: Optional[CostSchedule] = None) -> SimulationResult:
+            cost_schedule: Optional[CostSchedule] = None,
+            approval_factory: Optional[Callable[[StrategySignal, datetime, Decimal], RiskApproval]] = None
+            ) -> SimulationResult:
         if type(initial_equity) is not Decimal or not initial_equity.is_finite() \
                 or initial_equity <= 0:
             raise ValueError("initial_equity must be a positive finite Decimal")
@@ -72,12 +74,14 @@ class TradeSimulationEngine:
         metadata = self._validate_metadata(metadata_by_symbol)
         if not hasattr(approvals, "get"):
             raise ValueError("approvals must be a mapping keyed by signal_id")
+        if approval_factory is not None and not callable(approval_factory):
+            raise ValueError("approval_factory must be callable")
         self._reset(initial_equity)
         self._schedule = schedule
 
         ordered = sorted(signals, key=lambda item: (item.evaluation_time, item.signal_id))
         for signal in ordered:
-            self._process_signal(signal, feed, metadata, approvals)
+            self._process_signal(signal, feed, metadata, approvals, approval_factory)
         events = tuple(sorted(self._events, key=lambda item: (item.timestamp, item.sequence)))
         return SimulationResult(
             config=self.config,
@@ -209,7 +213,8 @@ class TradeSimulationEngine:
                    source="STRATEGY_SIGNAL")
 
     # ── signal processing ────────────────────────────────────────────────
-    def _process_signal(self, signal: StrategySignal, feed, metadata, approvals) -> None:
+    def _process_signal(self, signal: StrategySignal, feed, metadata, approvals,
+                        approval_factory=None) -> None:
         self._emit(signal.signal_id, signal.symbol, signal.evaluation_time,
                    EventType.SIGNAL_RECEIVED, signal.entry_reference, None,
                    source="STRATEGY_SIGNAL")
@@ -288,10 +293,36 @@ class TradeSimulationEngine:
                          f"cooldown until {self._cooldown_until.isoformat()}")
             return
 
+        # Compute the engine-owned entry equity before obtaining an approval.
+        # A portfolio approval factory is used only for explicitly synthetic,
+        # offline research approvals; operational callers continue to supply
+        # their externally issued approval through the mapping.
+        entry_equity = self._equity_at(entry_bar.start_time)
         approval = approvals.get(signal.signal_id)
+        approval_was_factory_issued = approval is None and approval_factory is not None
+        if approval_was_factory_issued:
+            try:
+                approval = approval_factory(signal, entry_bar.start_time, entry_equity)
+            except Exception as exc:
+                # A failed research approval must reject this signal, not abort
+                # the entire portfolio replay. Preserve the exception in the
+                # rejection record so the failure remains observable.
+                self._reject(
+                    signal, RejectionCode.RISK_APPROVAL_UNAVAILABLE,
+                    f"approval factory failed: {type(exc).__name__}: {exc}",
+                )
+                return
         if approval is None:
             self._reject(signal, RejectionCode.RISK_APPROVAL_UNAVAILABLE,
                          "no authoritative risk decision")
+            return
+        if not isinstance(approval, RiskApproval):
+            self._reject(signal, RejectionCode.RISK_APPROVAL_MISMATCH,
+                         "approval factory did not return a RiskApproval")
+            return
+        if approval_was_factory_issued and approval.origin is not ApprovalOrigin.RESEARCH_SYNTHETIC:
+            self._reject(signal, RejectionCode.RISK_APPROVAL_MISMATCH,
+                         "approval factory may issue RESEARCH_SYNTHETIC approvals only")
             return
         # SIM-01: signal_id, approval.signal_id and decision.intent_id must agree.
         problem = approval_identity_problem(signal, approval)
@@ -318,7 +349,6 @@ class TradeSimulationEngine:
         # equity basis, both when issued and at the simulated entry.  Any
         # realised change in between makes the snapshot stale: fail closed.
         equity_at_issue = self._equity_at(approval.approved_at)
-        entry_equity = self._equity_at(entry_bar.start_time)
         if approval.equity != equity_at_issue or approval.equity != entry_equity:
             self._reject(
                 signal, RejectionCode.RISK_APPROVAL_EQUITY_MISMATCH,
