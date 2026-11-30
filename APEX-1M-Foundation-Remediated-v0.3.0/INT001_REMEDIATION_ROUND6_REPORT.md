@@ -4,7 +4,7 @@
 **Base commit:** `ec6e03ccab9abc982f7f06a6f776ed34c35e9dd3` (R5 merge)  
 **Branch:** `fix/int001-r6-outcome-classification`  
 **Execution mode:** SHADOW_SIM only  
-**Status:** Implementation and regression tests prepared; CI and independent review pending.
+**Status:** MERGED — exact-head CI passed and independent adversarial review approved with non-blocking comments. This is an INT-001 code-remediation milestone, not final product acceptance.
 
 ## 1. Findings addressed
 
@@ -46,10 +46,23 @@ R5 baseline CI on exact PR head `5ae86cf65b7c91fd1ec579d84f29da04c71e364e`, run 
 - Mutation checks: **21/21** detected.
 - Release-candidate job: SKIPPED.
 
-R6 CI is not yet complete. No R6 pass count, acceptance, release or deployment is claimed in this report.
+R6 exact-head verification:
+- Reviewed PR head: `7c3b05ca7ee87e07565e2e4983531c2ec4ca37ed`.
+- GitHub Actions run #193: SUCCESS — [run 193](https://github.com/AkshayBorale/Apex_1_trading_bot/actions/runs/46478995477).
+- Application suite: **799 passed, 1 skipped**.
+- Evidence-interface v1.0.1 suite: **134 passed**.
+- Compilation: PASS.
+- Application static offline-boundary audit: PASS (86 modules).
+- Evidence-interface offline-boundary audit: PASS (0 findings).
+- Mutation checks: **21/21** targeted mutations detected.
+- Release-candidate job: SKIPPED.
+- Independent read-only adversarial review: **APPROVE WITH NON-BLOCKING COMMENTS**; no blocking findings.
+- PR #7 merged into `remediation/int001-r3-sequential-risk-verification` at merge commit `8bec48f3d27bc4907d5058df915ab99021e34f7f`.
+
+No release, G1 acceptance, profitability, or deployment is claimed.
 
 ## 5. Safety boundaries
 
 No MT5/XM connectivity, broker communication, `OrderSend`, `WebRequest`, order submission, live execution, network integration, VPS, systemd, firewall or Chrony changes. No protected Foundation risk/database code is intentionally changed. No strategy profitability or broker-faithful economics are inferred.
 
-G1 remains BLOCKED. Phase 2.3 remains NOT AUTHORIZED. R6 must pass exact-head CI and independent adversarial review before INT-001 acceptance can be considered.
+G1 remains BLOCKED. Phase 2.3 remains NOT AUTHORIZED. R6 passed exact-head CI and independent adversarial review and was merged. Final INT-001 acceptance remains separate and pending.
