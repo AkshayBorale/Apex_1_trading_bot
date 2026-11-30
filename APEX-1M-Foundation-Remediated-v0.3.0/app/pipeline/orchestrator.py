@@ -330,51 +330,82 @@ class PipelineOrchestrator:
 
         engine = self.market_data_engine
         per_symbol: dict = {}  # symbol -> (signal, scan, snapshot)
+        preflight_results: dict = {}  # symbol -> explicit terminal result before simulation
         portfolio_signals: list = []
         portfolio_approvals: dict = {}
         portfolio_bars: dict = {}
         portfolio_metadata: dict = {}
 
         # Evaluate each symbol at its own instant, preserving mapping order.
+        # Every early exit is retained as a typed per-symbol outcome; a symbol
+        # is never silently dropped or rewritten as a generic data rejection.
         for symbol, evaluation_time in symbol_times.items():
             try:
                 snapshot = self._get_snapshot(engine, symbol, evaluation_time, run_id)
-            except MarketDataRejectionError:
+            except MarketDataRejectionError as exc:
+                preflight_results[symbol] = self._failed_result(
+                    run_id, symbol, exc.stage, symbol, exc,
+                    initial_equity, cost_schedule,
+                )
                 continue
+
             scan = self.strategy_engine.evaluate_engine_snapshot(engine, snapshot)
             if scan.no_trade:
+                reason = "; ".join(str(item) for item in scan.no_trade_reasons) or "no trade"
+                exc = NoTradeDecision(
+                    reason, stage="STRATEGY_EVALUATED", symbol=symbol, run_id=run_id,
+                )
+                preflight_results[symbol] = self._no_trade_result(
+                    run_id, symbol, "STRATEGY_EVALUATED", exc,
+                    initial_equity, cost_schedule,
+                )
                 continue
+
             signal_candidates = tuple(
                 c for c in scan.selected
                 if getattr(c, "status", None) is CandidateStatus.SELECTED
             )
             if len(signal_candidates) != 1:
+                exc = StrategyRejectionError(
+                    f"expected exactly one SELECTED candidate, got {len(signal_candidates)}",
+                    stage="STRATEGY_EVALUATED", symbol=symbol, run_id=run_id,
+                )
+                preflight_results[symbol] = self._failed_result(
+                    run_id, symbol, exc.stage, symbol, exc,
+                    initial_equity, cost_schedule,
+                )
                 continue
+
             signal = build_signal(signal_candidates[0])
             bars = forward_quote_bars(engine, signal.symbol, signal.evaluation_time)
             if not bars:
+                exc = SimulationRejectionError(
+                    "NO_FORWARD_DATA: no completed M1 bars at/after evaluation time",
+                    stage="APPROVED_FOR_RESEARCH_SIMULATION",
+                    symbol=symbol, run_id=run_id,
+                )
+                preflight_results[symbol] = self._failed_result(
+                    run_id, symbol, exc.stage, symbol, exc,
+                    initial_equity, cost_schedule,
+                )
                 continue
+
             try:
                 meta_map = self._metadata_by_symbol(engine, signal, run_id)
                 portfolio_metadata[signal.symbol] = meta_map[signal.symbol]
-            except PipelineError:
+            except PipelineError as exc:
+                preflight_results[symbol] = self._failed_result(
+                    run_id, symbol, exc.stage, symbol, exc,
+                    initial_equity, cost_schedule,
+                )
                 continue
+
             per_symbol[symbol] = (signal, scan, snapshot)
             portfolio_signals.append(signal)
             portfolio_bars[signal.symbol] = bars
 
         if not portfolio_signals:
-            return tuple(
-                self._failed_result(
-                    run_id, symbol, stage, symbol,
-                    MarketDataRejectionError(
-                        "no eligible signal for portfolio simulation",
-                        stage="STRATEGY_EVALUATED", symbol=symbol, run_id=run_id,
-                    ),
-                    initial_equity, cost_schedule,
-                )
-                for symbol in symbol_times
-            )
+            return tuple(preflight_results[symbol] for symbol in symbol_times)
 
         # The simulator owns the one sequential risk/equity/position ledger.
         # It materializes each explicitly synthetic research approval only after
@@ -411,14 +442,10 @@ class PipelineOrchestrator:
         for symbol in symbol_times:
             entry = per_symbol.get(symbol)
             if entry is None:
-                results.append(self._failed_result(
-                    run_id, symbol, stage, symbol,
-                    MarketDataRejectionError(
-                        "no eligible signal for this symbol",
-                        stage="STRATEGY_EVALUATED", symbol=symbol, run_id=run_id,
-                    ),
-                    initial_equity, cost_schedule,
-                ))
+                # Return the exact pre-simulation outcome recorded above
+                # (NO_TRADE, DATA_REJECTED, STRATEGY_EVALUATED, or
+                # SIMULATION_REJECTED) instead of inventing a generic failure.
+                results.append(preflight_results[symbol])
                 continue
             signal, scan, snapshot = entry
             evaluation_time = symbol_times[symbol]
@@ -474,22 +501,7 @@ class PipelineOrchestrator:
             elif rejections:
                 reason = f"{getattr(rejections[0], 'reason', 'UNKNOWN')}:{getattr(rejections[0], 'detail', '')}"
                 code = rejections[0].reason if isinstance(rejections[0].reason, RejectionCode) else None
-                state = PipelineState.FAILED
-                if code is RejectionCode.POSITION_ALREADY_OPEN:
-                    state = PipelineState.STRATEGY_EVALUATED
-                elif code in (RejectionCode.DAILY_TRADE_LIMIT,
-                              RejectionCode.DAILY_DRAWDOWN_LOCK,
-                              RejectionCode.LOSS_STREAK_COOLDOWN):
-                    state = PipelineState.STRATEGY_EVALUATED
-                elif code in (RejectionCode.RISK_APPROVAL_UNAVAILABLE,
-                              RejectionCode.RISK_APPROVAL_MISMATCH,
-                              RejectionCode.STALE_RISK_APPROVAL,
-                              RejectionCode.RISK_APPROVAL_EQUITY_MISMATCH,
-                              RejectionCode.RISK_EXCEEDS_LIMIT,
-                              RejectionCode.RISK_REJECTED):
-                    state = PipelineState.APPROVAL_REJECTED
-                elif code in (RejectionCode.NO_FORWARD_DATA, RejectionCode.METADATA_MISMATCH):
-                    state = PipelineState.SIMULATION_REJECTED
+                state = self._simulation_rejection_state(code)
                 results.append(PipelineResult(
                     run_id=run_id, run_mode=self.config.execution_mode.name,
                     symbol=symbol, evaluation_time=None, state=state,
@@ -721,6 +733,27 @@ class PipelineOrchestrator:
             )
         return {signal.symbol: match}
 
+    @staticmethod
+    def _simulation_rejection_state(code) -> PipelineState:
+        """Map a simulator rejection to the pipeline lifecycle state."""
+        if code in (
+            RejectionCode.POSITION_ALREADY_OPEN,
+            RejectionCode.DAILY_TRADE_LIMIT,
+            RejectionCode.DAILY_DRAWDOWN_LOCK,
+            RejectionCode.LOSS_STREAK_COOLDOWN,
+        ):
+            return PipelineState.STRATEGY_EVALUATED
+        if code in (
+            RejectionCode.RISK_APPROVAL_UNAVAILABLE,
+            RejectionCode.RISK_APPROVAL_MISMATCH,
+            RejectionCode.STALE_RISK_APPROVAL,
+            RejectionCode.RISK_APPROVAL_EQUITY_MISMATCH,
+            RejectionCode.RISK_EXCEEDS_LIMIT,
+            RejectionCode.RISK_REJECTED,
+        ):
+            return PipelineState.APPROVAL_REJECTED
+        return PipelineState.SIMULATION_REJECTED
+
     # ── result assembly ─────────────────────────────────────────────────
 
     def _completed_result(
@@ -772,12 +805,20 @@ class PipelineOrchestrator:
                 cause=exc,
             ) from exc
 
+        outcome_state = (
+            PipelineState.SIMULATION_COMPLETED if trades
+            else self._simulation_rejection_state(
+                sim_result.rejections[0].reason if sim_result.rejections
+                else None
+            )
+        )
+
         return PipelineResult(
             run_id=run_id,
             run_mode=self.config.execution_mode.name,
             symbol=symbol,
             evaluation_time=evaluation_time,
-            state=PipelineState.SIMULATION_COMPLETED,
+            state=outcome_state,
             market_data_status="VALID",
             snapshot_identity=f"{snapshot.symbol}@{snapshot.snapshot_timestamp.isoformat()}",
             snapshot_quality=quality_state,

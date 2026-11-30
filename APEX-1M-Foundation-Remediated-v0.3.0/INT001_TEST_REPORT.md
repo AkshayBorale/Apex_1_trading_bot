@@ -128,3 +128,29 @@ The figures above describe the earlier R2 test run and are retained as historica
 The new engine-owned approval regression tests verify that sequential approvals receive the actual engine entry timestamp/equity, a prior realised trade changes the next approval's equity, factory failures are isolated to the affected signal, stale signals do not invoke the factory, invalid factory outputs are rejected, and factory-issued approvals cannot use `OPERATIONAL_FOUNDATION` origin. See `INT001_REMEDIATION_ROUND4_REPORT.md`.
 
 [Run #175](https://github.com/AkshayBorale/Apex_1_trading_bot/actions/runs/46451914806)
+
+
+---
+
+## 10. R5 exact-head CI verification — PR #6
+
+GitHub Actions run #192 succeeded on PR head `5ae86cf65b7c91fd1ec579d84f29da04c71e364e`:
+- Canonical application suite: **795 passed, 1 skipped**.
+- Evidence-interface v1.0.1 suite: **134 passed**.
+- Application compilation: PASS.
+- Application static offline-boundary audit: PASS (86 modules parsed).
+- Evidence-interface offline-boundary audit: PASS (0 findings).
+- Mutation checks: **21/21** targeted mutations detected.
+- Release-candidate job: SKIPPED.
+
+Run: https://github.com/AkshayBorale/Apex_1_trading_bot/actions/runs/46474490074
+
+## 11. R6 validation status
+
+R6 adds regression tests for:
+- Preserving `NO_TRADE` in portfolio mode.
+- Preserving `DATA_REJECTED` when portfolio snapshot acquisition fails.
+- Keeping an eligible symbol's successful simulation when another symbol returns `NO_TRADE`.
+- Reporting a single-symbol equity-mismatch rejection as `APPROVAL_REJECTED`, not `SIMULATION_COMPLETED`.
+
+R6 CI is pending. No R6 test count or pass result is claimed in this report until GitHub Actions completes on the exact PR head.

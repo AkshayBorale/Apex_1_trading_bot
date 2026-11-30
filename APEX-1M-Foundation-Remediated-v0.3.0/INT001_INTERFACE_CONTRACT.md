@@ -215,3 +215,16 @@ Given identical inputs (market-data files, config, metadata versions, strategy c
 - Static safety audit verifies the above by inspecting the actual source tree
 
 This contract is the basis for Phase 2 design and Phase 3 implementation. No component API changes are required.
+
+
+---
+
+## 7. Current implementation ownership correction — R4/R6
+
+The original §4 sequence describes the initial contract and is retained as historical design context. The current implementation does not pre-issue portfolio approvals in the orchestrator.
+
+For `run_portfolio()`, `TradeSimulationEngine.run()` owns sequential position/equity/risk state and calls the orchestrator-supplied research approval factory only after its portfolio gates. The factory receives the exact entry time and engine-computed equity. The engine validates the returned approval's type, research-only origin, identity, freshness and equity basis.
+
+The orchestrator must preserve one terminal `PipelineResult` per requested symbol. A valid strategy no-trade outcome remains `NO_TRADE`; invalid market data remains `DATA_REJECTED`; strategy and simulation rejections retain their corresponding states. A simulation is `SIMULATION_COMPLETED` only when at least one trade was actually created for that symbol. See `INT001_REMEDIATION_ROUND6_REPORT.md`.
+
+SHADOW_SIM-only and offline boundaries remain mandatory. This contract does not authorize operational risk approvals, broker connectivity or live execution.

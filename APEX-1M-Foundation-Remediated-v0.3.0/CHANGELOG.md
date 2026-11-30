@@ -1,3 +1,20 @@
+## INT-001 R6 — terminal outcome classification — 2026-11-30 (in progress)
+
+- Preserve per-symbol pre-simulation outcomes in `run_portfolio()`; valid `NO_TRADE` results and market-data/strategy/simulation rejections are no longer silently discarded or rewritten as generic failures.
+- Keep mixed portfolios independent: a symbol with `NO_TRADE` does not prevent an eligible sibling from entering the shared simulation.
+- Classify a single-symbol simulation as `SIMULATION_COMPLETED` only when it contains an actual trade; otherwise map the recorded rejection to the appropriate pipeline state.
+- Add regression tests for portfolio no-trade, portfolio market-data failure, mixed no-trade/eligible symbols and single-symbol approval-equity mismatch.
+- Reconcile current engine-owned approval architecture in the implementation design and interface contract.
+- R6 verification and independent review are pending. No acceptance or release is claimed.
+
+## INT-001 R5 — typed synthetic approval failure and design reconciliation — 2026-11-30
+
+- Merged PR #6 at `ec6e03ccab9abc982f7f06a6f776ed34c35e9dd3`.
+- Fixed the missing `SyntheticApprovalRejectionError` import and added portfolio/single-symbol builder-failure regressions.
+- Marked the R3 pre-computed equity trajectory superseded and documented the R4 engine-owned deferred approval factory.
+- Exact PR-head CI run #192 (`5ae86cf65b7c91fd1ec579d84f29da04c71e364e`): **795 passed, 1 skipped** application tests; **134 passed** evidence-interface tests; compilation and both offline audits passed; **21/21** mutation probes detected. Release-candidate job skipped.
+- SHADOW_SIM/offline-only remains unchanged. G1 remains BLOCKED; Phase 2.3 remains NOT AUTHORIZED.
+
 ## INT-001 R4 — engine-owned sequential portfolio approvals — 2026-11-30
 
 - Merged PR #4 (`01b52583c5c739597cae7d95c2e5fdc8cc33d303`) into `remediation/int001-r3-sequential-risk-verification`; merge commit `8f738e9a601ea3bcd8864e4d74bbd515e8a279fa`.
