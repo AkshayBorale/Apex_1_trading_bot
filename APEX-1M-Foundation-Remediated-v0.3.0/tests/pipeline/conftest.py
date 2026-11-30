@@ -103,7 +103,8 @@ def make_market_data_engine(
         seed=42, scenario=scenario, symbol=symbol, start=BASE_TIME, count=count
     )
     engine = build_market_data_engine(
-        config, provider, ReplayClock(BASE_TIME), metadata_by_symbol={symbol: meta}
+        config, provider, ReplayClock(BASE_TIME),
+        metadata_by_symbol={symbol: meta}, start=BASE_TIME,
     )
     return engine
 

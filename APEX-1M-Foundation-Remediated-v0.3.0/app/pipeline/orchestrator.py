@@ -86,6 +86,8 @@ def build_market_data_engine(
     provider,
     clock,
     metadata_by_symbol: Optional[Mapping[str, SymbolMetadata]] = None,
+    start: Optional[datetime] = None,
+    end: Optional[datetime] = None,
 ) -> MarketDataEngine:
     """Build a `MarketDataEngine` and ingest all ticks from `provider`.
 
@@ -99,6 +101,13 @@ def build_market_data_engine(
     before ingestion so tick/candle prices validate against it (needed for a
     HEALTHY snapshot).
 
+    If `start` and/or `end` are supplied, they define the authorized replay
+    window as inclusive UTC boundaries: ticks with `source_timestamp < start`
+    are rejected as `BEFORE_REPLAY_START` and ticks with `source_timestamp >
+    end` are rejected as `AFTER_REPLAY_END`.  Rejected ticks never advance the
+    replay clock and are never ingested.  Candle completion is capped at `end`
+    when provided.
+
     This is a convenience loader; the orchestrator itself accepts an already
     built engine so dependencies remain explicit and injectable.
     """
@@ -107,20 +116,65 @@ def build_market_data_engine(
     if not isinstance(clock, ReplayClock):
         raise ValueError("build_market_data_engine requires an explicit ReplayClock")
 
+    # Validate and normalize the authorized replay window.
+    if start is not None:
+        start = require_utc(start)
+    if end is not None:
+        end = require_utc(end)
+    if start is not None and end is not None and start > end:
+        raise ValueError("replay start must not exceed end")
+
     engine = MarketDataEngine(config, clock=clock)
     if metadata_by_symbol:
         for meta in metadata_by_symbol.values():
             engine.set_metadata(meta)
+
     ticks = list(provider.ticks())
+    accepted_tick_timestamps: list[datetime] = []
+
     for tick in ticks:
-        # Replay time is owned by the injected virtual clock. Advance it
-        # monotonically before each observation, then use that same authority
-        # for ingestion. A late/out-of-order record cannot rewind the clock;
-        # the engine's per-stream ordering checks remain authoritative.
-        clock.set(max(clock.now(), require_utc(tick.source_timestamp)))
-        engine.ingest_replay_tick(tick, clock.now())
-    if ticks:
-        engine.complete_replay_candles(clock.now())
+        ts = require_utc(tick.source_timestamp)
+
+        # Reject ticks before the authorized replay start; they never advance
+        # the clock and are never ingested.
+        if start is not None and ts < start:
+            engine.record_replay_rejection(tick.symbol, "BEFORE_REPLAY_START", ts)
+            continue
+
+        # Reject ticks after the authorized replay end; they never advance
+        # the clock and are never ingested.
+        if end is not None and ts > end:
+            engine.record_replay_rejection(tick.symbol, "AFTER_REPLAY_END", ts)
+            continue
+
+        # Ingest each tick at its own source timestamp (event time), not at
+        # the shared clock.  The clock and the event timestamp are separate
+        # concepts: the clock tracks monotonic replay progression, while the
+        # source timestamp is the time of the original market observation.
+        ok, _reason = engine.ingest_replay_tick(tick, ts)
+
+        if ok:
+            # Advance the monotonic clock only for accepted ticks.  Rejected
+            # ticks do not influence replay-time state.
+            clock.set(max(clock.now(), ts))
+            accepted_tick_timestamps.append(ts)
+        # Rejected ticks do not advance the clock; the engine already recorded
+        # the rejection with its own provenance and classification.
+
+    # Candle completion at the max accepted tick timestamp.  When the initial
+    # clock is ahead of all accepted ticks (e.g., a future-initial clock),
+    # completion uses the actual replay data time, not the arbitrary clock
+    # value.  When no ticks were accepted, completion uses the clock's current
+    # time.  Completion is capped at the authorized replay end when set.
+    if accepted_tick_timestamps:
+        completion_time = max(accepted_tick_timestamps)
+    else:
+        completion_time = clock.now()
+
+    if end is not None:
+        completion_time = min(completion_time, end)
+
+    engine.complete_replay_candles(completion_time)
     return engine
 
 
