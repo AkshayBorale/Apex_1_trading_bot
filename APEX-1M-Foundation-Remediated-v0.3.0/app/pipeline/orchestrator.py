@@ -58,6 +58,7 @@ from .errors import (
     ReportingFailureError,
     SimulationRejectionError,
     StrategyRejectionError,
+    SyntheticApprovalRejectionError,
 )
 from .models import PipelineResult, PipelineState
 
