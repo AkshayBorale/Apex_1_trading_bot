@@ -1,12 +1,14 @@
 """Regression tests for engine-owned sequential portfolio approvals."""
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import timedelta
 from decimal import Decimal
 
 from app.pipeline import PipelineOrchestrator
 from app.pipeline.models import PipelineState
 from app.simulation.engine import TradeSimulationEngine
+from app.simulation.enums import ApprovalOrigin
 from app.strategy.engine import StrategyEngine
 
 from .conftest import (
@@ -198,6 +200,44 @@ def test_invalid_factory_return_is_rejected_without_trade(monkeypatch):
     assert all(result.trade_outcomes == () for result in results)
     assert all(
         any("approval factory did not return a RiskApproval" in reason
+            for reason in result.rejection_reasons)
+        for result in results
+    )
+
+
+
+def test_factory_cannot_issue_operational_foundation_approval(monkeypatch):
+    """The engine accepts factory-issued research approvals only."""
+    first_eval = BASE_TIME + timedelta(hours=1)
+    symbol_times = {
+        "XAUUSD": first_eval,
+        "BTCUSD": first_eval + timedelta(minutes=80),
+    }
+    market_engine, _, _ = make_multi_symbol_trend_engine(
+        symbol_times,
+        base_prices={symbol: Decimal("2000") for symbol in symbol_times},
+        resolutions={symbol: "win" for symbol in symbol_times},
+    )
+    simulation = TradeSimulationEngine()
+    config = make_multi_symbol_pipeline_config(tuple(symbol_times))
+    orchestrator = PipelineOrchestrator(
+        market_engine, StrategyEngine(), simulation, config, market_engine.clock,
+    )
+    build_research = orchestrator._build_approval
+
+    def forge_operational_origin(*args, **kwargs):
+        research = build_research(*args, **kwargs)
+        return replace(research, origin=ApprovalOrigin.OPERATIONAL_FOUNDATION)
+
+    monkeypatch.setattr(orchestrator, "_build_approval", forge_operational_origin)
+
+    results = orchestrator.run_portfolio(symbol_times)
+
+    assert len(results) == 2
+    assert all(result.state is PipelineState.APPROVAL_REJECTED for result in results)
+    assert all(result.trade_outcomes == () for result in results)
+    assert all(
+        any("approval factory may issue RESEARCH_SYNTHETIC approvals only" in reason
             for reason in result.rejection_reasons)
         for result in results
     )
