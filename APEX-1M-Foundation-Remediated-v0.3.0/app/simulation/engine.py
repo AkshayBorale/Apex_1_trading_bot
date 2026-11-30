@@ -21,7 +21,7 @@ from .costs import (
     compute_costs, conservative_exit_spread, contract_unit_value, gross_pnl,
     spread_price,
 )
-from .enums import DataBasis, EventType, PriceBasis, RejectionCode, TradeResult
+from .enums import ApprovalOrigin, DataBasis, EventType, PriceBasis, RejectionCode, TradeResult
 from .models import (
     CostSchedule,
     QuoteBar,
@@ -299,7 +299,8 @@ class TradeSimulationEngine:
         # their externally issued approval through the mapping.
         entry_equity = self._equity_at(entry_bar.start_time)
         approval = approvals.get(signal.signal_id)
-        if approval is None and approval_factory is not None:
+        approval_was_factory_issued = approval is None and approval_factory is not None
+        if approval_was_factory_issued:
             approval = approval_factory(signal, entry_bar.start_time, entry_equity)
         if approval is None:
             self._reject(signal, RejectionCode.RISK_APPROVAL_UNAVAILABLE,
@@ -308,6 +309,10 @@ class TradeSimulationEngine:
         if not isinstance(approval, RiskApproval):
             self._reject(signal, RejectionCode.RISK_APPROVAL_MISMATCH,
                          "approval factory did not return a RiskApproval")
+            return
+        if approval_was_factory_issued and approval.origin is not ApprovalOrigin.RESEARCH_SYNTHETIC:
+            self._reject(signal, RejectionCode.RISK_APPROVAL_MISMATCH,
+                         "approval factory may issue RESEARCH_SYNTHETIC approvals only")
             return
         # SIM-01: signal_id, approval.signal_id and decision.intent_id must agree.
         problem = approval_identity_problem(signal, approval)
