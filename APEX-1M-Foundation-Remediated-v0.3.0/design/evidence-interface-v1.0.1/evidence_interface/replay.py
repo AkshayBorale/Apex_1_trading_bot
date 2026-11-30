@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
@@ -15,6 +16,21 @@ from .anchor import AnchorState
 
 class RecoveryRequired(RuntimeError):
     pass
+
+
+class CheckpointDurabilityError(RecoveryRequired):
+    """Raised when a checkpoint file was replaced but directory durability
+    could not be confirmed. The checkpoint is visible at its path but may
+    not survive a power loss because the directory entry update was not
+    fsynced.
+
+    Fail closed: do not report successful durability when the directory
+    fsync failed. The caller must treat the checkpoint state as uncertain.
+    """
+    def __init__(self, message, path=None, operation=None):
+        super().__init__(message)
+        self.path = path
+        self.operation = operation
 
 
 @dataclass(frozen=True)
@@ -35,6 +51,7 @@ class ReplayStore:
         self.checkpoint_path = Path(checkpoint_path) if checkpoint_path else self.db_path.with_suffix(self.db_path.suffix + ".checkpoint.json")
         if not self.db_path.is_file() or not self.checkpoint_path.is_file():
             raise RecoveryRequired("database or checkpoint missing; initialization is not inferred")
+        self._migrate_clock_provenance()
         self._verify_existing()
 
     @classmethod
@@ -57,6 +74,7 @@ class ReplayStore:
                 evidence_id TEXT NOT NULL, capture_id TEXT NOT NULL,
                 content_hash TEXT NOT NULL, payload_sha256 TEXT NOT NULL, capture_timestamp TEXT NOT NULL,
                 broker_trade_date TEXT NOT NULL, validation_timestamp TEXT NOT NULL,
+                clock_source_id TEXT, clock_sample_id TEXT, clock_uncertainty_ms REAL,
                 UNIQUE(stream_id, sequence), UNIQUE(stream_id, evidence_id),
                 UNIQUE(stream_id, capture_id));
               CREATE TABLE recovery_state(singleton INTEGER PRIMARY KEY CHECK(singleton=1), state TEXT NOT NULL, generation INTEGER NOT NULL, proof_sha256 TEXT, proof_highwater INTEGER NOT NULL, transition_id TEXT);
@@ -84,7 +102,7 @@ class ReplayStore:
         owned = conn is None
         c = self._connect() if owned else conn
         try:
-            rows = c.execute("SELECT stream_id,sequence,evidence_id,capture_id,content_hash,payload_sha256,capture_timestamp,broker_trade_date,validation_timestamp FROM records ORDER BY stream_id,sequence").fetchall()
+            rows = c.execute("SELECT stream_id,sequence,evidence_id,capture_id,content_hash,payload_sha256,capture_timestamp,broker_trade_date,validation_timestamp, clock_source_id, clock_sample_id, clock_uncertainty_ms FROM records ORDER BY stream_id,sequence").fetchall()
             state = c.execute("SELECT state,generation,proof_sha256,proof_highwater,transition_id FROM recovery_state WHERE singleton=1").fetchone()
             nonces = c.execute("SELECT nonce,permit_id,transition_id FROM recovery_nonces ORDER BY nonce").fetchall()
             if state is None:
@@ -130,6 +148,11 @@ class ReplayStore:
     def _advance_anchor(self, prior, digest):
         try:
             return self.anchor.advance(prior.generation, prior.database_sha256, digest)
+        except RecoveryRequired:
+            # Let typed recovery exceptions (including CheckpointDurabilityError
+            # and AnchorDurabilityError) propagate without wrapping, so callers
+            # can distinguish durability failures from generic anchor failures.
+            raise
         except Exception as exc:
             raise RecoveryRequired("external anchor update failed") from exc
 
@@ -144,9 +167,15 @@ class ReplayStore:
             fd = os.open(str(self.checkpoint_path.parent), os.O_RDONLY)
             try: os.fsync(fd)
             finally: os.close(fd)
-        except OSError:
-            # Directory fsync is not portable; a subsequent mismatch remains fail-closed.
-            pass
+        except OSError as exc:
+            # The atomic os.replace() already completed and the file content
+            # is durable via the preceding file fsync. However, the directory
+            # entry update may not survive a power loss. Fail closed: do not
+            # report successful durability when directory fsync failed.
+            raise CheckpointDurabilityError(
+                "checkpoint directory fsync failed after replacement; "
+                "durability unconfirmed",
+                path=str(self.checkpoint_path), operation="directory_fsync") from exc
 
     def _fault(self, _point):
         """Overridden only by deterministic test subclasses for crash-boundary injection."""
@@ -155,7 +184,7 @@ class ReplayStore:
         """Reject direct persistence; use validate_and_consume_evidence() instead."""
         return ReplayResult(False, FailureCode.INVALID_CONFIGURATION, "")
 
-    def _persist_validated(self, envelope, *, validated_at):
+    def _persist_validated(self, envelope, *, validated_at, clock_sample=None):
         """Persist an envelope after the caller's validation pipeline accepts it.
 
         TRUST BOUNDARY: this private method is not an authorization boundary.
@@ -163,7 +192,16 @@ class ReplayStore:
         Do not expose ReplayStore to untrusted plugins or extensions. External input
         must enter through validate_and_consume_evidence(), which verifies schema,
         identity, freshness, sequence, completeness and provenance before persistence.
+        clock_source_id, clock_sample_id and clock_uncertainty_ms from the single
+        trusted sample are persisted atomically with the replay event so an
+        investigator can reconstruct which host clock authority authorized the event.
+        Direct callers that omit clock_sample record NULL provenance (used by
+        direct-persistence probes and legacy fixtures); the validation pipeline
+        always supplies the trusted sample.
         """
+        clock_source = clock_sample.source_id if clock_sample is not None else None
+        clock_sample_id = clock_sample.sample_id if clock_sample is not None else None
+        clock_uncertainty_ms = clock_sample.uncertainty_ms if clock_sample is not None else None
         sid = ""
         conn = None
         try:
@@ -212,9 +250,10 @@ class ReplayStore:
             if row and parse_timestamp(validated_at) <= parse_timestamp(row[3]):
                 conn.rollback(); return ReplayResult(False, FailureCode.SEQUENCE_ROLLBACK, sid, high)
             self._fault("before_write")
-            conn.execute("INSERT INTO records VALUES(?,?,?,?,?,?,?,?,?)", (sid, envelope.sequence_number,
+            conn.execute("INSERT INTO records VALUES(?,?,?,?,?,?,?,?,?,?,?,?)", (sid, envelope.sequence_number,
                 envelope.evidence_id, envelope.capture_id, envelope.content_hash,
-                payload_digest, envelope.capture_timestamp, envelope.broker_trade_date, validated_at))
+                payload_digest, envelope.capture_timestamp, envelope.broker_trade_date, validated_at,
+                clock_source, clock_sample_id, clock_uncertainty_ms))
             self._fault("before_commit")
             conn.commit()
             self._fault("after_commit")
@@ -245,6 +284,472 @@ class ReplayStore:
             return ReplayResult(False, FailureCode.PERSISTENCE_FAILURE, sid)
         finally:
             if conn is not None: conn.close()
+
+    def _legacy_database_digest(self, conn=None) -> str:
+        """Calculate the legacy 9-column digest (pre-provenance format).
+
+        This must match the digest format used before the provenance
+        migration: only the original nine records columns plus recovery
+        state and nonces. Used to verify a legacy store before it is
+        migrated, so a tampered database is never blessed.
+        """
+        owned = conn is None
+        c = self._connect() if owned else conn
+        try:
+            rows = c.execute(
+                "SELECT stream_id,sequence,evidence_id,capture_id,content_hash,"
+                "payload_sha256,capture_timestamp,broker_trade_date,validation_timestamp "
+                "FROM records ORDER BY stream_id,sequence"
+            ).fetchall()
+            state = c.execute(
+                "SELECT state,generation,proof_sha256,proof_highwater,transition_id "
+                "FROM recovery_state WHERE singleton=1"
+            ).fetchone()
+            nonces = c.execute(
+                "SELECT nonce,permit_id,transition_id FROM recovery_nonces ORDER BY nonce"
+            ).fetchall()
+            if state is None:
+                raise RecoveryRequired("recovery state missing")
+            raw = json.dumps([rows, state, nonces], ensure_ascii=True,
+                             separators=(",", ":")).encode("ascii")
+            return hashlib.sha256(raw).hexdigest()
+        finally:
+            if owned: c.close()
+
+    def _verify_legacy_schema(self, conn) -> None:
+        """Verify the store has a recognizable legacy schema before migration.
+
+        Refuses ambiguous, partial, or unexpected schemas (fail closed).
+        Validates column names, types, NOT NULL, primary keys, UNIQUE
+        constraints, and CHECK constraints against the authoritative legacy
+        schema definition used by the pre-provenance store format.
+        """
+        tables = {row[0] for row in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        ).fetchall()}
+        required = {"records", "recovery_state", "recovery_nonces"}
+        if not required <= tables:
+            raise RecoveryRequired("legacy schema missing required tables")
+
+        # --- records table: legacy 9-column schema ---
+        self._verify_table_structure(conn, "records", {
+            "stream_id": ("TEXT", True, False),
+            "sequence": ("INTEGER", True, False),
+            "evidence_id": ("TEXT", True, False),
+            "capture_id": ("TEXT", True, False),
+            "content_hash": ("TEXT", True, False),
+            "payload_sha256": ("TEXT", True, False),
+            "capture_timestamp": ("TEXT", True, False),
+            "broker_trade_date": ("TEXT", True, False),
+            "validation_timestamp": ("TEXT", True, False),
+        }, unique_constraints=[
+            frozenset({"stream_id", "sequence"}),
+            frozenset({"stream_id", "evidence_id"}),
+            frozenset({"stream_id", "capture_id"}),
+        ])
+
+        # --- recovery_state table ---
+        self._verify_table_structure(conn, "recovery_state", {
+            "singleton": ("INTEGER", False, True),
+            "state": ("TEXT", True, False),
+            "generation": ("INTEGER", True, False),
+            "proof_sha256": ("TEXT", False, False),
+            "proof_highwater": ("INTEGER", True, False),
+            "transition_id": ("TEXT", False, False),
+        }, primary_key=["singleton"], check_conditions=["singleton=1"])
+
+        # --- recovery_nonces table ---
+        self._verify_table_structure(conn, "recovery_nonces", {
+            "nonce": ("TEXT", False, True),
+            "permit_id": ("TEXT", True, False),
+            "transition_id": ("TEXT", True, False),
+        }, primary_key=["nonce"], unique_constraints=[
+            frozenset({"permit_id"}),
+        ])
+
+        row = conn.execute(
+            "SELECT state FROM recovery_state WHERE singleton=1").fetchone()
+        if row is None:
+            raise RecoveryRequired("recovery state missing")
+
+    def _verify_table_structure(self, conn, table, columns,
+                                primary_key=None, unique_constraints=None,
+                                check_conditions=None):
+        """Verify a table's column names, types, NOT NULL, PK, UNIQUE, CHECK.
+
+        Each entry in ``columns`` maps column name to a tuple of
+        (expected_declared_type, expected_notnull, expected_primary_key).
+        NOT NULL is satisfied either by an explicit NOT NULL constraint or
+        by being a PRIMARY KEY column (SQLite implies NOT NULL for PK).
+        """
+        expected_names = set(columns)
+        actual_rows = conn.execute("PRAGMA table_info(%s)" % table).fetchall()
+        actual_columns = {row[1]: row for row in actual_rows}
+
+        # Column names must match exactly: no missing, no extra columns.
+        if set(actual_columns) != expected_names:
+            raise RecoveryRequired(
+                "legacy %s columns mismatch: expected %s, got %s" % (
+                    table, sorted(expected_names), sorted(actual_columns)))
+
+        for name, (expected_type, expected_notnull, expected_pk) in columns.items():
+            row = actual_columns[name]
+            cid, col_name, col_type, notnull, dflt_value, pk = row
+
+            # Declared type must match (case-insensitive).
+            if col_type.upper() != expected_type.upper():
+                raise RecoveryRequired(
+                    "legacy %s.%s type mismatch: expected %s, got %s" % (
+                        table, name, expected_type, col_type))
+
+            # NOT NULL: explicit flag or implied by PRIMARY KEY.
+            actual_notnull = notnull == 1 or pk > 0
+            expected_notnull_effective = expected_notnull or expected_pk
+            if actual_notnull != expected_notnull_effective:
+                raise RecoveryRequired(
+                    "legacy %s.%s NOT NULL constraint mismatch: "
+                    "expected %s, got %s" % (
+                        table, name, expected_notnull_effective,
+                        actual_notnull))
+
+            # Primary key membership.
+            is_pk = pk > 0
+            expected_is_pk = name in (primary_key or [])
+            if is_pk != expected_is_pk:
+                raise RecoveryRequired(
+                    "legacy %s.%s primary key membership mismatch" % (table, name))
+
+        # Primary key column order (by pk sequence number).
+        if primary_key:
+            pk_rows = [row for row in actual_rows if row[5] > 0]
+            pk_rows.sort(key=lambda r: r[5])
+            pk_columns = [row[1] for row in pk_rows]
+            if pk_columns != list(primary_key):
+                raise RecoveryRequired(
+                    "legacy %s primary key column order mismatch: "
+                    "expected %s, got %s" % (table, list(primary_key), pk_columns))
+
+        # UNIQUE constraint column sets.
+        if unique_constraints is not None:
+            actual_uniques = self._get_unique_constraints(conn, table)
+            if set(actual_uniques) != set(unique_constraints):
+                raise RecoveryRequired(
+                    "legacy %s UNIQUE constraints mismatch: expected %s, got %s" % (
+                        table, [sorted(s) for s in unique_constraints],
+                        [sorted(s) for s in actual_uniques]))
+
+        # CHECK constraints present in the table's CREATE SQL.
+        if check_conditions is not None:
+            self._verify_check_constraints_semantics(conn, table, check_conditions)
+
+    def _verify_check_constraints_semantics(self, conn, table, check_conditions):
+        """Verify CHECK constraints structurally, not by behavioral sampling.
+
+        Behavioral testing (inserting a few sample values) is insufficient:
+        a constraint like ``CHECK(singleton IN (0, 1))`` or
+        ``CHECK(singleton != 2)`` accepts ``singleton = 1`` and rejects
+        ``singleton = 2`` yet still permits other singleton values, breaking
+        the invariant that recovery-state singleton must be exactly 1.
+
+        A raw-regex scan of ``sqlite_master.sql`` is also insufficient:
+        CHECK-like text can appear inside SQL string literals, comments,
+        or quoted identifiers, and would be falsely matched as a real
+        constraint.
+
+        Instead, ALL CHECK expressions are extracted using a character-by-
+        character SQL scanner that tracks state (normal code, single-quoted
+        string, double-quoted identifier, block comment, line comment) so
+        that only CHECK constraints in actual SQL code are recognized.
+        Each extracted expression is compared against the canonical
+        authorized form ``singleton = 1`` (with formatting variations such
+        as quoted identifiers, whitespace, and case differences). Only
+        exact structural matches are accepted; all weakened, expanded, or
+        alternative expressions are rejected.
+
+        Fail closed: any parse failure, unrecognized expression, or missing
+        CHECK constraint raises RecoveryRequired.
+        """
+        check_expressions = self._extract_check_expressions(
+            self._get_table_sql(conn, table))
+
+        if not check_expressions:
+            raise RecoveryRequired(
+                "legacy %s missing CHECK constraint" % table)
+
+        for condition in check_conditions:
+            # Parse the expected condition: "column = value"
+            cond_match = re.match(
+                r'(\w+)\s*=\s*(\d+)',
+                condition.replace(" ", ""))
+            if not cond_match:
+                # Cannot parse the expected condition - fail closed.
+                raise RecoveryRequired(
+                    "cannot parse expected CHECK condition: %s" % condition)
+            col_name = cond_match.group(1)
+            expected_value = cond_match.group(2)
+
+            # Canonical patterns for the authorized constraint.
+            canonical_col = col_name.lower()
+            patterns = [
+                r'^%s\s*=\s*%s$' % (canonical_col, expected_value),
+                r'^%s\s*=\s*%s$' % (expected_value, canonical_col),
+            ]
+
+            # Every CHECK expression must match the canonical form.
+            # If any CHECK expression is weakened or alternative, reject.
+            for raw_expr in check_expressions:
+                # Normalize: remove double quotes, lowercase, collapse whitespace.
+                normalized = raw_expr.replace('"', '').lower()
+                normalized = re.sub(r'\s+', ' ', normalized).strip()
+                if not any(re.match(p, normalized) for p in patterns):
+                    raise RecoveryRequired(
+                        "legacy %s CHECK constraint is not the authorized "
+                        "expression %s = %s: got %s"
+                        % (table, col_name, expected_value, raw_expr.strip()))
+
+    def _get_table_sql(self, conn, table):
+        """Return the CREATE TABLE SQL for the given table from sqlite_master."""
+        row = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name=?",
+            (table,)).fetchone()
+        if row is None:
+            raise RecoveryRequired(
+                "legacy %s table definition missing" % table)
+        return row[0] or ""
+
+    def _extract_check_expressions(self, table_sql):
+        """Extract CHECK constraint expressions from CREATE TABLE SQL.
+
+        Uses a character-by-character SQL scanner that tracks state to
+        distinguish actual CHECK constraints from CHECK-like text inside
+        string literals, comments, or quoted identifiers.
+
+        Returns a list of CHECK expression strings (the content inside
+        the parentheses), or an empty list if no CHECK constraints found.
+        Malformed or unbalanced parentheses cause the offending CHECK to
+        be skipped (fail closed: if no valid CHECK remains, the caller
+        raises RecoveryRequired for a missing constraint).
+
+        Scanner states:
+          NORMAL           - SQL code outside any quotes/comments
+          SINGLE_QUOTE     - inside a single-quoted string literal
+          DOUBLE_QUOTE     - inside a double-quoted identifier
+          BACKTICK_QUOTE   - inside a backtick-quoted identifier
+          BRACKET_QUOTE    - inside a bracket-quoted identifier
+          BLOCK_COMMENT    - inside a /* ... */ comment
+          LINE_COMMENT     - inside a -- ... comment
+        """
+        import re
+
+        expressions = []
+        i = 0
+        n = len(table_sql)
+        state = "NORMAL"
+
+        while i < n:
+            ch = table_sql[i]
+
+            if state == "NORMAL":
+                if ch == "'":
+                    state = "SINGLE_QUOTE"
+                    i += 1
+                elif ch == '"':
+                    state = "DOUBLE_QUOTE"
+                    i += 1
+                elif ch == "`":
+                    state = "BACKTICK_QUOTE"
+                    i += 1
+                elif ch == "[":
+                    state = "BRACKET_QUOTE"
+                    i += 1
+                elif ch == "/" and i + 1 < n and table_sql[i + 1] == "*":
+                    state = "BLOCK_COMMENT"
+                    i += 2
+                elif ch == "-" and i + 1 < n and table_sql[i + 1] == "-":
+                    state = "LINE_COMMENT"
+                    i += 2
+                elif ch.isalpha() or ch == "_":
+                    word_start = i
+                    while i < n and (table_sql[i].isalnum() or table_sql[i] == "_"):
+                        i += 1
+                    word = table_sql[word_start:i]
+                    if word.upper() == "CHECK":
+                        # Skip whitespace after CHECK keyword
+                        while i < n and table_sql[i] in " \t\n\r":
+                            i += 1
+                        if i < n and table_sql[i] == "(":
+                            # Extract balanced parenthesized expression
+                            i += 1  # skip '('
+                            depth = 1
+                            expr_start = i
+                            while i < n and depth > 0:
+                                if table_sql[i] == "(":
+                                    depth += 1
+                                elif table_sql[i] == ")":
+                                    depth -= 1
+                                i += 1
+                            if depth == 0:
+                                expr = table_sql[expr_start:i - 1]
+                                expressions.append(expr)
+                            # If depth != 0, malformed parentheses: skip this CHECK
+                    # else: some other keyword - continue scanning
+                else:
+                    i += 1
+
+            elif state == "SINGLE_QUOTE":
+                if ch == "'":
+                    if i + 1 < n and table_sql[i + 1] == "'":
+                        i += 2  # escaped quote
+                    else:
+                        state = "NORMAL"
+                        i += 1
+                else:
+                    i += 1
+
+            elif state == "DOUBLE_QUOTE":
+                if ch == '"':
+                    if i + 1 < n and table_sql[i + 1] == '"':
+                        i += 2  # escaped quote
+                    else:
+                        state = "NORMAL"
+                        i += 1
+                else:
+                    i += 1
+
+            elif state == "BACKTICK_QUOTE":
+                if ch == "`":
+                    if i + 1 < n and table_sql[i + 1] == "`":
+                        i += 2  # escaped backtick
+                    else:
+                        state = "NORMAL"
+                        i += 1
+                else:
+                    i += 1
+
+            elif state == "BRACKET_QUOTE":
+                if ch == "]":
+                    state = "NORMAL"
+                    i += 1
+                else:
+                    i += 1
+
+            elif state == "BLOCK_COMMENT":
+                if ch == "*" and i + 1 < n and table_sql[i + 1] == "/":
+                    state = "NORMAL"
+                    i += 2
+                else:
+                    i += 1
+
+            elif state == "LINE_COMMENT":
+                if ch == "\n":
+                    state = "NORMAL"
+                i += 1
+
+        return expressions
+
+    def _get_unique_constraints(self, conn, table):
+        """Return list of frozensets of column names for UNIQUE constraints.
+
+        Uses PRAGMA index_list/index_info, filtering to indexes with
+        origin='u' (created by a UNIQUE constraint) so that indexes created
+        explicitly by CREATE UNIQUE INDEX are not confused with constraint
+        indexes.
+        """
+        indexes = conn.execute("PRAGMA index_list(%s)" % table).fetchall()
+        result = []
+        for idx_row in indexes:
+            idx_name = idx_row[1]
+            is_unique = idx_row[2]
+            origin = idx_row[3] if len(idx_row) > 3 else None
+            if not is_unique or origin != 'u':
+                continue
+            cols = [row[2] for row in conn.execute(
+                "PRAGMA index_info(%s)" % idx_name).fetchall()]
+            result.append(frozenset(cols))
+        return result
+
+    def _migrate_clock_provenance(self) -> None:
+        """Verify legacy integrity before adding clock provenance columns.
+
+        The legacy database is verified against its checkpoint and external
+        anchor BEFORE any schema mutation. If verification fails, no changes
+        are made and RecoveryRequired is raised. Migration is idempotent:
+        if provenance columns already exist, _verify_existing() validates
+        current state.
+
+        Crash safety: the SQLite schema change is committed first, while
+        historical rows keep NULL provenance. The checkpoint sidecar and
+        independent external anchor are updated only after the database
+        transaction commits, so a crash leaves the database in a known,
+        verifiable state (either still-legacy and re-verifiable, or
+        migrated and fail-closed on digest mismatch).
+        """
+        conn = self._connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            self._fault("before_legacy_verify")
+            columns = {row[1] for row in conn.execute("PRAGMA table_info(records)").fetchall()}
+            has_provenance = {"clock_source_id", "clock_sample_id", "clock_uncertainty_ms"} <= columns
+
+            if has_provenance:
+                # Already migrated; _verify_existing() validates current state.
+                conn.commit()
+                return
+
+            # --- Legacy store: verify schema and digest BEFORE any mutation ---
+            # Schema recognition first: refuse ambiguous or partial schemas so a
+            # missing column/table is reported as RecoveryRequired, not a raw
+            # OperationalError from the digest query.
+            self._verify_legacy_schema(conn)
+            self._fault("after_legacy_verify")
+
+            # Legacy digest uses exactly the 9 pre-provenance columns.
+            legacy_digest = self._legacy_database_digest(conn)
+            checkpoint = self._read_checkpoint()
+            prior_anchor = self._anchor_snapshot()
+
+            if not hmac.compare_digest(legacy_digest, checkpoint["database_sha256"]):
+                conn.rollback()
+                raise RecoveryRequired(
+                    "legacy database digest does not match checkpoint")
+            if not hmac.compare_digest(legacy_digest, prior_anchor.database_sha256):
+                conn.rollback()
+                raise RecoveryRequired(
+                    "legacy database digest does not match external anchor")
+
+            self._fault("before_schema_change")
+
+            # Add provenance columns (NULL for historical rows - honestly never fabricated).
+            if "clock_source_id" not in columns:
+                conn.execute("ALTER TABLE records ADD COLUMN clock_source_id TEXT")
+            if "clock_sample_id" not in columns:
+                conn.execute("ALTER TABLE records ADD COLUMN clock_sample_id TEXT")
+            if "clock_uncertainty_ms" not in columns:
+                conn.execute("ALTER TABLE records ADD COLUMN clock_uncertainty_ms REAL")
+            self._fault("after_schema_change_before_commit")
+
+            # Commit the schema change while historical rows have NULL provenance.
+            conn.commit()
+            self._fault("after_db_commit_before_checkpoint")
+        except Exception:
+            if conn is not None and conn.in_transaction:
+                conn.rollback()
+            raise
+        finally:
+            conn.close()
+
+        # --- Checkpoint and anchor are updated outside the DB transaction ---
+        # They cannot be part of the same SQLite transaction. Commit the DB
+        # first so a crash leaves the database in a known state; a subsequent
+        # startup either resumes (still-legacy, re-verifiable) or fails closed
+        # (migrated, digest mismatch).
+        digest = self._database_digest()
+        self._write_checkpoint(digest)
+        self._fault("after_checkpoint_before_anchor")
+        if not self._advance_anchor(prior_anchor, digest):
+            raise RecoveryRequired(
+                "external anchor refused clock-provenance migration")
+        self._fault("after_anchor_before_complete")
 
     def high_watermark(self, stream_id):
         try:

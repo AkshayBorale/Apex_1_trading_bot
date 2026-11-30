@@ -14,7 +14,7 @@ from evidence_interface.policy import reference_policy
 from evidence_interface.sequence import stream_identity
 from evidence_interface.canonicalization import canonical_json
 from evidence_interface.hashing import content_digest
-from tests.support import NOW,MemoryAnchor,create_test_keys,expected,make_mapping,registry,seal,synthetic_ready
+from tests.support import NOW,MemoryAnchor,create_test_keys,expected,make_mapping,registry,seal,synthetic_ready,set_test_clock
 from tests.unit.test_completeness import finish
 
 HERE=Path(__file__).resolve().parents[2]
@@ -44,9 +44,10 @@ class UnchangedSnapshotReplayTests(unittest.TestCase):
     def tearDown(self): self.temp.cleanup()
 
     def consume(self,raw,capture,now):
+        set_test_clock(now)
         return validate_and_consume_evidence(raw,expected_identity=expected("account_snapshot",capture=capture),
             policy_registry=registry(),policy_version="offline-synthetic-v1",replay_store=self.store,
-            trust_material=self.trust,now=now)
+            trust_material=self.trust)
 
     def persist_directly(self, raw, validated_at):
         """Exercise ReplayStore persistence without validation-layer masking."""
@@ -71,7 +72,8 @@ class UnchangedSnapshotReplayTests(unittest.TestCase):
                 evidence_id TEXT NOT NULL, capture_id TEXT NOT NULL,
                 content_hash TEXT NOT NULL, payload_sha256 TEXT NOT NULL,
                 capture_timestamp TEXT NOT NULL, broker_trade_date TEXT NOT NULL,
-                validation_timestamp TEXT NOT NULL)""")
+                validation_timestamp TEXT NOT NULL,
+                clock_source_id TEXT, clock_sample_id TEXT, clock_uncertainty_ms REAL)""")
             conn.execute("INSERT INTO records SELECT * FROM records_with_unique_constraints")
             conn.execute("DROP TABLE records_with_unique_constraints")
         # The ledger digest covers row data; no record content has changed.
@@ -101,17 +103,17 @@ class UnchangedSnapshotReplayTests(unittest.TestCase):
         self.assertIsNotNone(envelope, failures)
         sid = stream_identity(envelope)
         with sqlite3.connect(self.db) as conn:
-            row = conn.execute("SELECT * FROM records WHERE stream_id=?", (sid,)).fetchone()
+            row = conn.execute("SELECT * FROM records WHERE stream_id=? ", (sid,)).fetchone()
             duplicate_evidence = (sid, 2, row[2], "capture-new", row[4], row[5],
                                   "2026-01-05T12:00:02.000000Z", row[7],
-                                  "2026-01-05T12:00:02.000000Z")
+                                  "2026-01-05T12:00:02.000000Z", None, None, None)
             with self.assertRaises(sqlite3.IntegrityError):
-                conn.execute("INSERT INTO records VALUES(?,?,?,?,?,?,?,?,?)", duplicate_evidence)
+                conn.execute("INSERT INTO records VALUES(?,?,?,?,?,?,?,?,?,?,?,?)", duplicate_evidence)
             duplicate_capture = (sid, 2, "evidence-new", row[3], row[4], row[5],
                                  "2026-01-05T12:00:02.000000Z", row[7],
-                                 "2026-01-05T12:00:02.000000Z")
+                                 "2026-01-05T12:00:02.000000Z", None, None, None)
             with self.assertRaises(sqlite3.IntegrityError):
-                conn.execute("INSERT INTO records VALUES(?,?,?,?,?,?,?,?,?)", duplicate_capture)
+                conn.execute("INSERT INTO records VALUES(?,?,?,?,?,?,?,?,?,?,?,?)", duplicate_capture)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM records WHERE stream_id=?", (sid,)).fetchone()[0], 1)
 
     def test_persistence_rejects_sequence_rollback(self):
@@ -250,9 +252,10 @@ class UnchangedSnapshotReplayTests(unittest.TestCase):
         self.assertIn(FailureCode.STALE_EVIDENCE,result.failed_checks)
         wrong=expected("account_snapshot",capture="capture-2",account="account-other")
         _,_,trust=create_test_keys()
+        set_test_clock(datetime(2026,1,5,12,0,2,tzinfo=timezone.utc))
         result=validate_and_consume_evidence(snapshot(2,"capture-2","2026-01-05T12:00:02.000000Z",evidence_id="snapshot-wrong-account"),
             expected_identity=wrong,policy_registry=registry(),policy_version="offline-synthetic-v1",replay_store=self.store,trust_material=trust,
-            now=datetime(2026,1,5,12,0,2,tzinfo=timezone.utc))
+            )
         self.assertIn(FailureCode.ACCOUNT_MISMATCH,result.failed_checks)
 
     def test_sequence_gap_is_rejected_and_state_does_not_advance(self):
@@ -269,15 +272,16 @@ class UnchangedSnapshotReplayTests(unittest.TestCase):
         m=json.loads(snapshot(2,"capture-2","2026-01-05T12:00:01.000000Z",evidence_id="wrong-server"))
         m["server_id"]="server-2";m["content_hash"]="0"*64
         m["content_hash"]=content_digest(m)
+        set_test_clock(datetime(2026,1,5,12,0,1,tzinfo=timezone.utc))
         result=validate_and_consume_evidence(canonical_json(m),expected_identity=expected("account_snapshot",capture="capture-2"),
             policy_registry=registry(),policy_version="offline-synthetic-v1",replay_store=self.store,trust_material=self.trust,
-            now=datetime(2026,1,5,12,0,1,tzinfo=timezone.utc))
+            )
         self.assertIn(FailureCode.SERVER_MISMATCH,result.failed_checks)
         m=json.loads(snapshot(2,"capture-2","2026-01-05T12:00:01.000000Z",evidence_id="class-d"))
         m["evidence_class"]="D_CALLER_SUPPLIED_UNTRUSTED";m["collector_id"]=None;m["collector_version"]=None;m["content_hash"]=content_digest(m)
         result=validate_and_consume_evidence(canonical_json(m),expected_identity=expected("account_snapshot",capture="capture-2"),
             policy_registry=registry(),policy_version="offline-synthetic-v1",replay_store=self.store,trust_material=self.trust,
-            now=datetime(2026,1,5,12,0,1,tzinfo=timezone.utc))
+            )
         self.assertIn(FailureCode.UNTRUSTED_EVIDENCE_CLASS,result.failed_checks)
 
     def test_concurrent_duplicate_capture_commits_at_most_once(self):
@@ -298,27 +302,26 @@ class UnchangedSnapshotReplayTests(unittest.TestCase):
         self.assertIn(FailureCode.DUPLICATE_EVIDENCE_ID,self.consume(old_id_new_capture,"capture-2",datetime(2026,1,5,12,0,1,tzinfo=timezone.utc)).failed_checks)
 
 
-    def test_known_future_now_poisoning_reproduces_validation_watermark_lockout(self):
-        """Document F-7: caller-supplied future time poisons later legitimate records.
-
-        This is an expected-vulnerability reproduction, not a security pass.
-        The synthetic v1.0.1 API has no independent trusted clock yet.
-        """
+    def test_public_api_rejects_caller_supplied_future_clock_without_state_mutation(self):
+        """F-7 mitigation: no public API accepts a caller-controlled validation time."""
         future = datetime(2099, 6, 1, 0, 0, 0, tzinfo=timezone.utc)
         future_record = snapshot(
             1, "capture-future", "2099-06-01T00:00:00.000000Z",
             evidence_id="snapshot-future-clock")
-        accepted = self.consume(future_record, "capture-future", future)
-        self.assertTrue(accepted.accepted, accepted.failed_checks)
+        with self.assertRaises(TypeError):
+            validate_and_consume_evidence(
+                future_record, expected_identity=expected("account_snapshot", capture="capture-future"),
+                policy_registry=registry(), policy_version="offline-synthetic-v1",
+                replay_store=self.store, trust_material=self.trust, now=future,
+            )
+        self.assertEqual(self.ledger_state(future_record), (0, 0))
 
-        legitimate_now = datetime(2026, 1, 5, 12, 0, 2, tzinfo=timezone.utc)
         legitimate_record = snapshot(
-            2, "capture-legitimate", "2026-01-05T12:00:02.000000Z",
-            evidence_id="snapshot-legitimate-after-future-clock")
-        rejected = self.consume(
-            legitimate_record, "capture-legitimate", legitimate_now)
-        self.assertIn(FailureCode.SEQUENCE_ROLLBACK, rejected.failed_checks)
-        self.assertEqual(self.ledger_state(future_record), (1, 1))
+            1, "capture-legitimate", "2026-01-05T12:00:00.000000Z",
+            evidence_id="snapshot-legitimate-after-clock-attack")
+        accepted = self.consume(legitimate_record, "capture-legitimate", NOW)
+        self.assertTrue(accepted.accepted, accepted.failed_checks)
+        self.assertEqual(self.ledger_state(legitimate_record), (1, 1))
 
 
 if __name__=="__main__": unittest.main()

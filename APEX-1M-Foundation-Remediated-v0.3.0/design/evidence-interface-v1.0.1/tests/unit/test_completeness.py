@@ -23,7 +23,7 @@ def finish(mapping):
 
 def validate(raw, kind="account_snapshot"):
     _, _, trust = create_test_keys()
-    return validate_evidence(raw, expected_identity=expected(kind), policy_registry=registry(), policy_version="offline-synthetic-v1", prior_state=initial_prior(kind), trust_material=trust, now=NOW)
+    return validate_evidence(raw, expected_identity=expected(kind), policy_registry=registry(), policy_version="offline-synthetic-v1", prior_state=initial_prior(kind), trust_material=trust)
 
 
 class CompletenessTests(unittest.TestCase):

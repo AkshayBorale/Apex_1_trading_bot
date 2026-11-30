@@ -13,7 +13,7 @@ from evidence_interface.policy import reference_policy
 from evidence_interface.replay import ReplayStore
 from evidence_interface.schema import parse_envelope
 from evidence_interface.validation import validate_evidence, validate_and_consume_evidence
-from tests.support import NOW, MemoryAnchor, create_test_keys, expected, initial_prior, make_mapping, registry, seal, synthetic_ready
+from tests.support import NOW, MemoryAnchor, create_test_keys, expected, initial_prior, make_mapping, registry, seal, synthetic_ready, set_test_clock
 
 HERE=Path(__file__).resolve().parents[2]
 VALID="0.00000001"
@@ -35,8 +35,9 @@ class VolumeValidationTests(unittest.TestCase):
         except Exception:
             raw=json.dumps(mapping,separators=(",",":"),allow_nan=True).encode("utf-8")
         _,_,trust=create_test_keys()
+        set_test_clock(NOW)
         return validate_evidence(raw,expected_identity=expected(kind),policy_registry=registry(),
-            policy_version="offline-synthetic-v1",prior_state=initial_prior(kind),trust_material=trust,now=NOW)
+            policy_version="offline-synthetic-v1",prior_state=initial_prior(kind),trust_material=trust)
 
     def test_positive_valid_and_smallest_supported_position_and_deal_volume(self):
         for kind in ("position_snapshot","deal_history"):
@@ -77,7 +78,7 @@ class VolumeValidationTests(unittest.TestCase):
             wire = canonical_json(envelope_to_mapping(forged))
             result = validate_and_consume_evidence(wire, expected_identity=expected(kind="position_snapshot", capture=forged.capture_id),
                 policy_registry=registry(), policy_version="offline-synthetic-v1", replay_store=store,
-                trust_material=trust, now=NOW)
+                trust_material=trust)
             self.assertFalse(result.accepted)
             self.assertIn(FailureCode.INVALID_POSITION_VOLUME, result.failed_checks)
             self.assertEqual(store.high_watermark(__import__("evidence_interface.sequence", fromlist=["stream_identity"]).stream_identity(forged)),0)

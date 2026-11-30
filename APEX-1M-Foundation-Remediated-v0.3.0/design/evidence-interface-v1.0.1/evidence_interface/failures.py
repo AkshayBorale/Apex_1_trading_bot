@@ -25,7 +25,7 @@ _HIGH = {
     FailureCode.INVALID_BROKER_DATE, FailureCode.BROKER_DATE_MISMATCH,
     FailureCode.HISTORICAL_CONTEXT_REQUIRED, FailureCode.HISTORICAL_WINDOW_VIOLATION,
     FailureCode.HISTORICAL_EVIDENCE_NOT_ALLOWED_FOR_CURRENT_RISK, FailureCode.INVALID_SEQUENCE,
-    FailureCode.PROTECTED_REPORT_MODIFIED,
+    FailureCode.PROTECTED_REPORT_MODIFIED, FailureCode.CLOCK_UNTRUSTED,
 }
 _CRITICAL = {FailureCode.INTERNAL_VALIDATION_ERROR}
 
@@ -37,8 +37,8 @@ def definitions():
         result[code.value] = FailureDefinition(code, code.value.replace("_", " ").lower(),
             "Detected by strict schema, provenance, identity, freshness, completeness, replay, or state validation.",
             severity, True, True,
-            code in {FailureCode.PERSISTENCE_FAILURE, FailureCode.RECOVERY_REQUIRED, FailureCode.SEQUENCE_ROLLBACK},
-            code in {FailureCode.PERSISTENCE_FAILURE, FailureCode.RECOVERY_REQUIRED, FailureCode.TRUSTED_KEY_REVOKED})
+            code in {FailureCode.PERSISTENCE_FAILURE, FailureCode.RECOVERY_REQUIRED, FailureCode.SEQUENCE_ROLLBACK, FailureCode.CLOCK_UNTRUSTED},
+            code in {FailureCode.PERSISTENCE_FAILURE, FailureCode.RECOVERY_REQUIRED, FailureCode.TRUSTED_KEY_REVOKED, FailureCode.CLOCK_UNTRUSTED})
     return result
 
 FAILURE_CATALOG = definitions()

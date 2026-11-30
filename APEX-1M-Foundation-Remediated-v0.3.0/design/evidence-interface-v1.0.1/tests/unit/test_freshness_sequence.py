@@ -6,12 +6,13 @@ from evidence_interface.enums import FailureCode, Outcome
 from evidence_interface.models import PriorStreamState
 from evidence_interface.policy import InvalidConfiguration, PolicyRegistry, make_policy, reference_policy
 from evidence_interface.validation import validate_bundle, validate_evidence
-from tests.support import NOW, create_test_keys, expected, initial_prior, make_mapping, registry, seal
+from tests.support import NOW, create_test_keys, expected, initial_prior, make_mapping, registry, seal, set_test_clock
 
 
 def validate(mapping, *, now=NOW, prior=None, policy=None, kind="account_snapshot"):
+    set_test_clock(now)
     _, _, trust = create_test_keys()
-    return validate_evidence(seal(mapping), expected_identity=expected(kind), policy_registry=policy or registry(), policy_version="offline-synthetic-v1", prior_state=prior if prior is not None else initial_prior(kind), trust_material=trust, now=now)
+    return validate_evidence(seal(mapping), expected_identity=expected(kind), policy_registry=policy or registry(), policy_version="offline-synthetic-v1", prior_state=prior if prior is not None else initial_prior(kind), trust_material=trust)
 
 
 class FreshnessSequenceTests(unittest.TestCase):
@@ -23,9 +24,10 @@ class FreshnessSequenceTests(unittest.TestCase):
         from tests.unit.test_completeness import finish
         exact = finish(m)
         _, _, trust = create_test_keys()
-        self.assertEqual(validate_evidence(exact, expected_identity=expected(), policy_registry=registry(), policy_version="offline-synthetic-v1", prior_state=initial_prior(), trust_material=trust, now=NOW).outcome, Outcome.ACCEPT_FOR_SYNTHETIC_TEST)
+        self.assertEqual(validate_evidence(exact, expected_identity=expected(), policy_registry=registry(), policy_version="offline-synthetic-v1", prior_state=initial_prior(), trust_material=trust).outcome, Outcome.ACCEPT_FOR_SYNTHETIC_TEST)
         now_over = datetime(2026, 1, 5, 12, 0, 0, 1, tzinfo=timezone.utc)
-        result = validate_evidence(exact, expected_identity=expected(), policy_registry=registry(), policy_version="offline-synthetic-v1", prior_state=initial_prior(), trust_material=trust, now=now_over)
+        set_test_clock(now_over)
+        result = validate_evidence(exact, expected_identity=expected(), policy_registry=registry(), policy_version="offline-synthetic-v1", prior_state=initial_prior(), trust_material=trust)
         self.assertIn(FailureCode.STALE_EVIDENCE, result.failed_checks)
 
     def test_future_skew_exact_boundary_and_one_microsecond_over(self):
@@ -39,9 +41,11 @@ class FreshnessSequenceTests(unittest.TestCase):
         raw = finish(m)
         now = datetime(2026, 1, 5, 12, 0, 0, tzinfo=timezone.utc)
         _, _, trust = create_test_keys()
-        self.assertEqual(validate_evidence(raw, expected_identity=expected(), policy_registry=registry(), policy_version="offline-synthetic-v1", prior_state=initial_prior(), trust_material=trust, now=now).outcome, Outcome.ACCEPT_FOR_SYNTHETIC_TEST)
+        set_test_clock(now)
+        self.assertEqual(validate_evidence(raw, expected_identity=expected(), policy_registry=registry(), policy_version="offline-synthetic-v1", prior_state=initial_prior(), trust_material=trust).outcome, Outcome.ACCEPT_FOR_SYNTHETIC_TEST)
         now_minus_micro = datetime(2026, 1, 5, 11, 59, 59, 999999, tzinfo=timezone.utc)
-        self.assertIn(FailureCode.FUTURE_TIMESTAMP, validate_evidence(raw, expected_identity=expected(), policy_registry=registry(), policy_version="offline-synthetic-v1", prior_state=initial_prior(), trust_material=trust, now=now_minus_micro).failed_checks)
+        set_test_clock(now_minus_micro)
+        self.assertIn(FailureCode.FUTURE_TIMESTAMP, validate_evidence(raw, expected_identity=expected(), policy_registry=registry(), policy_version="offline-synthetic-v1", prior_state=initial_prior(), trust_material=trust).failed_checks)
 
     def test_stale_position_surface_uses_its_own_threshold(self):
         ages = dict(reference_policy().max_age_seconds_by_surface); ages["position_snapshot"] = 5
@@ -51,7 +55,7 @@ class FreshnessSequenceTests(unittest.TestCase):
         m["completion_metadata"]["pages"][0]["covered_start"] = m["query_window_start"]
         from tests.unit.test_completeness import finish
         _, _, trust = create_test_keys()
-        result = validate_evidence(finish(m), expected_identity=expected("position_snapshot"), policy_registry=pol, policy_version="offline-synthetic-v1", prior_state=initial_prior("position_snapshot"), trust_material=trust, now=NOW)
+        result = validate_evidence(finish(m), expected_identity=expected("position_snapshot"), policy_registry=pol, policy_version="offline-synthetic-v1", prior_state=initial_prior("position_snapshot"), trust_material=trust)
         self.assertIn(FailureCode.STALE_EVIDENCE, result.failed_checks)
 
     def test_source_capture_timestamp_inconsistency_rejected(self):
@@ -84,7 +88,7 @@ class FreshnessSequenceTests(unittest.TestCase):
         result = validate(m, prior=prior)
         self.assertIn(FailureCode.SEQUENCE_ROLLBACK, result.failed_checks)
 
-    def test_injected_clock_rollback_is_rejected_against_prior_validation_clock(self):
+    def test_trusted_clock_rollback_is_rejected_against_prior_validation_clock(self):
         m = make_mapping(sequence=2, capture_id="capture-2")
         m["capture_timestamp"] = m["source_timestamp"] = "2026-01-05T12:00:01.000000Z"
         prior = PriorStreamState("BrokerSynthetic|server-1|account-1|collector-synthetic|-|account_snapshot", 1,
@@ -109,7 +113,7 @@ class FreshnessSequenceTests(unittest.TestCase):
         m = make_mapping("market_tick")
         prior = PriorStreamState("BrokerSynthetic|server-1|account-1|collector-synthetic|-|account_snapshot", 1, "2026-01-05T11:59:00.000000Z", "2026-01-05")
         _, _, trust = create_test_keys()
-        result = validate_evidence(seal(m), expected_identity=expected("market_tick"), policy_registry=registry(), policy_version="offline-synthetic-v1", prior_state=prior, trust_material=trust, now=NOW)
+        result = validate_evidence(seal(m), expected_identity=expected("market_tick"), policy_registry=registry(), policy_version="offline-synthetic-v1", prior_state=prior, trust_material=trust)
         self.assertIn(FailureCode.CROSS_SURFACE_INCONSISTENCY, result.failed_checks)
 
     def test_policy_cannot_accept_gaps_or_omitted_surface_freshness(self):

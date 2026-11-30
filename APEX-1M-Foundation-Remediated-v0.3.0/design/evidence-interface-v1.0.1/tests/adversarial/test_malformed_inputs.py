@@ -16,7 +16,7 @@ class MalformedInputTests(unittest.TestCase):
 
     def validate(self, data):
         return validate_evidence(data, expected_identity=expected(), policy_registry=self.policy,
-            policy_version="offline-synthetic-v1", prior_state=initial_prior(), trust_material=self.trust, now=NOW)
+            policy_version="offline-synthetic-v1", prior_state=initial_prior(), trust_material=self.trust)
 
     def test_none_strings_numbers_lists_and_nested_objects_never_crash(self):
         for value in (None, "not-json", 17, ["x"], {"unexpected": {"x": 1}}, b"[]"):
@@ -55,9 +55,16 @@ class MalformedInputTests(unittest.TestCase):
         self.assertEqual(result.safe_diagnostic, "RuntimeError")
         self.assertNotIn("private diagnostic", result.safe_diagnostic)
 
-    def test_deterministic_result_for_same_bytes_context_and_clock(self):
+    def test_same_bytes_and_context_keep_decision_stable_but_sample_ids_are_unique(self):
         raw = seal(make_mapping())
-        self.assertEqual(self.validate(raw), self.validate(raw))
+        first = self.validate(raw)
+        second = self.validate(raw)
+        self.assertEqual(first.outcome, second.outcome)
+        self.assertEqual(first.accepted, second.accepted)
+        self.assertEqual(first.failed_checks, second.failed_checks)
+        self.assertEqual(first.validation_timestamp, second.validation_timestamp)
+        self.assertEqual(first.clock_source_id, second.clock_source_id)
+        self.assertNotEqual(first.clock_sample_id, second.clock_sample_id)
 
     def test_crypto_metadata_is_excluded_only_to_avoid_circular_hashing(self):
         m = make_mapping(); original = __import__("evidence_interface.hashing", fromlist=["content_digest"]).content_digest(m)

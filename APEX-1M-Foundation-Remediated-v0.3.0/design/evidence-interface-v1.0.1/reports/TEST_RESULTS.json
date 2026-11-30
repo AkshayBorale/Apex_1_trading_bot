@@ -1,10 +1,10 @@
 {
   "schema": "apex-offline-verification-v1",
   "result": "PASS",
-  "source_commit": "4914f718eee4e92d51217072e31fe87669cfb766",
+  "source_commit": "8ca2b4cb3be4069a1067dfe03f96d996a1026751",
   "workflow_run": {
-    "id": 46264005746,
-    "url": "https://github.com/AkshayBorale/Apex_1_trading_bot/actions/runs/46264005746",
+    "id": 46266726069,
+    "url": "https://github.com/AkshayBorale/Apex_1_trading_bot/actions/runs/46266726069",
     "status": "completed",
     "conclusion": "success"
   },
@@ -14,7 +14,7 @@
     "errors": 0
   },
   "evidence_interface_v1_0_1_tests": {
-    "passed": 138,
+    "passed": 163,
     "failed": 0,
     "errors": 0
   },
@@ -26,17 +26,27 @@
     "classification": "JUnit XML; healthy named baseline required"
   },
   "compileall": "PASS",
-  "application_static_audit": "PASS — 80 modules parsed",
+  "application_static_audit": "PASS — 80 app modules parsed; offline boundary and migration call graph clean",
   "evidence_interface_offline_audit": "PASS — 0 findings",
-  "f7_clock_poisoning": "REPRODUCED_KNOWN_LIMITATION_NOT_MITIGATED",
+  "f7_clock_injection": {
+    "public_now_argument": "REMOVED",
+    "validation_replay_sample": "ONE_IMMUTABLE_TRUSTED_SAMPLE",
+    "recovery_permit_clock": "TRUSTED_AUTHORITY",
+    "clock_failure_no_write": "PASS",
+    "code_status": "MITIGATED_AT_PUBLIC_API",
+    "deployment_status": "PENDING_HOST_CONFIGURATION_VERIFICATION_AND_INDEPENDENT_REVIEW",
+    "clock_sample_provenance_in_result": true,
+    "clock_sample_provenance_persisted": false,
+    "durable_provenance_review": "PENDING_INDEPENDENT_REVIEW"
+  },
   "execution_scope": "SYNTHETIC_OFFLINE_ONLY",
   "broker_mt5_xm_vps_live_execution": false,
   "g1": "BLOCKED",
   "phase_2_3": "NOT_AUTHORIZED",
   "artifact": {
-    "id": 15310479492,
-    "name": "apex-offline-verification-2b61c34642d6c8a4a53dc2b08ad9dc9e91f48a48",
-    "sha256": "a96b064fe63954528e47622f80d99235d2954fb32678284d8a86d790c4a5bd73",
+    "id": 15312621795,
+    "name": "apex-offline-verification-d434a6902a874e00a8a9f952fe90a2b3c52560e1",
+    "sha256": "f3a4af42d9cc8792312a94c7d13e435f44df77a3af1c29193c04cda7b80d1997",
     "retention_days": 30
   }
 }
