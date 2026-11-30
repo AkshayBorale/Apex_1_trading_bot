@@ -132,34 +132,24 @@ class TestPortfolioSharedRiskLedger:
             symbol: first_eval + timedelta(minutes=80 * index)
             for index, symbol in enumerate(symbols)
         }
-        strategy = make_strategy_engine_with_symbols(symbols)
-        engine, _, _ = make_multi_symbol_trend_engine(
+        # The fixture evaluates the real strategy once to derive each signal's
+        # entry/stop/target geometry. StrategyEngine owns a stateful deduplicator,
+        # so the orchestrator must receive a fresh instance; reusing the fixture
+        # instance would classify the same candidates as duplicates and produce
+        # no eligible portfolio signals.
+        fixture_strategy = make_strategy_engine_with_symbols(symbols)
+        engine, _, fixture_signals = make_multi_symbol_trend_engine(
             symbol_times,
             resolutions={symbol: "win" for symbol in symbols},
-            strategy_engine=strategy,
+            strategy_engine=fixture_strategy,
         )
-        config = make_multi_symbol_pipeline_config(symbols)
-        orchestrator = PipelineOrchestrator(
-            engine, strategy, TradeSimulationEngine(), config, engine.clock,
-        )
+        assert set(fixture_signals) == set(symbols)
 
-        snapshot_diagnostics = []
-        for symbol, evaluation_time in symbol_times.items():
-            try:
-                snapshot = engine.snapshot_at_replay_time(symbol, evaluation_time)
-                scan = strategy.evaluate_engine_snapshot(engine, snapshot)
-                snapshot_diagnostics.append((
-                    symbol,
-                    getattr(getattr(snapshot, "quality", None), "state", None),
-                    getattr(getattr(snapshot, "quality", None), "reasons", ()),
-                    snapshot.tick.source_timestamp if snapshot.tick else None,
-                    snapshot.m1.end_time if snapshot.m1 else None,
-                    snapshot.m5.end_time if snapshot.m5 else None,
-                    len(scan.selected),
-                    getattr(scan, "no_trade", None),
-                ))
-            except Exception as exc:
-                snapshot_diagnostics.append((symbol, type(exc).__name__, str(exc)))
+        config = make_multi_symbol_pipeline_config(symbols)
+        portfolio_strategy = make_strategy_engine_with_symbols(symbols)
+        orchestrator = PipelineOrchestrator(
+            engine, portfolio_strategy, TradeSimulationEngine(), config, engine.clock,
+        )
 
         results = orchestrator.run_portfolio(symbol_times)
         trades = [trade for result in results for trade in result.trade_outcomes]
@@ -170,8 +160,7 @@ class TestPortfolioSharedRiskLedger:
         diagnostic = (
             f"trades={len(trades)}; "
             f"results={[(result.symbol, result.state.value, result.rejection_reasons) for result in results]}; "
-            f"signals={[(result.symbol, result.signal_ids) for result in results]}; "
-            f"snapshots={snapshot_diagnostics}"
+            f"signals={[(result.symbol, result.signal_ids) for result in results]}"
         )
         assert len(trades) == 5, diagnostic
         assert sum("DAILY_TRADE_LIMIT" in reason for reason in rejection_reasons) == 1, diagnostic
