@@ -135,7 +135,7 @@ Documentation/report commit: `db788aded268418a42b80645a7bb9b154800e92c`.
 - Evidence-interface offline boundary audit: PASS (0 findings).
 - Targeted mutation probes: 19/21 detected (2 pre-existing INVALID_MUTATION probes: R04_evidence_id_uniqueness, R04_capture_id_uniqueness — identically non-KILLED in baseline, not code defects).
 
-The tests cover public caller-clock rejection, missing authority, no-write behavior on clock failure, one-sample consistency through persistence, Chrony/NTS status parsing, source allowlisting, NTS authentication state, offset/dispersion bounds, wall/monotonic discontinuities, fault latching, explicit recovery, recovery-permit clock failure, durable clock provenance persistence, migration integrity (tampered legacy DB rejection), crash-safe migration (7 fault-injection points), and schema constraint verification.
+The tests cover public caller-clock rejection, missing authority, no-write behavior on clock failure, one-sample consistency through persistence, Chrony/NTS status parsing, source allowlisting, strict AEAD/key-length and cookie/NAK/attempt checks, missing/duplicate/truncated authdata rows, selected-source row truncation, documented LastRx units, wall/monotonic discontinuities, fault latching, explicit recovery, concurrent sample/recovery serialization, the same-process mutable-authority trust-boundary limitation, recovery-permit clock failure, durable clock provenance persistence, migration integrity (tampered legacy DB rejection), crash-safe migration (7 fault-injection points), and schema constraint verification.
 
 The run is offline synthetic verification only.
 
