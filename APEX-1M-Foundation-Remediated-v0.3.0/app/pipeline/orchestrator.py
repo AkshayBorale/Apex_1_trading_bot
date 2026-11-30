@@ -433,7 +433,14 @@ class PipelineOrchestrator:
             approval = self._build_approval(
                 signal, entry_equity, run_id, approved_at=entry_time,
             )
-            portfolio_approvals[signal.signal_id] = approval
+            # Validate before registering: only genuine RiskApproval objects
+            # are recorded in portfolio_approvals. Invalid factory returns
+            # are still returned to the simulator (which rejects them with
+            # the appropriate rejection code) but never registered, so result
+            # construction cannot crash on approval.signal_id for an
+            # unregistered/invalid entry.
+            if isinstance(approval, RiskApproval):
+                portfolio_approvals[signal.signal_id] = approval
             return approval
 
         # Single shared simulation run: one risk ledger across all symbols.

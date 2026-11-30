@@ -355,3 +355,73 @@ def test_real_approval_builder_failure_is_classified_in_single_symbol_flow(monke
         in reason
         for reason in result.rejection_reasons
     )
+
+
+def test_invalid_factory_return_none_is_rejected_without_trade(monkeypatch):
+    """A factory returning None fails closed for each signal without a crash."""
+    first_eval = BASE_TIME + timedelta(hours=1)
+    symbol_times = {
+        "XAUUSD": first_eval,
+        "BTCUSD": first_eval + timedelta(minutes=80),
+    }
+    market_engine, _, _ = make_multi_symbol_trend_engine(
+        symbol_times,
+        base_prices={symbol: Decimal("2000") for symbol in symbol_times},
+        resolutions={symbol: "win" for symbol in symbol_times},
+    )
+    simulation = TradeSimulationEngine()
+    config = make_multi_symbol_pipeline_config(tuple(symbol_times))
+    orchestrator = PipelineOrchestrator(
+        market_engine, StrategyEngine(), simulation, config, market_engine.clock,
+    )
+    monkeypatch.setattr(orchestrator, "_build_approval",
+                        lambda *args, **kwargs: None)
+
+    results = orchestrator.run_portfolio(symbol_times)
+
+    assert len(results) == 2
+    assert all(result.state is PipelineState.APPROVAL_REJECTED for result in results)
+    assert all(result.trade_outcomes == () for result in results)
+
+
+def test_factory_return_non_risk_approval_object_is_rejected(monkeypatch):
+    """A factory returning a non-RiskApproval object fails closed without a crash.
+
+    Even an object that happens to expose a signal_id attribute must not be
+    registered in portfolio_approvals or reached by result construction.
+    """
+    first_eval = BASE_TIME + timedelta(hours=1)
+    symbol_times = {
+        "XAUUSD": first_eval,
+        "BTCUSD": first_eval + timedelta(minutes=80),
+    }
+    market_engine, _, _ = make_multi_symbol_trend_engine(
+        symbol_times,
+        base_prices={symbol: Decimal("2000") for symbol in symbol_times},
+        resolutions={symbol: "win" for symbol in symbol_times},
+    )
+    simulation = TradeSimulationEngine()
+    config = make_multi_symbol_pipeline_config(tuple(symbol_times))
+    orchestrator = PipelineOrchestrator(
+        market_engine, StrategyEngine(), simulation, config, market_engine.clock,
+    )
+
+    class NotARiskApproval:
+        def __init__(self):
+            self.signal_id = "some-id"
+
+    monkeypatch.setattr(
+        orchestrator, "_build_approval",
+        lambda *args, **kwargs: NotARiskApproval(),
+    )
+
+    results = orchestrator.run_portfolio(symbol_times)
+
+    assert len(results) == 2
+    assert all(result.state is PipelineState.APPROVAL_REJECTED for result in results)
+    assert all(result.trade_outcomes == () for result in results)
+    assert all(
+        any("approval factory did not return a RiskApproval" in reason
+            for reason in result.rejection_reasons)
+        for result in results
+    )
