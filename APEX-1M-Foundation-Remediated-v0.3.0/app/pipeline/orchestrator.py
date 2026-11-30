@@ -103,16 +103,23 @@ def build_market_data_engine(
     """
     from ..market_data.clock import ReplayClock
 
+    if not isinstance(clock, ReplayClock):
+        raise ValueError("build_market_data_engine requires an explicit ReplayClock")
+
     engine = MarketDataEngine(config, clock=clock)
     if metadata_by_symbol:
         for meta in metadata_by_symbol.values():
             engine.set_metadata(meta)
     ticks = list(provider.ticks())
     for tick in ticks:
-        engine.ingest_replay_tick(tick, tick.source_timestamp)
+        # Replay time is owned by the injected virtual clock. Advance it
+        # monotonically before each observation, then use that same authority
+        # for ingestion. A late/out-of-order record cannot rewind the clock;
+        # the engine's per-stream ordering checks remain authoritative.
+        clock.set(max(clock.now(), require_utc(tick.source_timestamp)))
+        engine.ingest_replay_tick(tick, clock.now())
     if ticks:
-        end_time = max(tick.source_timestamp for tick in ticks)
-        engine.complete_replay_candles(end_time)
+        engine.complete_replay_candles(clock.now())
     return engine
 
 
