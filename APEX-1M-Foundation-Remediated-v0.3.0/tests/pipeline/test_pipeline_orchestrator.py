@@ -8,6 +8,8 @@ rejections fail-closed, and produces deterministic results.
 from __future__ import annotations
 
 from datetime import timedelta
+from dataclasses import replace
+from decimal import Decimal
 
 import pytest
 
@@ -28,6 +30,8 @@ from .conftest import (
     make_pipeline_config,
     make_signal,
     make_trend_market_data_engine,
+    make_multi_symbol_trend_engine,
+    make_multi_symbol_pipeline_config,
     run_simulation_direct,
 )
 
@@ -100,6 +104,32 @@ class TestFullWiringSimulated:
 
 
 class TestRejectionHandling:
+    def test_portfolio_preserves_valid_no_trade_outcome(self):
+        orch, _ = make_orchestrator()
+        results = orch.run_portfolio({"XAUUSD": EVAL_TIME})
+
+        assert len(results) == 1
+        assert results[0].state == PipelineState.NO_TRADE
+        assert results[0].market_data_status == "VALID"
+        assert results[0].trade_outcomes == ()
+        assert results[0].rejection_reasons
+
+    def test_portfolio_preserves_market_data_rejection(self, monkeypatch):
+        orch, _ = make_orchestrator()
+
+        def reject_snapshot(engine, symbol, evaluation_time, run_id):
+            raise MarketDataRejectionError(
+                "injected unhealthy snapshot",
+                stage="DATA_VALIDATED", symbol=symbol, run_id=run_id,
+            )
+
+        monkeypatch.setattr(orch, "_get_snapshot", reject_snapshot)
+        results = orch.run_portfolio({"XAUUSD": EVAL_TIME})
+
+        assert len(results) == 1
+        assert results[0].state == PipelineState.DATA_REJECTED
+        assert "injected unhealthy snapshot" in results[0].rejection_reasons[0]
+
     def test_invalid_symbol_returns_data_rejected_result(self):
         # run() fails closed by returning a result, never raising into a false
         # success, and never submitting downstream after an upstream failure.
@@ -148,6 +178,34 @@ class TestOrchestrateSymbolConvenience:
         assert result.symbol == "XAUUSD"
         assert result.run_mode == "SHADOW_SIM"
         assert result.state in (PipelineState.NO_TRADE, PipelineState.SIMULATION_COMPLETED)
+
+
+class TestSimulationRejectionClassification:
+    def test_single_symbol_equity_mismatch_is_not_reported_as_completed(self, monkeypatch):
+        engine, eval_time = make_trend_market_data_engine()
+        config = make_pipeline_config("XAUUSD")
+        simulation = TradeSimulationEngine(SimulationConfig())
+        orchestrator = PipelineOrchestrator(
+            engine, StrategyEngine(), simulation, config, engine.clock,
+        )
+        original_builder = orchestrator._build_approval
+
+        def issue_mismatched_equity(signal, equity, run_id, approved_at=None):
+            approval = original_builder(
+                signal, equity, run_id, approved_at=approved_at,
+            )
+            return replace(approval, equity=equity + Decimal("1"))
+
+        monkeypatch.setattr(orchestrator, "_build_approval", issue_mismatched_equity)
+        result = orchestrator.run("XAUUSD", eval_time)
+
+        assert result.state == PipelineState.APPROVAL_REJECTED
+        assert result.simulation_result is not None
+        assert result.trade_outcomes == ()
+        assert any(
+            "RISK_APPROVAL_EQUITY_MISMATCH" in reason
+            for reason in result.rejection_reasons
+        )
 
 
 class TestPositiveEndToEnd:
