@@ -89,10 +89,11 @@ def build_market_data_engine(
 ) -> MarketDataEngine:
     """Build a `MarketDataEngine` and ingest all ticks from `provider`.
 
-    `provider` must expose `.ticks() -> Iterable[MarketTick]`.  Ticks are
-    ingested against their own source timestamps (replay mode), then candles
-    are completed up to the provider's latest tick time.  Deterministic: the
-    same provider/seed always yields the same engine state.
+    `provider` must expose `.ticks() -> Iterable[MarketTick]`. `clock` must
+    be a `ReplayClock`; it advances monotonically to each record's source time
+    and is the reference passed to replay ingestion. Candles are completed at
+    the final virtual replay time. Deterministic: the same provider/seed and
+    initial replay time yield the same engine state.
 
     If `metadata_by_symbol` is supplied, each `SymbolMetadata` is registered
     before ingestion so tick/candle prices validate against it (needed for a
