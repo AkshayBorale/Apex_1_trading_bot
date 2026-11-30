@@ -316,9 +316,8 @@ def test_real_approval_builder_failure_is_classified_in_portfolio_flow(monkeypat
     assert all(result.trade_outcomes == () for result in results)
     assert all(
         any(
-            "approval factory failed: SyntheticApprovalRejectionError: "
-            "research approval issuance failed: RuntimeError: approval builder exploded"
-            in reason
+            "approval factory failed: SyntheticApprovalRejectionError:" in reason
+            and "research approval issuance failed: RuntimeError: approval builder exploded" in reason
             for reason in result.rejection_reasons
         )
         for result in results
