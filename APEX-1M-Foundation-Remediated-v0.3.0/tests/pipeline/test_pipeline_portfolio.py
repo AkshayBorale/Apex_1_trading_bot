@@ -241,8 +241,8 @@ class TestRunPortfolio:
         provider_b = SyntheticMarketDataProvider(seed=43, scenario="trending",
                                                  symbol="BTCUSD", start=BASE_TIME, count=1200)
         engine = build_market_data_engine(config, provider_x, ReplayClock(BASE_TIME),
-                                          metadata_by_symbol={"XAUUSD": meta_x, "BTCUSD": meta_b},
-                                          start=BASE_TIME)
+                                          start=BASE_TIME, end=BASE_TIME + timedelta(seconds=1200),
+                                          metadata_by_symbol={"XAUUSD": meta_x, "BTCUSD": meta_b})
 
         # 1200 ticks = 20 min -> insufficient history -> NO_TRADE for both, so
         # run_portfolio returns rejected results without error.
