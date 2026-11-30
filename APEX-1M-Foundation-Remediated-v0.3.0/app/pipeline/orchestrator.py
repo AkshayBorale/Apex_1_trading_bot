@@ -309,13 +309,6 @@ class PipelineOrchestrator:
         if not symbol_times:
             return tuple()
 
-        for symbol in symbol_times:
-            if symbol not in self.config.symbols:
-                raise MarketDataRejectionError(
-                    f"symbol {symbol!r} is not in configured pipeline symbols",
-                    stage="DATA_VALIDATED", symbol=symbol, run_id="<portfolio>",
-                )
-
         validate_execution_mode(self.config.execution_mode,
                                 stage="portfolio_construct", symbol="<portfolio>",
                                 run_id="<portfolio>")
@@ -340,6 +333,17 @@ class PipelineOrchestrator:
         # Every early exit is retained as a typed per-symbol outcome; a symbol
         # is never silently dropped or rewritten as a generic data rejection.
         for symbol, evaluation_time in symbol_times.items():
+            if symbol not in self.config.symbols:
+                exc = MarketDataRejectionError(
+                    f"symbol {symbol!r} is not in configured pipeline symbols",
+                    stage="DATA_VALIDATED", symbol=symbol, run_id=run_id,
+                )
+                preflight_results[symbol] = self._failed_result(
+                    run_id, symbol, exc.stage, symbol, exc,
+                    initial_equity, cost_schedule,
+                )
+                continue
+
             try:
                 snapshot = self._get_snapshot(engine, symbol, evaluation_time, run_id)
             except MarketDataRejectionError as exc:
@@ -349,7 +353,20 @@ class PipelineOrchestrator:
                 )
                 continue
 
-            scan = self.strategy_engine.evaluate_engine_snapshot(engine, snapshot)
+            try:
+                scan = self.strategy_engine.evaluate_engine_snapshot(engine, snapshot)
+            except Exception as cause:
+                exc = StrategyRejectionError(
+                    f"strategy evaluation failed: {type(cause).__name__}: {cause}",
+                    stage="STRATEGY_EVALUATED", symbol=symbol, run_id=run_id,
+                    cause=cause,
+                )
+                preflight_results[symbol] = self._failed_result(
+                    run_id, symbol, exc.stage, symbol, exc,
+                    initial_equity, cost_schedule,
+                )
+                continue
+
             if scan.no_trade:
                 reason = "; ".join(str(item) for item in scan.no_trade_reasons) or "no trade"
                 exc = NoTradeDecision(

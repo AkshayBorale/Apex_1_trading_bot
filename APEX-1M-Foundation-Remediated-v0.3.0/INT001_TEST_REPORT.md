@@ -145,12 +145,24 @@ GitHub Actions run #192 succeeded on PR head `5ae86cf65b7c91fd1ec579d84f29da04c7
 
 Run: https://github.com/AkshayBorale/Apex_1_trading_bot/actions/runs/46474490074
 
-## 11. R6 validation status
+## 11. R6 exact-head verification — PR #7
 
-R6 adds regression tests for:
-- Preserving `NO_TRADE` in portfolio mode.
-- Preserving `DATA_REJECTED` when portfolio snapshot acquisition fails.
-- Keeping an eligible symbol's successful simulation when another symbol returns `NO_TRADE`.
-- Reporting a single-symbol equity-mismatch rejection as `APPROVAL_REJECTED`, not `SIMULATION_COMPLETED`.
+GitHub Actions run #193 succeeded on exact PR head `7c3b05ca7ee87e07565e2e4983531c2ec4ca37ed`:
+- Canonical application suite: **799 passed, 1 skipped**.
+- Evidence-interface v1.0.1 suite: **134 passed**.
+- Application compilation: PASS.
+- Application static offline-boundary audit: PASS (86 modules parsed).
+- Evidence-interface offline-boundary audit: PASS (0 findings).
+- Mutation checks: **21/21** targeted mutations detected.
+- Release-candidate job: SKIPPED.
+- Independent read-only adversarial review: **APPROVE WITH NON-BLOCKING COMMENTS**, no blocking findings.
 
-R6 CI is pending. No R6 test count or pass result is claimed in this report until GitHub Actions completes on the exact PR head.
+PR #7 merged at `8bec48f3d27bc4907d5058df915ab99021e34f7f`. Run: https://github.com/AkshayBorale/Apex_1_trading_bot/actions/runs/46478995477
+
+## 12. R7 validation status
+
+R7 adds regressions for:
+- An unconfigured symbol returning a per-symbol `DATA_REJECTED` result without aborting an eligible sibling.
+- A strategy-evaluation exception returning a per-symbol `STRATEGY_EVALUATED` result without aborting an eligible sibling.
+
+R7 independent Hermes review of pre-correction head `00c3220c81b1f4f6efb79d03961a306e3c1e75f6` found one stale integration test expecting the prior exception behaviour. The test was aligned with the R7 per-symbol `DATA_REJECTED` contract in commit `0ef7e024f0f70bfb3de2e024bec43fe6e43c937f`; it now also asserts that the valid XAUUSD sibling completes with a trade and that requested result order is preserved. Hermes' pre-correction evidence: 19 focused orchestrator tests passed; pipeline suite 60 passed, 1 failed, 1 skipped; full application suite 800 passed, 1 failed, 1 skipped; compileall and static audit passed. These results apply only to the pre-correction SHA. Corrected exact-head CI and independent re-review are pending; no corrected-head pass count or acceptance is claimed.

@@ -154,7 +154,7 @@ class TestRunPortfolioReal:
         assert exec1 == exec2
 
     def test_unconfigured_symbol_fails_closed(self):
-        """Symbol not in PipelineConfig.symbols raises MarketDataRejectionError."""
+        """An unconfigured symbol is rejected without suppressing valid siblings."""
         eval_time = BASE_TIME + timedelta(minutes=120)
         symbol_times = {"XAUUSD": eval_time, "UNKNOWN": eval_time}
         engine, _, _ = make_multi_symbol_trend_engine(
@@ -167,9 +167,17 @@ class TestRunPortfolioReal:
             engine, StrategyEngine(), TradeSimulationEngine(), config, engine.clock,
         )
 
-        with pytest.raises(Exception) as exc_info:
-            orch.run_portfolio(symbol_times)
-        assert "not in configured pipeline symbols" in str(exc_info.value)
+        results = orch.run_portfolio(symbol_times)
+
+        assert tuple(result.symbol for result in results) == tuple(symbol_times)
+        by_symbol = {result.symbol: result for result in results}
+        assert by_symbol["UNKNOWN"].state == PipelineState.DATA_REJECTED
+        assert "not in configured pipeline symbols" in (
+            by_symbol["UNKNOWN"].rejection_reasons[0]
+        )
+        assert by_symbol["UNKNOWN"].trade_outcomes == ()
+        assert by_symbol["XAUUSD"].state == PipelineState.SIMULATION_COMPLETED
+        assert by_symbol["XAUUSD"].trade_outcomes
 
     def test_report_reflects_shared_simulation(self):
         """Portfolio results share run_id and report from shared simulation."""
