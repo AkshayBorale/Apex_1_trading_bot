@@ -110,3 +110,21 @@ See `INT001_DATABASE_ISOLATION_REPORT.md` for runtime DB-isolation evidence acro
 ## 8. Conclusion
 
 All 786 application and pipeline tests pass with 1 legitimate skip; 0 failures. The INT-001 pipeline suite (39 tests + 7 portfolio verification = 46 tests) passes in full, including the new positive end-to-end and portfolio risk tests. Evidence supports promotion to review; acceptance pending project lead review.
+
+
+---
+
+## 9. R4 post-merge verification — PR #4
+
+The figures above describe the earlier R2 test run and are retained as historical evidence. The later R4 implementation was validated by GitHub Actions run #175 on PR #4 head `01b52583c5c739597cae7d95c2e5fdc8cc33d303`:
+
+- Canonical application suite: **793 passed, 1 skipped**.
+- Evidence-interface v1.0.1 suite: **134 passed**.
+- `python -m compileall -q app tests tools`: PASS.
+- `python tools/static_audit.py`: PASS (86 application modules parsed; offline boundary and migration call graph clean).
+- Mutation checks: **21/21 targeted mutations detected**.
+- Offline-tests job: SUCCESS; release-candidate job: SKIPPED.
+
+The new engine-owned approval regression tests verify that sequential approvals receive the actual engine entry timestamp/equity, a prior realised trade changes the next approval's equity, factory failures are isolated to the affected signal, stale signals do not invoke the factory, invalid factory outputs are rejected, and factory-issued approvals cannot use `OPERATIONAL_FOUNDATION` origin. See `INT001_REMEDIATION_ROUND4_REPORT.md`.
+
+[Run #175](https://github.com/AkshayBorale/Apex_1_trading_bot/actions/runs/46451914806)
