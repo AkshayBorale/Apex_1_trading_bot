@@ -480,7 +480,8 @@ class PipelineOrchestrator:
                               RejectionCode.DAILY_DRAWDOWN_LOCK,
                               RejectionCode.LOSS_STREAK_COOLDOWN):
                     state = PipelineState.STRATEGY_EVALUATED
-                elif code in (RejectionCode.RISK_APPROVAL_MISMATCH,
+                elif code in (RejectionCode.RISK_APPROVAL_UNAVAILABLE,
+                              RejectionCode.RISK_APPROVAL_MISMATCH,
                               RejectionCode.STALE_RISK_APPROVAL,
                               RejectionCode.RISK_APPROVAL_EQUITY_MISMATCH,
                               RejectionCode.RISK_EXCEEDS_LIMIT,
