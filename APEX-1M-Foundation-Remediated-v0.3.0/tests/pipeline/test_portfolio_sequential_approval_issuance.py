@@ -77,3 +77,37 @@ def test_portfolio_approvals_are_issued_by_engine_at_actual_entry_equity():
     assert first_trade.exit_time is not None
     assert first_trade.exit_time <= ordered[1][1]
     assert second_issue_equity == Decimal("10000.00") + first_trade.net_pnl
+
+
+def test_portfolio_approval_factory_failure_rejects_signal_without_aborting_run(monkeypatch):
+    """A synthetic approval failure is visible and isolated to its signal."""
+    first_eval = BASE_TIME + timedelta(hours=1)
+    symbol_times = {
+        "XAUUSD": first_eval,
+        "BTCUSD": first_eval + timedelta(minutes=80),
+    }
+    market_engine, _, _ = make_multi_symbol_trend_engine(
+        symbol_times,
+        base_prices={symbol: Decimal("2000") for symbol in symbol_times},
+        resolutions={symbol: "win" for symbol in symbol_times},
+    )
+    simulation = TradeSimulationEngine()
+    config = make_multi_symbol_pipeline_config(tuple(symbol_times))
+    orchestrator = PipelineOrchestrator(
+        market_engine, StrategyEngine(), simulation, config, market_engine.clock,
+    )
+
+    def fail_approval(*args, **kwargs):
+        raise RuntimeError("synthetic approval construction failed")
+
+    monkeypatch.setattr(orchestrator, "_build_approval", fail_approval)
+    results = orchestrator.run_portfolio(symbol_times)
+
+    assert len(results) == 2
+    assert all(result.state is PipelineState.APPROVAL_REJECTED for result in results)
+    assert all(result.trade_outcomes == () for result in results)
+    assert all(
+        any("approval factory failed: RuntimeError: synthetic approval construction failed"
+            in reason for reason in result.rejection_reasons)
+        for result in results
+    )
