@@ -1,3 +1,5 @@
+> **Historical report notice (2026-11-30):** This document records the R3 pre-computed equity-trajectory approach. That approach was superseded by PR #4 (R4), which removed the duplicate projection and moved sequential approval timing/equity ownership into `TradeSimulationEngine`. Do not use the R3 algorithm below as the current implementation description. See `INT001_REMEDIATION_ROUND4_REPORT.md` for the current design and CI evidence.
+
 # INT-001 Remediation Round 3 — Final Report
 
 **Branch:** `remediation/int001-r3-sequential-risk-verification`  
