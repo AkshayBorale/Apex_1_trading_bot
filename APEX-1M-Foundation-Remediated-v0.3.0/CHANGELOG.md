@@ -1,11 +1,19 @@
-## INT-001 R7 — portfolio per-symbol fault isolation — 2026-11-30 (in progress)
+## INT-001 R7 — portfolio per-symbol fault isolation — 2026-11-30 (merged)
+
+- Merged PR #8 at `330d08a8d030d4e4ea26f0036bf3154df25bd4c2`; exact reviewed PR head: `dbbfc6087724a5866b90fd186335cb850990edfc`.
+- Corrected-head GitHub Actions run #197 succeeded: application suite **801 passed, 1 skipped**; evidence-interface v1.0.1 suite **134 passed**; compilation and both offline-boundary audits passed; **21/21** mutation probes detected. Release-candidate job skipped.
+- Independent Hermes read-only re-review of the exact corrected head: **APPROVE WITH NON-BLOCKING COMMENTS**. B-1 resolved; one non-blocking observation notes the broad strategy-evaluation exception boundary.
+- PR #8 is merged. The CI evidence above is for the exact PR head; a separate post-merge workflow run on the merge commit is **not verified**.
+- SHADOW_SIM/offline-only remains unchanged. G1 remains BLOCKED; Phase 2.3 remains NOT AUTHORIZED. Final INT-001 acceptance and strategy/demo validation remain pending.
+
+## INT-001 R7 — portfolio per-symbol fault isolation — 2026-11-30 (merged; historical detail)
 
 - Read-only audit found that `run_portfolio()` raised before result assembly for an unconfigured symbol, contradicting its documented one-result-per-requested-symbol contract.
 - Read-only audit also found that an exception from `StrategyEngine.evaluate_engine_snapshot()` escaped the per-symbol loop and aborted the entire portfolio.
 - Move unconfigured-symbol rejection into per-symbol preflight and preserve it as `DATA_REJECTED`.
 - Convert strategy-evaluation exceptions into explicit per-symbol `STRATEGY_EVALUATED` rejection results while allowing eligible siblings to continue.
 - Add regressions for both cases. Hermes read-only review found a stale legacy test still expecting an exception; updated it to assert per-symbol `DATA_REJECTED`, no trades for the invalid symbol, preserved result order and successful XAUUSD sibling. Correction commit: `0ef7e024f0f70bfb3de2e024bec43fe6e43c937f`.
-- Hermes' pre-correction run: 19 focused orchestrator tests passed; pipeline 60 passed / 1 failed / 1 skipped; full application 800 passed / 1 failed / 1 skipped; compileall and static audit passed. Corrected-head CI and independent re-review pending.
+- Hermes' pre-correction run: 19 focused orchestrator tests passed; pipeline 60 passed / 1 failed / 1 skipped; full application 800 passed / 1 failed / 1 skipped; compileall and static audit passed. At that pre-correction stage, corrected-head CI and independent re-review were still pending; both were subsequently completed successfully as recorded above.
 
 ## INT-001 R6 — terminal outcome classification — 2026-11-30 (merged)
 
