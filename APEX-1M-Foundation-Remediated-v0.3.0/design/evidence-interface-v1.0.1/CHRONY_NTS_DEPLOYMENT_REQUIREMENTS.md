@@ -31,7 +31,7 @@ Acceptance requirements:
 4. `authdata` for that same selected source reports `Mode NTS` and a documented AEAD algorithm/key pairing: Type 15 with KLen 256, or Type 30 with KLen 128. Require `Cook >= 8`, `CLen > 0`, `NAK = 0`, and `Atmp` in the range 0–1; Chrony documents values above 1 as a problem. Require a parseable non-negative `Last` age. Chrony documents `KeyID` as starting at zero on the first successful NTS-KE exchange, so zero is valid when the other authentication fields are healthy.
 5. The exact source hostnames are copied from the active host configuration and reviewed; do not infer the allowlist solely from the Ubuntu release default.
 
-Ubuntu's guide documents the NTS check: selected source from `chronyc -N sources`, then `chronyc -N authdata`. Require NTS mode, positive algorithm/key length, active cookie state, and no NAK. Chrony's manual defines KeyID as starting at zero for the first successful NTS-KE exchange, so KeyID zero is valid when the remaining fields are healthy.
+Ubuntu's guide documents the NTS check: selected source from `chronyc -N sources`, then `chronyc -N authdata`. Require NTS mode, a documented AEAD Type/key-length pair (15/256 or 30/128), at least eight cookies, positive cookie length, zero NAKs, and Atmp in the range 0–1. Require a parseable non-negative Last age. Chrony's manual defines KeyID as starting at zero for the first successful NTS-KE exchange, so KeyID zero is valid when the remaining fields are healthy.
 
 ## Read-only command access for the APEX service
 
