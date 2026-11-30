@@ -111,3 +111,93 @@ def test_portfolio_approval_factory_failure_rejects_signal_without_aborting_run(
             in reason for reason in result.rejection_reasons)
         for result in results
     )
+
+
+
+def test_portfolio_later_approval_uses_reduced_equity_after_prior_loss():
+    """A prior losing trade reduces the equity snapshot for the next approval."""
+    first_eval = BASE_TIME + timedelta(hours=1)
+    symbol_times = {
+        "XAUUSD": first_eval,
+        "BTCUSD": first_eval + timedelta(minutes=80),
+    }
+    market_engine, _, _ = make_multi_symbol_trend_engine(
+        symbol_times,
+        base_prices={symbol: Decimal("2000") for symbol in symbol_times},
+        resolutions={"XAUUSD": "loss", "BTCUSD": "win"},
+    )
+    simulation = CapturingSimulationEngine()
+    config = make_multi_symbol_pipeline_config(tuple(symbol_times))
+    orchestrator = PipelineOrchestrator(
+        market_engine, StrategyEngine(), simulation, config, market_engine.clock,
+    )
+
+    results = orchestrator.run_portfolio(symbol_times)
+
+    assert all(result.state is PipelineState.SIMULATION_COMPLETED for result in results)
+    trades_by_signal = {
+        trade.signal_id: trade
+        for trade in results[0].simulation_result.trades
+    }
+    ordered = sorted(simulation.issued, key=lambda item: item[1])
+    first_trade = trades_by_signal[ordered[0][0]]
+    assert first_trade.net_pnl < 0
+    assert first_trade.exit_time is not None
+    assert first_trade.exit_time <= ordered[1][1]
+    assert ordered[1][2] == Decimal("10000.00") + first_trade.net_pnl
+
+
+def test_factory_is_not_called_for_signal_rejected_by_position_gate():
+    """Portfolio gates run before synthetic approval materialization."""
+    evaluation_time = BASE_TIME + timedelta(hours=1)
+    symbol_times = {"XAUUSD": evaluation_time, "BTCUSD": evaluation_time}
+    market_engine, _, _ = make_multi_symbol_trend_engine(
+        symbol_times,
+        base_prices={symbol: Decimal("2000") for symbol in symbol_times},
+        resolutions={symbol: "win" for symbol in symbol_times},
+    )
+    simulation = CapturingSimulationEngine()
+    config = make_multi_symbol_pipeline_config(tuple(symbol_times))
+    orchestrator = PipelineOrchestrator(
+        market_engine, StrategyEngine(), simulation, config, market_engine.clock,
+    )
+
+    results = orchestrator.run_portfolio(symbol_times)
+
+    assert sum(len(result.trade_outcomes) for result in results) == 1
+    assert len(simulation.issued) == 1
+    rejected = [result for result in results if result.trade_outcomes == ()]
+    assert len(rejected) == 1
+    assert any("POSITION_ALREADY_OPEN" in reason
+               for reason in rejected[0].rejection_reasons)
+
+
+def test_invalid_factory_return_is_rejected_without_trade(monkeypatch):
+    """A factory returning an invalid object fails closed for each signal."""
+    first_eval = BASE_TIME + timedelta(hours=1)
+    symbol_times = {
+        "XAUUSD": first_eval,
+        "BTCUSD": first_eval + timedelta(minutes=80),
+    }
+    market_engine, _, _ = make_multi_symbol_trend_engine(
+        symbol_times,
+        base_prices={symbol: Decimal("2000") for symbol in symbol_times},
+        resolutions={symbol: "win" for symbol in symbol_times},
+    )
+    simulation = TradeSimulationEngine()
+    config = make_multi_symbol_pipeline_config(tuple(symbol_times))
+    orchestrator = PipelineOrchestrator(
+        market_engine, StrategyEngine(), simulation, config, market_engine.clock,
+    )
+    monkeypatch.setattr(orchestrator, "_build_approval", lambda *args, **kwargs: object())
+
+    results = orchestrator.run_portfolio(symbol_times)
+
+    assert len(results) == 2
+    assert all(result.state is PipelineState.APPROVAL_REJECTED for result in results)
+    assert all(result.trade_outcomes == () for result in results)
+    assert all(
+        any("approval factory did not return a RiskApproval" in reason
+            for reason in result.rejection_reasons)
+        for result in results
+    )
