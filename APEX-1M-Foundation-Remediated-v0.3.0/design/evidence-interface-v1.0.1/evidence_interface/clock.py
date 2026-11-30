@@ -60,18 +60,22 @@ def _duration_seconds(value: str) -> float:
     amount = float(match.group(1))
     unit = match.group(2)
     scale = {"": 1.0, "s": 1.0, "m": 60.0, "h": 3600.0, "d": 86400.0, "y": 31536000.0}[unit]
-    return amount * scale
+    seconds = amount * scale
+    if not math.isfinite(seconds):
+        raise ClockFault("CHRONY_INVALID_SOURCE_AGE")
+    return seconds
 
 
 def _selected_source(sources_output: str, approved_sources: frozenset[str], max_age: float) -> tuple[str, float]:
     selected = []
     for line in sources_output.splitlines():
         parts = line.split()
-        if len(parts) < 6 or not parts[0].startswith("^"):
+        if not parts or parts[0] != "^*":
             continue
-        state = parts[0]
-        if state != "^*":
-            continue
+        # A selected row that cannot be parsed is not equivalent to no row:
+        # accepting another row must not hide malformed selected-source data.
+        if len(parts) < 6:
+            raise ClockFault("CHRONY_INVALID_SELECTED_SOURCE")
         source = parts[1]
         try:
             reach = int(parts[4], 8)
@@ -89,24 +93,34 @@ def _selected_source(sources_output: str, approved_sources: frozenset[str], max_
 
 
 def _require_nts(authdata_output: str, selected_source: str) -> None:
-    for line in authdata_output.splitlines():
-        parts = line.split()
-        if len(parts) < 10 or parts[0] != selected_source:
-            continue
-        try:
-            key_id, algorithm, key_length = int(parts[2]), int(parts[3]), int(parts[4])
-            last_key_age = _duration_seconds(parts[5])
-            attempts, naks, cookies, cookie_length = map(int, parts[6:10])
-        except ValueError:
-            break
-        # Chrony KeyID starts at zero on the first successful NTS-KE exchange.
-        # Require active AEAD/key material and usable cookies; reject NAK state.
-        if (parts[1] == "NTS" and key_id >= 0 and algorithm > 0 and key_length > 0
-                and last_key_age >= 0 and attempts <= 1 and naks == 0
-                and cookies > 0 and cookie_length > 0):
-            return
-        break
-    raise ClockFault("CHRONY_SELECTED_SOURCE_NOT_NTS_AUTHENTICATED")
+    # Require exactly one parseable authdata row for the selected source. A
+    # duplicate or truncated row is ambiguous and must fail closed.
+    matching = [
+        line.split() for line in authdata_output.splitlines()
+        if line.split() and line.split()[0] == selected_source
+    ]
+    if len(matching) != 1 or len(matching[0]) < 10:
+        raise ClockFault("CHRONY_SELECTED_SOURCE_NOT_NTS_AUTHENTICATED")
+    parts = matching[0]
+    try:
+        key_id, algorithm, key_length = int(parts[2]), int(parts[3]), int(parts[4])
+        last_key_age = _duration_seconds(parts[5])
+        attempts, naks, cookies, cookie_length = map(int, parts[6:10])
+    except (ValueError, OverflowError):
+        raise ClockFault("CHRONY_SELECTED_SOURCE_NOT_NTS_AUTHENTICATED")
+
+    # Chrony documents NTS AEAD identifiers 15 (AES-SIV-CMAC-256) and
+    # 30 (AES-128-GCM-SIV), with corresponding 256-bit and 128-bit keys.
+    # KeyID starts at zero after the first successful NTS-KE exchange.
+    # Atmp > 1 indicates a problem; Cook < 8 indicates a cookie problem.
+    expected_key_lengths = {15: 256, 30: 128}
+    if (parts[1] != "NTS" or key_id < 0
+            or algorithm not in expected_key_lengths
+            or key_length != expected_key_lengths[algorithm]
+            or not math.isfinite(last_key_age) or last_key_age < 0
+            or not 0 <= attempts <= 1 or naks != 0
+            or cookies < 8 or cookie_length <= 0):
+        raise ClockFault("CHRONY_SELECTED_SOURCE_NOT_NTS_AUTHENTICATED")
 
 
 class ChronyNTSClock:
