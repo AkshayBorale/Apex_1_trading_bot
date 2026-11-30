@@ -8,14 +8,11 @@ from .conftest import make_pipeline_config
 
 def test_pipeline_requires_mid_price_basis():
     config = make_pipeline_config()
-    incompatible = replace(
-        config,
-        market_data_config=replace(config.market_data_config, price_basis="BID"),
-    )
     with pytest.raises(ValueError, match="MID price basis"):
-        # dataclasses.replace validates during construction; this line is
-        # intentionally unreachable when validation is correctly enforced.
-        incompatible
+        replace(
+            config,
+            market_data_config=replace(config.market_data_config, price_basis="BID"),
+        )
 
 
 def test_pipeline_requires_m5_history():
