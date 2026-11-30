@@ -109,5 +109,5 @@ Before accepting F-7 for the target deployment:
 3. Integrate `install_host_clock_from_environment()` into the trusted service startup before any validation/recovery API is used.
 4. Verify no public path accepts caller-supplied time or clock providers; preserve the one-sample validation/persistence flow.
 5. Keep no-write assertions for clock faults and replay/checkpoint/anchor integrity.
-6. Obtain Claude's independent security review and resolve findings.
+6. Obtain an independent security review (Hermes or Claude) and resolve findings.
 7. Run exact-HEAD CI and record the deployment-specific verification evidence.
