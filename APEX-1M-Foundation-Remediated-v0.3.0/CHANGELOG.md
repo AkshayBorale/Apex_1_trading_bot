@@ -13,7 +13,7 @@
 - Move unconfigured-symbol rejection into per-symbol preflight and preserve it as `DATA_REJECTED`.
 - Convert strategy-evaluation exceptions into explicit per-symbol `STRATEGY_EVALUATED` rejection results while allowing eligible siblings to continue.
 - Add regressions for both cases. Hermes read-only review found a stale legacy test still expecting an exception; updated it to assert per-symbol `DATA_REJECTED`, no trades for the invalid symbol, preserved result order and successful XAUUSD sibling. Correction commit: `0ef7e024f0f70bfb3de2e024bec43fe6e43c937f`.
-- Hermes' pre-correction run: 19 focused orchestrator tests passed; pipeline 60 passed / 1 failed / 1 skipped; full application 800 passed / 1 failed / 1 skipped; compileall and static audit passed. Corrected-head CI and independent re-review pending.
+- Hermes' pre-correction run: 19 focused orchestrator tests passed; pipeline 60 passed / 1 failed / 1 skipped; full application 800 passed / 1 failed / 1 skipped; compileall and static audit passed. At that pre-correction stage, corrected-head CI and independent re-review were still pending; both were subsequently completed successfully as recorded above.
 
 ## INT-001 R6 — terminal outcome classification — 2026-11-30 (merged)
 
