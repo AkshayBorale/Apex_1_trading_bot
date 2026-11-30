@@ -115,7 +115,7 @@ At the time of the earlier report, PR #1 and PR #3 were open drafts. Current sta
 
 ## 9. Acceptance
 
-Implementation complete. Acceptance remains pending project lead review; independent review required (user does not self-declare acceptance). `PR #1` and `PR #3` remain open, draft, and unmerged.
+Implementation complete. Acceptance remains pending project lead review; independent review required (user does not self-declare acceptance). As of the R4 documentation update (2026-11-30), PR #1 remains open and unmerged (ready for review, not draft); PR #3 has been merged. Current PR states are tracked in GitHub.
 
 
 ## 10. Current checkpoint — INT001 R4 (2026-11-30)
