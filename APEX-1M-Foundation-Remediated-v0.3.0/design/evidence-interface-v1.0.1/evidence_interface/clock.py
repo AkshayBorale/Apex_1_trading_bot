@@ -54,12 +54,12 @@ def _number(value: str, field: str) -> float:
 
 
 def _duration_seconds(value: str) -> float:
-    match = re.fullmatch(r"(\d+(?:\.\d+)?)([smhdy]?)", value.strip())
+    match = re.fullmatch(r"(\d+(?:\.\d+)?)([mhdy]?)", value.strip())
     if match is None:
         raise ClockFault("CHRONY_INVALID_SOURCE_AGE")
     amount = float(match.group(1))
     unit = match.group(2)
-    scale = {"": 1.0, "s": 1.0, "m": 60.0, "h": 3600.0, "d": 86400.0, "y": 31536000.0}[unit]
+    scale = {"": 1.0, "m": 60.0, "h": 3600.0, "d": 86400.0, "y": 31536000.0}[unit]
     seconds = amount * scale
     if not math.isfinite(seconds):
         raise ClockFault("CHRONY_INVALID_SOURCE_AGE")
