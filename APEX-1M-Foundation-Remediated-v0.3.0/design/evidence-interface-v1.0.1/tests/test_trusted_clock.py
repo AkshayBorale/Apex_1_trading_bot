@@ -86,6 +86,57 @@ def test_missing_selected_source_fails_closed(monkeypatch):
     clock = build_clock(monkeypatch, FakeChrony(sources=SOURCES.replace("^*", "^?")))
     with pytest.raises(ClockFault, match="CHRONY_SELECTED_SOURCE_AMBIGUOUS"):
         clock.sample()
+\ndef test_selected_source_row_with_too_few_columns_fails_closed(monkeypatch):
+    malformed = "MS Name/IP address Stratum Poll Reach LastRx Last sample\\n^* 1.ntp.ubuntu.com"
+    clock = build_clock(monkeypatch, FakeChrony(sources=malformed))
+    with pytest.raises(ClockFault, match="CHRONY_INVALID_SELECTED_SOURCE"):
+        clock.sample()
+
+
+def test_selected_source_last_rx_accepts_documented_seconds_and_minute_units(monkeypatch):
+    for last_rx in ("15s", "2m"):
+        sources = SOURCES.replace("15   -10us", last_rx + "   -10us")
+        clock = build_clock(monkeypatch, FakeChrony(sources=sources))
+        assert clock.sample().source_id == SOURCE
+
+
+def test_authdata_requires_exactly_one_complete_row_for_selected_source(monkeypatch):
+    short = "Name/IP address Mode KeyID Type KLen Last Atmp NAK Cook CLen\\n" + SOURCE + " NTS"
+    clock = build_clock(monkeypatch, FakeChrony(authdata=short))
+    with pytest.raises(ClockFault, match="CHRONY_SELECTED_SOURCE_NOT_NTS_AUTHENTICATED"):
+        clock.sample()
+
+    duplicate = AUTHDATA + SOURCE + " NTS 6 30 128 14d 0 0 8 64\\n"
+    clock = build_clock(monkeypatch, FakeChrony(authdata=duplicate))
+    with pytest.raises(ClockFault, match="CHRONY_SELECTED_SOURCE_NOT_NTS_AUTHENTICATED"):
+        clock.sample()
+
+
+@pytest.mark.parametrize(
+    "authdata",
+    [
+        AUTHDATA.replace("NTS     6   30  128", "NTS     6    1  128"),
+        AUTHDATA.replace("NTS     6   30  128", "NTS     6   15  128"),
+        AUTHDATA.replace("NTS     6   30  128", "NTS     6   15  256").replace("8   64", "7   64"),
+        AUTHDATA.replace("14d    0", "14d   -1"),
+        AUTHDATA.replace("14d    0", "14d    2"),
+        AUTHDATA.replace("14d    0", "-      0"),
+        AUTHDATA.replace("8   64", "7   64"),
+        AUTHDATA.replace("8   64", "8    0"),
+    ],
+)
+def test_nts_authdata_rejects_non_aead_invalid_key_and_unhealthy_cookie_state(monkeypatch, authdata):
+    clock = build_clock(monkeypatch, FakeChrony(authdata=authdata))
+    with pytest.raises(ClockFault, match="CHRONY_SELECTED_SOURCE_NOT_NTS_AUTHENTICATED"):
+        clock.sample()
+
+
+def test_nts_aead_type_15_requires_256_bit_key_and_is_accepted(monkeypatch):
+    authdata = AUTHDATA.replace("NTS     6   30  128", "NTS     0   15  256")
+    clock = build_clock(monkeypatch, FakeChrony(authdata=authdata))
+    assert clock.sample().source_id == SOURCE
+
+
 
 
 def test_wall_clock_discontinuity_latches_until_explicit_recovery(monkeypatch):
