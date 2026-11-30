@@ -708,12 +708,16 @@ class PipelineOrchestrator:
             intent_id=signal.signal_id,
         )
         try:
+            metadata = self._metadata_by_symbol(
+                self.market_data_engine, signal, run_id,
+            )[signal.symbol]
+            account_currency = metadata.account_currency or metadata.profit_currency
             return build_research_approval(
                 signal=signal,
                 decision=decision,
-                volume=Decimal("0.01"),
+                volume=metadata.volume_min,
                 equity=equity,
-                account_currency="USD",
+                account_currency=account_currency,
                 approved_at=issue_time,
                 policy=ResearchApprovalPolicy(),
                 source=self.config.approval_source,
