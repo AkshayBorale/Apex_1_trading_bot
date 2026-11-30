@@ -5,7 +5,7 @@
 **Baseline SHA:** `344ee02` (`feature/market-data-engine-v1.0.0`)  
 **Phase:** 7 — implementation complete (Phases 0–6 implemented in prior run; Phase 7 reports conclude this run)  
 **Execution mode:** SHADOW_SIM only  
-**Status:** Implemented and verified. Acceptance pending project lead review. No commit made.
+**Status:** Historical initial implementation record. Current remediation checkpoints and exact verification evidence are recorded below; final INT-001 acceptance remains pending.
 
 ---
 
@@ -121,3 +121,19 @@ Implementation complete. Acceptance remains pending project lead review; indepen
 ## 10. Current checkpoint — INT001 R4 (2026-11-30)
 
 R4 is merged at `8f738e9a601ea3bcd8864e4d74bbd515e8a279fa` into `remediation/int001-r3-sequential-risk-verification`. It replaces R3's separate equity-projection helper with an engine-owned sequential approval factory. See `INT001_REMEDIATION_ROUND4_REPORT.md` for implementation details and exact CI evidence. PR #4 run #175 passed: 793 application tests passed, 1 skipped; 134 evidence-interface tests passed; compilation and static audit passed; 21/21 mutations detected. This is a code-remediation milestone, not final project acceptance.
+
+
+## 11. Current remediation checkpoint — R5 merged; R6 in progress (2026-11-30)
+
+R5 was merged through PR #6 at `ec6e03ccab9abc982f7f06a6f776ed34c35e9dd3`. Its exact PR head was `5ae86cf65b7c91fd1ec579d84f29da04c71e364e`; GitHub Actions run #192 succeeded:
+- Application suite: **795 passed, 1 skipped**.
+- Evidence-interface v1.0.1 suite: **134 passed**.
+- Application compilation: PASS.
+- Application static offline-boundary audit: PASS (86 modules).
+- Evidence-interface offline-boundary audit: PASS (0 findings).
+- Mutation regression: **21/21** targeted mutations detected.
+- Release-candidate job: SKIPPED (PR workflow; no release archive claimed).
+
+R6 is being prepared on `fix/int001-r6-outcome-classification`. It corrects portfolio preflight outcome loss and single-symbol false-completion classification, with regression tests and current-architecture documentation reconciliation. R6 has not yet passed CI or independent review and is not accepted. See `INT001_REMEDIATION_ROUND6_REPORT.md` when available.
+
+The work remains SHADOW_SIM/offline-only. No broker, MT5/XM, network, order submission, live execution, VPS or service changes are authorized. G1 remains BLOCKED; Phase 2.3 remains NOT AUTHORIZED.
