@@ -86,7 +86,8 @@ def test_missing_selected_source_fails_closed(monkeypatch):
     clock = build_clock(monkeypatch, FakeChrony(sources=SOURCES.replace("^*", "^?")))
     with pytest.raises(ClockFault, match="CHRONY_SELECTED_SOURCE_AMBIGUOUS"):
         clock.sample()
-\ndef test_selected_source_row_with_too_few_columns_fails_closed(monkeypatch):
+
+def test_selected_source_row_with_too_few_columns_fails_closed(monkeypatch):
     malformed = "MS Name/IP address Stratum Poll Reach LastRx Last sample\n^* 1.ntp.ubuntu.com"
     clock = build_clock(monkeypatch, FakeChrony(sources=malformed))
     with pytest.raises(ClockFault, match="CHRONY_INVALID_SELECTED_SOURCE"):
