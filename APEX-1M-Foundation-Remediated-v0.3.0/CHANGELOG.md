@@ -1,11 +1,21 @@
-## INT-001 R6 — terminal outcome classification — 2026-11-30 (in progress)
+## INT-001 R7 — portfolio per-symbol fault isolation — 2026-11-30 (in progress)
 
+- Read-only audit found that `run_portfolio()` raised before result assembly for an unconfigured symbol, contradicting its documented one-result-per-requested-symbol contract.
+- Read-only audit also found that an exception from `StrategyEngine.evaluate_engine_snapshot()` escaped the per-symbol loop and aborted the entire portfolio.
+- Move unconfigured-symbol rejection into per-symbol preflight and preserve it as `DATA_REJECTED`.
+- Convert strategy-evaluation exceptions into explicit per-symbol `STRATEGY_EVALUATED` rejection results while allowing eligible siblings to continue.
+- Add regressions for both cases. Exact-head CI and independent review pending; no acceptance is claimed.
+
+## INT-001 R6 — terminal outcome classification — 2026-11-30 (merged)
+
+- Merged PR #7 at `8bec48f3d27bc4907d5058df915ab99021e34f7f` (PR head `7c3b05ca7ee87e07565e2e4983531c2ec4ca37ed`).
 - Preserve per-symbol pre-simulation outcomes in `run_portfolio()`; valid `NO_TRADE` results and market-data/strategy/simulation rejections are no longer silently discarded or rewritten as generic failures.
 - Keep mixed portfolios independent: a symbol with `NO_TRADE` does not prevent an eligible sibling from entering the shared simulation.
 - Classify a single-symbol simulation as `SIMULATION_COMPLETED` only when it contains an actual trade; otherwise map the recorded rejection to the appropriate pipeline state.
-- Add regression tests for portfolio no-trade, portfolio market-data failure, mixed no-trade/eligible symbols and single-symbol approval-equity mismatch.
-- Reconcile current engine-owned approval architecture in the implementation design and interface contract.
-- R6 verification and independent review are pending. No acceptance or release is claimed.
+- Exact-head CI run #193: **799 passed, 1 skipped** application tests; **134 passed** evidence-interface tests; compilation and both offline audits passed; **21/21** mutation probes detected. Release-candidate job skipped.
+- Independent adversarial review: **APPROVE WITH NON-BLOCKING COMMENTS**, no blocking findings.
+- SHADOW_SIM/offline-only remains unchanged. G1 remains BLOCKED; Phase 2.3 remains NOT AUTHORIZED.
+
 
 ## INT-001 R5 — typed synthetic approval failure and design reconciliation — 2026-11-30
 
