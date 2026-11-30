@@ -1,3 +1,16 @@
+## INT-001 R4 — engine-owned sequential portfolio approvals — 2026-11-30
+
+- Merged PR #4 (`01b52583c5c739597cae7d95c2e5fdc8cc33d303`) into `remediation/int001-r3-sequential-risk-verification`; merge commit `8f738e9a601ea3bcd8864e4d74bbd515e8a279fa`.
+- Removed the orchestrator's duplicate `_project_equity_trajectory()` / `_compute_equity_at()` simulation logic.
+- Added optional `approval_factory` to `TradeSimulationEngine.run()`. The engine invokes it only after portfolio gates and supplies the actual entry timestamp and engine-computed entry equity.
+- Factory-issued approvals are restricted to `RiskApproval` with `RESEARCH_SYNTHETIC` origin. Exceptions and invalid outputs fail closed as visible signal rejections; externally supplied approval mappings remain supported.
+- Added `tests/pipeline/test_portfolio_sequential_approval_issuance.py` for sequential equity carry-forward, exact approval timestamp/equity, factory exception isolation, stale-signal non-invocation, invalid factory output, and origin restrictions.
+- PR #4 CI run #175: **793 passed, 1 skipped** (application); **134 passed** (evidence-interface); compileall PASS; static audit PASS (86 modules); **21/21** mutation probes detected.
+- R3's equity-projection report is retained as historical context and explicitly marked superseded. See `INT001_REMEDIATION_ROUND4_REPORT.md`.
+- SHADOW_SIM/offline-only remains unchanged. No broker/MT5/XM connectivity or live execution added. G1 remains BLOCKED; Phase 2.3 remains NOT AUTHORIZED; final INT-001 acceptance and strategy/demo validation remain pending.
+
+---
+
 ## INT-001 shadow simulation pipeline — 2026-11-30 (commit `116835e076b53018630b34b2a1fcb0`)
 
 - Added `app/pipeline/` orchestration package: `orchestrator.py`, `models.py`, `errors.py`, `config.py`, `approval.py`, `__init__.py` — thin offline Market Data → Strategy → synthetic research approval → Trade Simulation → reporting layer; SHADOW_SIM only, no fallback. Orchestrator captures `summarize()` output into `PipelineResult.report` (SYNTHETIC / HYPOTHETICAL) and enforces `symbol in config.symbols`.
