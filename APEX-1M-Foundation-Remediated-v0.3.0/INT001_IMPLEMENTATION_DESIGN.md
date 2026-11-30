@@ -190,3 +190,21 @@ Protected (unchanged): `app/db.py`, `app/risk_engine.py`, `app/config.py`, `app/
 - Replay uses UTC calendar day for daily limits (no broker calendar offline) — disclosed limitation.
 
 Design is complete and minimal. Proceed to Phase 3 implementation.
+
+
+---
+
+## 12. Current implementation architecture note — R4/R6
+
+This document's original diagram and Phase 2 sequence are historical design artifacts. They do not describe the current approval-issuance ownership.
+
+The current implementation is the R4 engine-owned deferred approval factory:
+- `TradeSimulationEngine.run()` owns the shared sequential portfolio ledger and invokes the optional approval factory only after its portfolio gates.
+- The factory receives the actual entry timestamp and engine-computed equity.
+- The orchestrator's factory issues only `RESEARCH_SYNTHETIC` approvals.
+- Factory output type, origin, identity, timestamp and equity are validated by the simulation engine.
+- Factory failures are recorded as signal-level rejections.
+
+R6 additionally preserves each symbol's actual terminal pipeline outcome (including `NO_TRADE` and pre-simulation rejections) and prevents a simulation with zero trades from being reported as `SIMULATION_COMPLETED`. See `INT001_REMEDIATION_ROUND6_REPORT.md` for the corrective implementation and verification record.
+
+All changes remain SHADOW_SIM/offline-only. G1 remains BLOCKED; Phase 2.3 remains NOT AUTHORIZED.
