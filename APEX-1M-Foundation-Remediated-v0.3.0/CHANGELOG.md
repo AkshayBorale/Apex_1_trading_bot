@@ -6,7 +6,7 @@
 - PR #8 is merged. The CI evidence above is for the exact PR head; a separate post-merge workflow run on the merge commit is **not verified**.
 - SHADOW_SIM/offline-only remains unchanged. G1 remains BLOCKED; Phase 2.3 remains NOT AUTHORIZED. Final INT-001 acceptance and strategy/demo validation remain pending.
 
-## INT-001 R7 — portfolio per-symbol fault isolation — 2026-11-30 (in progress)
+## INT-001 R7 — portfolio per-symbol fault isolation — 2026-11-30 (merged; historical detail)
 
 - Read-only audit found that `run_portfolio()` raised before result assembly for an unconfigured symbol, contradicting its documented one-result-per-requested-symbol contract.
 - Read-only audit also found that an exception from `StrategyEngine.evaluate_engine_snapshot()` escaped the per-symbol loop and aborted the entire portfolio.
