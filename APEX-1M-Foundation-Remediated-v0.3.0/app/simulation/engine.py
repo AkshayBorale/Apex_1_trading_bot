@@ -301,7 +301,17 @@ class TradeSimulationEngine:
         approval = approvals.get(signal.signal_id)
         approval_was_factory_issued = approval is None and approval_factory is not None
         if approval_was_factory_issued:
-            approval = approval_factory(signal, entry_bar.start_time, entry_equity)
+            try:
+                approval = approval_factory(signal, entry_bar.start_time, entry_equity)
+            except Exception as exc:
+                # A failed research approval must reject this signal, not abort
+                # the entire portfolio replay. Preserve the exception in the
+                # rejection record so the failure remains observable.
+                self._reject(
+                    signal, RejectionCode.RISK_APPROVAL_UNAVAILABLE,
+                    f"approval factory failed: {type(exc).__name__}: {exc}",
+                )
+                return
         if approval is None:
             self._reject(signal, RejectionCode.RISK_APPROVAL_UNAVAILABLE,
                          "no authoritative risk decision")
