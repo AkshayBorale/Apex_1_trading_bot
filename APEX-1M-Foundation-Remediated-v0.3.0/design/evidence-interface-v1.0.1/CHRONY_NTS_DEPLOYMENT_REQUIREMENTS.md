@@ -28,7 +28,7 @@ Acceptance requirements:
 1. `chrony` service is active and enabled.
 2. `tracking` reports `Leap status: Normal`, an acceptable stratum, a non-local reference, and bounded system offset/root dispersion.
 3. `sources` has exactly one selected network source (`^*`) from the explicit deployment allowlist; it is reachable and its `LastRx` age is within policy.
-4. `authdata` for that same selected source reports `Mode NTS`, positive `Type` and `KLen`, and a non-empty cookie state (`Cook` and `CLen` positive) with no NAK. Chrony documents `KeyID` as starting at zero on the first successful NTS-KE exchange, so zero is valid when the other authentication fields are healthy.
+4. `authdata` for that same selected source reports `Mode NTS` and a documented AEAD algorithm/key pairing: Type 15 with KLen 256, or Type 30 with KLen 128. Require `Cook >= 8`, `CLen > 0`, `NAK = 0`, and `Atmp` in the range 0–1; Chrony documents values above 1 as a problem. Require a parseable non-negative `Last` age. Chrony documents `KeyID` as starting at zero on the first successful NTS-KE exchange, so zero is valid when the other authentication fields are healthy.
 5. The exact source hostnames are copied from the active host configuration and reviewed; do not infer the allowlist solely from the Ubuntu release default.
 
 Ubuntu's guide documents the NTS check: selected source from `chronyc -N sources`, then `chronyc -N authdata`. Require NTS mode, positive algorithm/key length, active cookie state, and no NAK. Chrony's manual defines KeyID as starting at zero for the first successful NTS-KE exchange, so KeyID zero is valid when the remaining fields are healthy.
