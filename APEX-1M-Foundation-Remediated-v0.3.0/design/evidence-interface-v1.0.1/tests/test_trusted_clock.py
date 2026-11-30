@@ -152,6 +152,12 @@ def test_nts_aead_type_15_requires_256_bit_key_and_is_accepted(monkeypatch):
     assert clock.sample().source_id == SOURCE
 
 
+def test_nts_key_establishment_attempt_count_one_is_allowed(monkeypatch):
+    authdata = AUTHDATA.replace("14d    0   0    8", "14d    1   0    8")
+    clock = build_clock(monkeypatch, FakeChrony(authdata=authdata))
+    assert clock.sample().source_id == SOURCE
+
+
 
 
 def test_wall_clock_discontinuity_latches_until_explicit_recovery(monkeypatch):
