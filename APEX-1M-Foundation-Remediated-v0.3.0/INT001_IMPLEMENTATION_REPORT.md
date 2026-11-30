@@ -123,17 +123,22 @@ Implementation complete. Acceptance remains pending project lead review; indepen
 R4 is merged at `8f738e9a601ea3bcd8864e4d74bbd515e8a279fa` into `remediation/int001-r3-sequential-risk-verification`. It replaces R3's separate equity-projection helper with an engine-owned sequential approval factory. See `INT001_REMEDIATION_ROUND4_REPORT.md` for implementation details and exact CI evidence. PR #4 run #175 passed: 793 application tests passed, 1 skipped; 134 evidence-interface tests passed; compilation and static audit passed; 21/21 mutations detected. This is a code-remediation milestone, not final project acceptance.
 
 
-## 11. Current remediation checkpoint — R5 merged; R6 in progress (2026-11-30)
+## 11. Current remediation checkpoint — R5, R6 merged; R7 in progress (2026-11-30)
 
 R5 was merged through PR #6 at `ec6e03ccab9abc982f7f06a6f776ed34c35e9dd3`. Its exact PR head was `5ae86cf65b7c91fd1ec579d84f29da04c71e364e`; GitHub Actions run #192 succeeded:
 - Application suite: **795 passed, 1 skipped**.
 - Evidence-interface v1.0.1 suite: **134 passed**.
-- Application compilation: PASS.
-- Application static offline-boundary audit: PASS (86 modules).
-- Evidence-interface offline-boundary audit: PASS (0 findings).
+- Compilation and both offline-boundary audits: PASS.
 - Mutation regression: **21/21** targeted mutations detected.
-- Release-candidate job: SKIPPED (PR workflow; no release archive claimed).
 
-R6 is being prepared on `fix/int001-r6-outcome-classification`. It corrects portfolio preflight outcome loss and single-symbol false-completion classification, with regression tests and current-architecture documentation reconciliation. R6 has not yet passed CI or independent review and is not accepted. See `INT001_REMEDIATION_ROUND6_REPORT.md` when available.
+R6 was merged through PR #7 at merge commit `8bec48f3d27bc4907d5058df915ab99021e34f7f`, from exact reviewed head `7c3b05ca7ee87e07565e2e4983531c2ec4ca37ed`. GitHub Actions run #193 succeeded:
+- Application suite: **799 passed, 1 skipped**.
+- Evidence-interface v1.0.1 suite: **134 passed**.
+- Compilation and both offline-boundary audits: PASS.
+- Mutation regression: **21/21** targeted mutations detected.
+- Independent adversarial review: **APPROVE WITH NON-BLOCKING COMMENTS**, no blocking findings.
+- Release-candidate job: SKIPPED.
 
-The work remains SHADOW_SIM/offline-only. No broker, MT5/XM, network, order submission, live execution, VPS or service changes are authorized. G1 remains BLOCKED; Phase 2.3 remains NOT AUTHORIZED.
+R7 is in progress on `fix/int001-r7-portfolio-symbol-isolation`. The read-only audit identified two per-symbol fault-isolation gaps in `run_portfolio()`: unconfigured symbols raise before result assembly, and exceptions from strategy evaluation abort the portfolio loop. R7 records unconfigured symbols as `DATA_REJECTED` and strategy exceptions as per-symbol `STRATEGY_EVALUATED` results, with regressions ensuring eligible siblings continue. Exact-head CI and independent review are pending.
+
+The work remains SHADOW_SIM/offline-only. No broker, MT5/XM, network, order submission, live execution, VPS or service changes are authorized. G1 remains BLOCKED; Phase 2.3 remains NOT AUTHORIZED. Final INT-001 acceptance and strategy/demo validation remain pending.
