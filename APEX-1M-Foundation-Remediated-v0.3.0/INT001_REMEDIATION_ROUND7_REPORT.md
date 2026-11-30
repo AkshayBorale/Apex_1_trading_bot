@@ -4,7 +4,7 @@
 **Base commit:** `8bec48f3d27bc4907d5058df915ab99021e34f7f` (R6 merge)  
 **Branch:** `fix/int001-r7-portfolio-symbol-isolation`  
 **Execution mode:** SHADOW_SIM only  
-**Status:** Implementation and regression tests prepared; exact-head CI and independent review pending.
+**Status:** Hermes review identified one stale regression expectation; corrected in commit `0ef7e024f0f70bfb3de2e024bec43fe6e43c937f`. Corrected exact-head CI and independent re-review pending.
 
 ## 1. Findings
 
@@ -27,11 +27,19 @@ The `run_portfolio()` docstring promises one `PipelineResult` per requested symb
 
 The tests use the real multi-symbol market-data and simulation fixtures; only the strategy failure boundary is injected.
 
-## 3. Verification status
+## 3. Independent review and correction
 
-R7 exact-head GitHub Actions and independent adversarial review are pending. No R7 pass count, acceptance, release or deployment is claimed.
+Hermes independently reviewed exact pre-correction head `00c3220c81b1f4f6efb79d03961a306e3c1e75f6` and returned REQUEST CHANGES. Finding B-1 identified an existing integration test, `tests/pipeline/test_pipeline_portfolio_verification.py::TestRunPortfolioReal::test_unconfigured_symbol_fails_closed`, that still expected the old exception-based contract.
 
-## 4. Safety boundaries
+Correction in commit `0ef7e024f0f70bfb3de2e024bec43fe6e43c937f` updates the test to assert the R7 contract: the unconfigured symbol returns `DATA_REJECTED`, has no trades, preserves requested result order, and does not prevent the valid XAUUSD sibling from completing with a trade. This supplements the new focused R7 sibling-isolation test.
+
+The Hermes report records 19 focused orchestrator tests passing at the pre-correction head, but the broader suite failed exactly one test: 60 passed, 1 failed, 1 skipped in pipeline tests; 800 passed, 1 failed, 1 skipped in the application suite. Compileall and static audit passed. These results are independent local evidence for the pre-correction SHA only, not evidence for the corrected head.
+
+## 4. Verification status
+
+Corrected R7 exact-head GitHub Actions and independent adversarial re-review are pending. No corrected-head pass count, acceptance, release or deployment is claimed.
+
+## 5. Safety boundaries
 
 No MT5/XM connectivity, broker communication, `OrderSend`, `WebRequest`, order submission, live execution, network integration, VPS, systemd, firewall or Chrony changes. No protected Foundation risk/database code is intentionally changed. No strategy profitability or broker-faithful economics are inferred.
 
