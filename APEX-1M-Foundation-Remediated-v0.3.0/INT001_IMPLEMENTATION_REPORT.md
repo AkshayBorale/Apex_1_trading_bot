@@ -99,7 +99,7 @@ Remediation Round 2 (portfolio-level verification) is on branch
 - Documentation reconciliation
 
 Nothing on the published commits `116835e` or `e4afeb9` was amended or force-pushed.
-PR #1 and PR #3 remain open, draft, and unmerged.
+At the time of the earlier report, PR #1 and PR #3 were open drafts. Current status is tracked in the PRs and the R4 checkpoint below.
 
 ---
 
@@ -116,3 +116,8 @@ PR #1 and PR #3 remain open, draft, and unmerged.
 ## 9. Acceptance
 
 Implementation complete. Acceptance remains pending project lead review; independent review required (user does not self-declare acceptance). `PR #1` and `PR #3` remain open, draft, and unmerged.
+
+
+## 10. Current checkpoint — INT001 R4 (2026-11-30)
+
+R4 is merged at `8f738e9a601ea3bcd8864e4d74bbd515e8a279fa` into `remediation/int001-r3-sequential-risk-verification`. It replaces R3's separate equity-projection helper with an engine-owned sequential approval factory. See `INT001_REMEDIATION_ROUND4_REPORT.md` for implementation details and exact CI evidence. PR #4 run #175 passed: 793 application tests passed, 1 skipped; 134 evidence-interface tests passed; compilation and static audit passed; 21/21 mutations detected. This is a code-remediation milestone, not final project acceptance.
