@@ -1,10 +1,14 @@
 """F-7: public validation and persistence are bound to the installed clock authority."""
 import sqlite3
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
 
 from evidence_interface import clock as clock_module
+from evidence_interface.clock import ChronyNTSClock, ClockSample
 from evidence_interface.enums import FailureCode
 from evidence_interface.replay import ReplayStore
 from evidence_interface.schema import parse_envelope
