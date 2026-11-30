@@ -206,6 +206,47 @@ def test_invalid_factory_return_is_rejected_without_trade(monkeypatch):
 
 
 
+def test_stale_signal_is_rejected_before_approval_factory():
+    """An expired signal must not cause a synthetic approval to be issued."""
+    from app.simulation.enums import RejectionCode
+    from app.simulation.models import Ohlc, QuoteBar
+    from .conftest import make_signal, make_symbol_metadata
+
+    evaluation_time = BASE_TIME + timedelta(hours=1)
+    signal = make_signal(evaluation_time=evaluation_time, signal_id="SIG_STALE_FACTORY")
+    entry_time = evaluation_time + timedelta(minutes=16)
+    price = Decimal("100.0000")
+    quote = Ohlc(price, price, price, price)
+    bars = (
+        QuoteBar(
+            symbol="XAUUSD",
+            start_time=entry_time,
+            end_time=entry_time + timedelta(minutes=1),
+            mid=quote,
+            source="SYNTHETIC",
+        ),
+    )
+    calls = []
+
+    def factory(*args):
+        calls.append(args)
+        raise AssertionError("factory must not run for an expired signal")
+
+    result = TradeSimulationEngine().run(
+        signals=(signal,),
+        bars_by_symbol={"XAUUSD": bars},
+        metadata_by_symbol={"XAUUSD": make_symbol_metadata("XAUUSD", version="1")},
+        approvals={},
+        initial_equity=Decimal("10000.00"),
+        approval_factory=factory,
+    )
+
+    assert calls == []
+    assert len(result.trades) == 0
+    assert len(result.rejections) == 1
+    assert result.rejections[0].reason is RejectionCode.STALE_SIGNAL
+
+
 def test_factory_cannot_issue_operational_foundation_approval(monkeypatch):
     """The engine accepts factory-issued research approvals only."""
     first_eval = BASE_TIME + timedelta(hours=1)
