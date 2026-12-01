@@ -11,6 +11,7 @@ from datetime import datetime
 from typing import Iterable, List, Optional, Sequence, Tuple
 
 from ..market_data.clock import require_utc
+from ..market_data.engine import HistoricalReplay
 from ..market_data.models import MarketSnapshot
 from .engine import MarketScanResult, StrategyEngine
 from .market_adapter import series_from_engine
@@ -83,6 +84,15 @@ def replay_market_data(market_engine, replay, strategy_engine: StrategyEngine,
     every newly completed M1 candle. Offline; virtual time only."""
     if type(step_seconds) is not int or step_seconds <= 0:
         raise ValueError("step_seconds must be a positive integer")
+    # Replay must be a concrete HistoricalReplay whose authorized horizon was
+    # enforced at construction. Reject anything else before any tick advances,
+    # so an alternate invocation path cannot bypass the constructor contract.
+    if not isinstance(replay, HistoricalReplay):
+        raise ValueError("replay must be a HistoricalReplay instance")
+    if replay.start_time is None or replay.end_time is None:
+        raise ValueError("replay must define explicit start and end boundaries")
+    if replay.replay_clock is None:
+        raise ValueError("replay clock is not initialized")
     universe = tuple(symbols or market_engine.config.symbols)
     last_seen = {}
     results: List[ScanResult] = []

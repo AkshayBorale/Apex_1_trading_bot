@@ -21,7 +21,7 @@ def complete(e0):
 
 def test_md01_future_tick_and_replay_clock_are_explicit():
  x=e(skew=1,m5=False,clock=lambda:T);assert x.ingest_tick(t(3))[1]=="FUTURE_TIMESTAMP";assert x.ingest_tick(t(1))[0]
- old=MarketTick("EURUSD",Decimal("1"),Decimal("1.1"),datetime(2000,1,1,tzinfo=timezone.utc),"SYNTHETIC_FIXTURE",1);r=HistoricalReplay((old,));assert r.step(e(skew=0,m5=False))[0]
+ old=MarketTick("EURUSD",Decimal("1"),Decimal("1.1"),datetime(2000,1,1,tzinfo=timezone.utc),"SYNTHETIC_FIXTURE",1);r=HistoricalReplay((old,), start=old.source_timestamp, end=old.source_timestamp);assert r.step(e(skew=0,m5=False))[0]
 def test_md02_decimal_alignment_volume_and_valuation_contracts():
  with pytest.raises(ValueError): MarketTick("X",1.0,Decimal("1"),T,"S")
  with pytest.raises(ValueError): m().validate_price(Decimal("1.10001"))

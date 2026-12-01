@@ -62,7 +62,7 @@ def test_replay_future_check_uses_explicit_virtual_clock_and_historical_replay_p
     engine = make_engine(clock=lambda: T - timedelta(days=365), skew=0, m5=False)
     assert engine.ingest_replay_tick(make_tick(T + timedelta(seconds=1)), T)[1] == "FUTURE_TIMESTAMP"
     old = make_tick(datetime(2000, 1, 1, tzinfo=timezone.utc))
-    replay = HistoricalReplay((old,))
+    replay = HistoricalReplay((old,), start=old.source_timestamp, end=old.source_timestamp)
     assert replay.step(engine)[0]
 
 

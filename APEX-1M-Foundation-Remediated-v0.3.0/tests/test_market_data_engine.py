@@ -49,7 +49,7 @@ def test_quality_is_per_symbol_and_missing_symbol_not_healthy():
 def test_snapshot_preserves_symbol_and_provenance():
  e=engine();e.ingest_tick(tick());s=e.snapshot_at_replay_time("EURUSD",T);assert s.symbol=="EURUSD" and s.source=="SYNTHETIC_FIXTURE" and s.tick.source_timestamp==T
 def test_replay_is_timestamp_deterministic_with_pause_resume():
- e=engine();r=HistoricalReplay((tick(2),tick(1)));assert r.step(e)[0];r.pause();assert r.step(e) is None;r.resume();assert r.step(e)==(False,"OUT_OF_ORDER_SEQUENCE") and r.progress["complete"] and r.rejections[0]["position"]==1
+ e=engine();r=HistoricalReplay((tick(2),tick(1)), start=T, end=T+timedelta(seconds=2));assert r.step(e)[0];r.pause();assert r.step(e) is None;r.resume();assert r.step(e)==(False,"OUT_OF_ORDER_SEQUENCE") and r.progress["complete"] and r.rejections[0]["position"]==1
 def test_metadata_validation_and_alignment_contract():
  with pytest.raises(ValueError): SymbolMetadata("x","x","E","U","U",None,Decimal("0"),None,4,Decimal("1"),Decimal("2"),Decimal("1"),"X","FULL","S",T)
 def test_repository_uses_existing_apex_connection(tmp_path):

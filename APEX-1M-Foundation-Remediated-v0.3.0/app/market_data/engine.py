@@ -613,14 +613,16 @@ class MarketDataEngine:
 class HistoricalReplay:
     """Strict source-order replay with deterministic source-time scaling."""
 
-    def __init__(self, ticks, start=None, end=None, symbols=None, speed=1, *, normalize_order=False):
+    def __init__(self, ticks, start, end, symbols=None, speed=1, *, normalize_order=False):
         if isinstance(speed, bool) or not isinstance(speed, (int, Decimal)) or not Decimal(speed).is_finite() or Decimal(speed) <= 0:
             raise ValueError("speed must be a positive int or Decimal multiplier")
         if type(normalize_order) is not bool:
             raise ValueError("normalize_order must be bool")
-        start_time = require_utc(start) if start is not None else None
-        end_time = require_utc(end) if end is not None else None
-        if start_time is not None and end_time is not None and start_time > end_time:
+        # Authorized replay horizon is mandatory and is validated before any
+        # tick is inspected, consistent with build_market_data_engine().
+        start_time = require_utc(start)
+        end_time = require_utc(end)
+        if start_time > end_time:
             raise ValueError("replay start must not exceed end")
         if symbols is None:
             selected_symbols = None
@@ -643,9 +645,9 @@ class HistoricalReplay:
             if not isinstance(tick, MarketTick):
                 selected.append((ordinal, tick))
                 continue
-            if start_time is not None and require_utc(tick.source_timestamp) < start_time:
+            if require_utc(tick.source_timestamp) < start_time:
                 continue
-            if end_time is not None and require_utc(tick.source_timestamp) > end_time:
+            if require_utc(tick.source_timestamp) > end_time:
                 continue
             if selected_symbols is not None and tick.symbol not in selected_symbols:
                 continue
@@ -670,15 +672,23 @@ class HistoricalReplay:
         self.index = 0
         self.paused = False
         self.stopped = False
-        self.start_time = start_time if start_time is not None else next((require_utc(t.source_timestamp) for t in self.ticks if isinstance(t, MarketTick)), None)
-        self.end_time = end_time if end_time is not None else max((require_utc(t.source_timestamp) for t in self.ticks if isinstance(t, MarketTick)), default=self.start_time)
-        if self.start_time is not None and self.end_time is not None and self.end_time < self.start_time:
-            raise ValueError("replay end precedes start")
-        self.replay_clock = ReplayClock(self.start_time) if self.start_time is not None else None
-        self.replay_time = self.replay_clock.now() if self.replay_clock else None
+        self._start_time = start_time
+        self._end_time = end_time
+        self.replay_clock = ReplayClock(start_time)
+        self.replay_time = self.replay_clock.now()
         self.rejections = []
         self.results = []
         self._seen_full = defaultdict(set)
+
+    @property
+    def start_time(self):
+        """Authorized replay start (inclusive). Immutable after construction."""
+        return self._start_time
+
+    @property
+    def end_time(self):
+        """Authorized replay end (inclusive). Immutable after construction."""
+        return self._end_time
 
     def start(self):
         self.paused = False
