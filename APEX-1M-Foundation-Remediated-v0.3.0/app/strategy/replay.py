@@ -84,9 +84,16 @@ def replay_market_data(market_engine, replay, strategy_engine: StrategyEngine,
     every newly completed M1 candle. Offline; virtual time only."""
     if type(step_seconds) is not int or step_seconds <= 0:
         raise ValueError("step_seconds must be a positive integer")
-    # Replay must be a concrete HistoricalReplay whose authorized horizon was
-    # enforced at construction. Reject anything else before any tick advances,
-    # so an alternate invocation path cannot bypass the constructor contract.
+    # Basic type guard: reject objects that are not a HistoricalReplay instance
+    # before any tick advances.  This guards against accidental misuse and
+    # malformed replay objects failing closed.  It is NOT a complete security
+    # boundary: arbitrary in-process code execution (subclassing that overrides
+    # advance/_process_one, monkey-patching, or object.__new__) can subvert a
+    # replay object after construction.  The real authorization is the
+    # constructor-enforced, immutable, horizon-filtered record set, which a
+    # subclass cannot expand beyond the authorized [start, end] window without
+    # executing arbitrary code.  Arbitrary in-process code execution is outside
+    # this protection boundary and is documented as such.
     if not isinstance(replay, HistoricalReplay):
         raise ValueError("replay must be a HistoricalReplay instance")
     if replay.start_time is None or replay.end_time is None:

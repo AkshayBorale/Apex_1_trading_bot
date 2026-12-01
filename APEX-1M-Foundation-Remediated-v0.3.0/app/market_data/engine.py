@@ -679,6 +679,25 @@ class HistoricalReplay:
         self.rejections = []
         self.results = []
         self._seen_full = defaultdict(set)
+        # Freeze the authorized horizon after construction so no ordinary
+        # attribute access (public or private) can reassign it afterward.
+        self._frozen = True
+
+    def __setattr__(self, name, value):
+        # Block reassignment of the authorized horizon (public property or
+        # private backing field) after construction.  Python properties alone
+        # only block `start_time = X`; direct `_start_time = X` would still
+        # succeed without this guard.  Arbitrary in-process code execution
+        # (object.__setattr__, monkey-patching) remains outside this boundary
+        # and is documented as such.
+        if getattr(self, "_frozen", False) and name in (
+            "_start_time",
+            "_end_time",
+            "start_time",
+            "end_time",
+        ):
+            raise AttributeError(f"{name} is immutable after replay construction")
+        super().__setattr__(name, value)
 
     @property
     def start_time(self):
@@ -696,27 +715,65 @@ class HistoricalReplay:
         return self.progress
 
     def _process_one(self, engine):
+        # Fail closed: once the replay enters a terminal failed state no
+        # further advancement is permitted (prevents ambiguous retry and
+        # duplicate processing of a tick that may have partially mutated state).
+        if getattr(self, "_failed", False):
+            raise RuntimeError(
+                "replay is in terminal failed state; no further advancement permitted"
+            )
         if self.index >= len(self.records):
             return None
         ordinal, tick = self.records[self.index]
-        self.index += 1
         if not isinstance(tick, MarketTick):
             result = (False, "INVALID_TICK")
             engine.record_replay_rejection("?", result[1], self.replay_time)
+            self.rejections.append({"position": ordinal, "tick": tick, "reason": result[1]})
+            self.results.append(result)
+            # Only advance past a record after it has been fully accounted for.
+            self.index += 1
+            return result
+        ts = require_utc(tick.source_timestamp)
+        # Runtime invariant: no tick may be processed outside the authorized
+        # inclusive [start, end] horizon, and the clock cannot move backwards.
+        if ts > self._end_time:
+            raise ValueError(
+                f"tick at {ts} exceeds authorized replay end {self._end_time}"
+            )
+        self.replay_clock.set(max(self.replay_clock.now(), ts))
+        self.replay_time = self.replay_clock.now()
+        stream = (tick.source, tick.symbol)
+        fingerprint = engine._fingerprint(tick)
+        if fingerprint in self._seen_full[stream]:
+            result = (False, "DUPLICATE_TICK")
+            engine.record_replay_rejection(tick.symbol, result[1], self.replay_clock.now())
         else:
-            self.replay_clock.set(max(self.replay_clock.now(), require_utc(tick.source_timestamp)))
-            self.replay_time = self.replay_clock.now()
-            stream = (tick.source, tick.symbol)
-            fingerprint = engine._fingerprint(tick)
-            if fingerprint in self._seen_full[stream]:
-                result = (False, "DUPLICATE_TICK")
-                engine.record_replay_rejection(tick.symbol, result[1], self.replay_clock.now())
-            else:
-                self._seen_full[stream].add(fingerprint)
+            self._seen_full[stream].add(fingerprint)
+            try:
                 result = engine.ingest_replay_tick(tick, self.replay_clock.now())
+            except Exception as exc:
+                # Deterministic fail-stop: record diagnostic evidence, enter the
+                # terminal failed state, and re-raise.  The index is NOT advanced,
+                # so the tick is never silently dropped; it is explicitly failed.
+                self._failed = True
+                self.rejections.append(
+                    {
+                        "position": ordinal,
+                        "tick": tick,
+                        "reason": "ENGINE_EXCEPTION",
+                        "error": repr(exc),
+                    }
+                )
+                self.results.append((False, "ENGINE_EXCEPTION"))
+                raise
         if not result[0]:
             self.rejections.append({"position": ordinal, "tick": tick, "reason": result[1]})
         self.results.append(result)
+        # Index advancement occurs only after successful processing.
+        self.index += 1
+        # Runtime invariant: replay_time cannot exceed the authorized end.
+        if self.replay_time > self._end_time:
+            raise ValueError("replay time exceeds authorized end boundary")
         if self.replay_clock is not None:
             engine.complete_replay_candles(self.replay_clock.now())
         return result
@@ -746,6 +803,10 @@ class HistoricalReplay:
             outcomes.append(self._process_one(engine))
         self.replay_clock.set(max(self.replay_clock.now(), target))
         self.replay_time = self.replay_clock.now()
+        # Explicit runtime invariant: replay_time cannot exceed the authorized
+        # end boundary (defense in depth beyond the frozen horizon attributes).
+        if self.replay_time > self._end_time:
+            raise ValueError("replay time exceeds authorized end boundary")
         engine.complete_replay_candles(self.replay_time)
         return tuple(outcomes)
 
