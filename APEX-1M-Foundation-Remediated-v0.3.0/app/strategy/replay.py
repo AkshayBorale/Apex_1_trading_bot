@@ -100,6 +100,8 @@ def replay_market_data(market_engine, replay, strategy_engine: StrategyEngine,
         raise ValueError("replay must define explicit start and end boundaries")
     if replay.replay_clock is None:
         raise ValueError("replay clock is not initialized")
+    if getattr(replay, "_failed", False):
+        raise ValueError("replay is in terminal failed state; no further advancement permitted")
     universe = tuple(symbols or market_engine.config.symbols)
     last_seen = {}
     results: List[ScanResult] = []
@@ -113,6 +115,8 @@ def replay_market_data(market_engine, replay, strategy_engine: StrategyEngine,
         now = replay.replay_time
         if now is None:
             break
+        if require_utc(now) > replay.end_time:
+            raise ValueError("replay time exceeds authorized end boundary")
         for symbol in universe:
             m1 = series_from_engine(market_engine, symbol, "M1", now)
             if not m1.candles:

@@ -1,6 +1,7 @@
 """Tick processing, interval construction, live quality and deterministic replay."""
 from collections import Counter, OrderedDict, defaultdict
 from collections.abc import Collection
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, ROUND_FLOOR
 
@@ -610,10 +611,31 @@ class MarketDataEngine:
         return self.snapshot_live(symbol)
 
 
+@dataclass(frozen=True)
+class _ReplayHorizon:
+    """Immutable authorized replay horizon: the single source of truth for the
+    inclusive [start, end] boundary.  Once bound to a replay it cannot be
+    replaced, resized, or removed through ordinary attribute access."""
+    start_time: datetime
+    end_time: datetime
+
+
 class HistoricalReplay:
-    """Strict source-order replay with deterministic source-time scaling."""
+    """Strict source-order replay with deterministic source-time scaling.
+
+    The authorized horizon is captured in an immutable _ReplayHorizon value
+    at construction and can never be enlarged, shrunk, replaced, or deleted
+    through ordinary Python attribute operations afterwards.  Arbitrary
+    in-process code execution (object.__setattr__, monkey-patching) remains
+    outside this protection boundary and is documented as such.
+    """
 
     def __init__(self, ticks, start, end, symbols=None, speed=1, *, normalize_order=False):
+        if getattr(self, "_initialized", False):
+            raise RuntimeError(
+                "HistoricalReplay is initialized exactly once; "
+                "reinitialization after construction is not supported"
+            )
         if isinstance(speed, bool) or not isinstance(speed, (int, Decimal)) or not Decimal(speed).is_finite() or Decimal(speed) <= 0:
             raise ValueError("speed must be a positive int or Decimal multiplier")
         if type(normalize_order) is not bool:
@@ -672,42 +694,66 @@ class HistoricalReplay:
         self.index = 0
         self.paused = False
         self.stopped = False
-        self._start_time = start_time
-        self._end_time = end_time
+        self._horizon = _ReplayHorizon(start_time, end_time)
         self.replay_clock = ReplayClock(start_time)
         self.replay_time = self.replay_clock.now()
         self.rejections = []
         self.results = []
         self._seen_full = defaultdict(set)
-        # Freeze the authorized horizon after construction so no ordinary
-        # attribute access (public or private) can reassign it afterward.
+        # The horizon is now immutable: block reassignment and deletion of the
+        # frozen configuration object, the public/private boundary surfaces,
+        # and the freeze/initialization flags themselves.
+        self._initialized = True
         self._frozen = True
 
+    _HORIZON_ATTRS = (
+        "_horizon",
+        "_start_time",
+        "_end_time",
+        "start_time",
+        "end_time",
+        "_frozen",
+        "_initialized",
+    )
+
     def __setattr__(self, name, value):
-        # Block reassignment of the authorized horizon (public property or
-        # private backing field) after construction.  Python properties alone
-        # only block `start_time = X`; direct `_start_time = X` would still
-        # succeed without this guard.  Arbitrary in-process code execution
-        # (object.__setattr__, monkey-patching) remains outside this boundary
-        # and is documented as such.
-        if getattr(self, "_frozen", False) and name in (
-            "_start_time",
-            "_end_time",
-            "start_time",
-            "end_time",
-        ):
+        # Block reassignment of the authorized horizon (frozen configuration
+        # object, public property, or private backing field) after
+        # construction.  The _frozen flag itself is part of the boundary, so
+        # disabling it through ordinary assignment is rejected as well.
+        # Arbitrary in-process code execution (object.__setattr__,
+        # monkey-patching) remains outside this boundary and is documented as
+        # such.
+        if getattr(self, "_frozen", False) and name in self._HORIZON_ATTRS:
             raise AttributeError(f"{name} is immutable after replay construction")
         super().__setattr__(name, value)
+
+    def __delattr__(self, name):
+        # Deleting horizon configuration would silently weaken the boundary;
+        # reject it outright after construction.
+        if getattr(self, "_frozen", False) and name in self._HORIZON_ATTRS:
+            raise AttributeError(f"{name} is immutable after replay construction")
+        super().__delattr__(name)
 
     @property
     def start_time(self):
         """Authorized replay start (inclusive). Immutable after construction."""
-        return self._start_time
+        return self._horizon.start_time
 
     @property
     def end_time(self):
         """Authorized replay end (inclusive). Immutable after construction."""
-        return self._end_time
+        return self._horizon.end_time
+
+    @property
+    def _start_time(self):
+        """Authorized replay start (inclusive). Immutable after construction."""
+        return self._horizon.start_time
+
+    @property
+    def _end_time(self):
+        """Authorized replay end (inclusive). Immutable after construction."""
+        return self._horizon.end_time
 
     def start(self):
         self.paused = False
@@ -727,65 +773,111 @@ class HistoricalReplay:
         ordinal, tick = self.records[self.index]
         if not isinstance(tick, MarketTick):
             result = (False, "INVALID_TICK")
-            engine.record_replay_rejection("?", result[1], self.replay_time)
+            try:
+                engine.record_replay_rejection("?", result[1], self.replay_time)
+            except Exception as exc:
+                self._terminal(ordinal, tick, "REJECTION_RECORDING_EXCEPTION", exc)
+                raise
             self.rejections.append({"position": ordinal, "tick": tick, "reason": result[1]})
             self.results.append(result)
             # Only advance past a record after it has been fully accounted for.
             self.index += 1
             return result
         ts = require_utc(tick.source_timestamp)
-        # Runtime invariant: no tick may be processed outside the authorized
-        # inclusive [start, end] horizon, and the clock cannot move backwards.
-        if ts > self._end_time:
+        # Boundary consistency and per-tick horizon checks happen before any
+        # state mutation for this tick.
+        if self._horizon.start_time > self._horizon.end_time:
+            raise ValueError("replay horizon is inconsistent: start exceeds end")
+        if ts < self._horizon.start_time:
             raise ValueError(
-                f"tick at {ts} exceeds authorized replay end {self._end_time}"
+                f"tick at {ts} precedes authorized replay start {self._horizon.start_time}"
             )
+        if ts > self._horizon.end_time:
+            raise ValueError(
+                f"tick at {ts} exceeds authorized replay end {self._horizon.end_time}"
+            )
+        # Advance the replay clock to the tick's source time; the clock never
+        # moves backwards.  Replay time is validated against the frozen end
+        # boundary before the tick is presented to the engine.
         self.replay_clock.set(max(self.replay_clock.now(), ts))
         self.replay_time = self.replay_clock.now()
-        stream = (tick.source, tick.symbol)
-        fingerprint = engine._fingerprint(tick)
-        if fingerprint in self._seen_full[stream]:
-            result = (False, "DUPLICATE_TICK")
-            engine.record_replay_rejection(tick.symbol, result[1], self.replay_clock.now())
-        else:
-            self._seen_full[stream].add(fingerprint)
-            try:
-                result = engine.ingest_replay_tick(tick, self.replay_clock.now())
-            except Exception as exc:
-                # Deterministic fail-stop: record diagnostic evidence, enter the
-                # terminal failed state, and re-raise.  The index is NOT advanced,
-                # so the tick is never silently dropped; it is explicitly failed.
-                self._failed = True
-                self.rejections.append(
-                    {
-                        "position": ordinal,
-                        "tick": tick,
-                        "reason": "ENGINE_EXCEPTION",
-                        "error": repr(exc),
-                    }
-                )
-                self.results.append((False, "ENGINE_EXCEPTION"))
-                raise
-        if not result[0]:
-            self.rejections.append({"position": ordinal, "tick": tick, "reason": result[1]})
-        self.results.append(result)
-        # Index advancement occurs only after successful processing.
-        self.index += 1
-        # Runtime invariant: replay_time cannot exceed the authorized end.
-        if self.replay_time > self._end_time:
+        if self.replay_time > self._horizon.end_time:
             raise ValueError("replay time exceeds authorized end boundary")
-        if self.replay_clock is not None:
-            engine.complete_replay_candles(self.replay_clock.now())
+        try:
+            stream = (tick.source, tick.symbol)
+            fingerprint = engine._fingerprint(tick)
+            if fingerprint in self._seen_full[stream]:
+                result = (False, "DUPLICATE_TICK")
+                try:
+                    engine.record_replay_rejection(tick.symbol, result[1], self.replay_clock.now())
+                except Exception as exc:
+                    self._terminal(ordinal, tick, "REJECTION_RECORDING_EXCEPTION", exc)
+                    raise
+            else:
+                self._seen_full[stream].add(fingerprint)
+                try:
+                    result = engine.ingest_replay_tick(tick, self.replay_clock.now())
+                except Exception as exc:
+                    self._terminal(ordinal, tick, "ENGINE_EXCEPTION", exc)
+                    raise
+            if not result[0]:
+                self.rejections.append({"position": ordinal, "tick": tick, "reason": result[1]})
+            # Candle completion is fallible and runs before the index is
+            # advanced, so a completion failure can never look like success.
+            try:
+                if self.replay_clock is not None:
+                    engine.complete_replay_candles(self.replay_clock.now())
+            except Exception as exc:
+                self._terminal(ordinal, tick, "CANDLE_COMPLETION_EXCEPTION", exc)
+                raise
+            self.results.append(result)
+        except Exception as exc:
+            # _terminal already recorded the failure for engine, rejection and
+            # candle-completion faults; anything else (result recording, for
+            # example) becomes terminal here.  The index is not advanced and
+            # no retry may repeat the partially applied operations.
+            if not getattr(self, "_failed", False):
+                self._terminal(ordinal, tick, "RESULT_RECORDING_EXCEPTION", exc)
+            raise
+        # Index advancement is the final state mutation: only fully processed
+        # ticks advance the replay clock/index pair.
+        self.index += 1
         return result
+
+    def _terminal(self, ordinal, tick, reason, exc):
+        """Record diagnostic evidence and enter the permanent terminal failed state.
+
+        Engine, candle, or result state may already be mutated and cannot be
+        rolled back, so the failure is made terminal instead of retried.  The
+        original exception remains on the stack for diagnosis.
+        """
+        self._failed = True
+        self.rejections.append(
+            {
+                "position": ordinal,
+                "tick": tick,
+                "reason": reason,
+                "error": repr(exc),
+            }
+        )
+        self.results.append((False, reason))
 
     def step(self, engine, now=None):
         """Process one original-order record; `now` is ignored for compatibility."""
+        if getattr(self, "_failed", False):
+            raise RuntimeError(
+                "replay is in terminal failed state; no further advancement permitted"
+            )
         if self.paused or self.stopped or self.index >= len(self.records):
             return None
         return self._process_one(engine)
 
     def advance(self, engine, elapsed_seconds):
         """Advance virtual playback by wall-duration units times the speed multiplier."""
+        if getattr(self, "_failed", False):
+            raise RuntimeError(
+                "replay is in terminal failed state; no further advancement permitted"
+            )
         if isinstance(elapsed_seconds, bool):
             raise ValueError("elapsed_seconds must be nonnegative numeric")
         elapsed = Decimal(str(elapsed_seconds))
@@ -805,9 +897,16 @@ class HistoricalReplay:
         self.replay_time = self.replay_clock.now()
         # Explicit runtime invariant: replay_time cannot exceed the authorized
         # end boundary (defense in depth beyond the frozen horizon attributes).
-        if self.replay_time > self._end_time:
+        if self.replay_time > self.end_time:
             raise ValueError("replay time exceeds authorized end boundary")
-        engine.complete_replay_candles(self.replay_time)
+        # The end-of-step candle completion is fallible; run it while the
+        # replay is still consistent and promote any failure to the terminal
+        # failed state so it cannot be mistaken for successful processing.
+        try:
+            engine.complete_replay_candles(self.replay_time)
+        except Exception as exc:
+            self._terminal(self.index, None, "CANDLE_COMPLETION_EXCEPTION", exc)
+            raise
         return tuple(outcomes)
 
     @property

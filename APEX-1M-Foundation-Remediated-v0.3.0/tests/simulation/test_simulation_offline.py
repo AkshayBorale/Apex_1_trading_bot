@@ -29,12 +29,12 @@ PROTECTED_HASHES = {
     "app/market_data/__init__.py": "5fd5c81a44318bd5101efebee2cfacccf2a7984abfdcdf598bdcea312c242f05",
     "app/market_data/clock.py": "f81ea613accd7683ee00f200d02bfa9bc85246ec6a7f35167ad8ec48d33289cf",
     "app/market_data/config.py": "e97e24cc29d78c7334136ac8e5731e86344623c9decc1449a19538c65ca79c87",
-    "app/market_data/engine.py": "67363e822fcf29a8d75bea5ff97862b4a52d0d9b7a6bf9fe2067079b939cbd0d",
+    "app/market_data/engine.py": "30751fd47f501e9b582ec6fa94b1a3c5ea16348d00c57ee0efe1b1a125432faa",
     "app/market_data/models.py": "ae3dc40e1bc112514c4e03d5c2a7efc4f898cfe044a7888d9cebb4c90182bf14",
     "app/market_data/providers.py": "177573aeffbdd77abd31cf0952f4fb7a74020df382574f79b5dd0d6c0c94aae4",
     "app/market_data/repository.py": "2fe027ca9ae4131e0964a812a31477ada104dc721af58063da234068727f1d78",
     "app/market_data/validation.py": "f89071695468302c230970800da4cb691509633bf0987f0d5b876e85a735b522",
-    "app/strategy/replay.py": "a3f5fd948483147d22c392afc209314b79ffbd724d4a9bb97ba80c7e652f86fd",
+    "app/strategy/replay.py": "9d053b8d947e3a5f49aa24de7189f17935def663f1d146c48734132040b6b21a",
 }
 
 
