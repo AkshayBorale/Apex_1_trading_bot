@@ -611,13 +611,31 @@ class MarketDataEngine:
         return self.snapshot_live(symbol)
 
 
-@dataclass(frozen=True)
 class _ReplayHorizon:
     """Immutable authorized replay horizon: the single source of truth for the
     inclusive [start, end] boundary.  Once bound to a replay it cannot be
-    replaced, resized, or removed through ordinary attribute access."""
-    start_time: datetime
-    end_time: datetime
+    replaced, resized, or removed through ordinary attribute access.
+
+    Slotted: instances expose no ``__dict__``, so the horizon cannot be
+    mutated or replaced through ordinary instance-dictionary manipulation.
+    Arbitrary in-process code execution (object.__setattr__, ctypes, etc.)
+    remains outside this protection boundary and is documented as such.
+    """
+
+    __slots__ = ("start_time", "end_time")
+
+    def __init__(self, start_time: datetime, end_time: datetime) -> None:
+        object.__setattr__(self, "start_time", require_utc(start_time))
+        object.__setattr__(self, "end_time", require_utc(end_time))
+
+    def __setattr__(self, name, value):
+        raise AttributeError(f"{name} is immutable after horizon construction")
+
+    def __delattr__(self, name):
+        raise AttributeError(f"{name} is immutable after horizon construction")
+
+    def __repr__(self):
+        return f"_ReplayHorizon({self.start_time!r}, {self.end_time!r})"
 
 
 class HistoricalReplay:
@@ -627,8 +645,30 @@ class HistoricalReplay:
     at construction and can never be enlarged, shrunk, replaced, or deleted
     through ordinary Python attribute operations afterwards.  Arbitrary
     in-process code execution (object.__setattr__, monkey-patching) remains
-    outside this protection boundary and is documented as such.
+    outside this    protection boundary and is documented as such.
     """
+
+    __slots__ = (
+        "symbols",
+        "speed",
+        "normalize_order",
+        "records",
+        "ticks",
+        "original_positions",
+        "index",
+        "paused",
+        "stopped",
+        "_horizon",
+        "replay_clock",
+        "replay_time",
+        "rejections",
+        "results",
+        "_seen_full",
+        "_initialized",
+        "_frozen",
+        "reordered_count",
+        "_failed",
+    )
 
     def __init__(self, ticks, start, end, symbols=None, speed=1, *, normalize_order=False):
         if getattr(self, "_initialized", False):
@@ -714,25 +754,36 @@ class HistoricalReplay:
         "end_time",
         "_frozen",
         "_initialized",
+        "replay_clock",
     )
 
     def __setattr__(self, name, value):
         # Block reassignment of the authorized horizon (frozen configuration
         # object, public property, or private backing field) after
-        # construction.  The _frozen flag itself is part of the boundary, so
-        # disabling it through ordinary assignment is rejected as well.
-        # Arbitrary in-process code execution (object.__setattr__,
+        # construction, and protect the replay-clock reference and terminal
+        # failure state from being cleared or replaced through ordinary
+        # attribute operations.  The _frozen flag itself is part of the
+        # boundary, so disabling it through ordinary assignment is rejected as
+        # well.  Arbitrary in-process code execution (object.__setattr__,
         # monkey-patching) remains outside this boundary and is documented as
         # such.
-        if getattr(self, "_frozen", False) and name in self._HORIZON_ATTRS:
-            raise AttributeError(f"{name} is immutable after replay construction")
+        if getattr(self, "_frozen", False):
+            if name in self._HORIZON_ATTRS:
+                raise AttributeError(f"{name} is immutable after replay construction")
+            if name == "_failed":
+                # Terminal failure is internal state: only _terminal() may bind
+                # it (once, to True) via object.__setattr__.  Ordinary
+                # assignment or clearing is rejected so a failed replay can
+                # never be un-failed through ordinary operations (HIGH-1).
+                raise AttributeError("terminal failure state is immutable; cannot set or clear a failed replay")
         super().__setattr__(name, value)
 
     def __delattr__(self, name):
-        # Deleting horizon configuration would silently weaken the boundary;
-        # reject it outright after construction.
-        if getattr(self, "_frozen", False) and name in self._HORIZON_ATTRS:
-            raise AttributeError(f"{name} is immutable after replay construction")
+        # Deleting protected state would silently weaken the boundary; reject
+        # it outright after construction.
+        if getattr(self, "_frozen", False):
+            if name in self._HORIZON_ATTRS or name == "_failed":
+                raise AttributeError(f"{name} is immutable after replay construction")
         super().__delattr__(name)
 
     @property
@@ -770,6 +821,13 @@ class HistoricalReplay:
             )
         if self.index >= len(self.records):
             return None
+        # Validate clock/horizon consistency before any state-changing
+        # operation: the clock must be initialized and cannot already be
+        # beyond the authorized end boundary (MEDIUM-1).
+        if self.replay_clock is None:
+            raise RuntimeError("replay clock is not initialized")
+        if self.replay_clock.now() > self._horizon.end_time:
+            raise ValueError("replay time exceeds authorized end boundary")
         ordinal, tick = self.records[self.index]
         if not isinstance(tick, MarketTick):
             result = (False, "INVALID_TICK")
@@ -814,7 +872,6 @@ class HistoricalReplay:
                     self._terminal(ordinal, tick, "REJECTION_RECORDING_EXCEPTION", exc)
                     raise
             else:
-                self._seen_full[stream].add(fingerprint)
                 try:
                     result = engine.ingest_replay_tick(tick, self.replay_clock.now())
                 except Exception as exc:
@@ -831,6 +888,12 @@ class HistoricalReplay:
                 self._terminal(ordinal, tick, "CANDLE_COMPLETION_EXCEPTION", exc)
                 raise
             self.results.append(result)
+            # Mark the tick as seen only after it has been fully and
+            # successfully processed (ingestion + completion + result
+            # recorded).  A failed tick is never marked seen, so it cannot
+            # be silently relabelled as a duplicate on any subsequent
+            # (unsupported) retry, and the index is never advanced past it.
+            self._seen_full[stream].add(fingerprint)
         except Exception as exc:
             # _terminal already recorded the failure for engine, rejection and
             # candle-completion faults; anything else (result recording, for
@@ -851,7 +914,6 @@ class HistoricalReplay:
         rolled back, so the failure is made terminal instead of retried.  The
         original exception remains on the stack for diagnosis.
         """
-        self._failed = True
         self.rejections.append(
             {
                 "position": ordinal,
@@ -860,6 +922,10 @@ class HistoricalReplay:
                 "error": repr(exc),
             }
         )
+        # Bind the terminal failure state directly: ordinary assignment to
+        # _failed is rejected after construction, so _terminal is the single
+        # supported transition into the failed state.
+        object.__setattr__(self, "_failed", True)
         self.results.append((False, reason))
 
     def step(self, engine, now=None):
