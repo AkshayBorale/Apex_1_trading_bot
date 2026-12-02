@@ -4,7 +4,7 @@
 **Repository:** `AkshayBorale/Apex_1_trading_bot`
 **Branch:** `feature/xm-demo-feasibility-audit`
 **Starting commit:** `ac9c1aa1f68b86d1a3790718769bdc96f037f0d2` (Revision 4)
-**Final commit:** `9fae09c74fee2599454c6c09d9bdbbef7fb8d94d`
+**Final commit:** `9d597194c82e3581f55eaa4b10519a477708e5ca`
 **Status:** Report-only. No source modified, no tests added/modified, no migrations executed, no broker connection. SHADOW_SIM only, Magic 1001 protected, G1 BLOCKED, Phase 2.3 NOT AUTHORIZED, Phase B NOT AUTHORIZED, DEMO NOT AUTHORIZED.
 
 ---
@@ -17,7 +17,7 @@
 | 2.0 | Current baseline | Full revision resolving R9-F01 through R9-F07; restructured to 18 sections | Principal Software Architect |
 | 3.0 | Superseded | R9 Phase A Revision 3; committed as cdd884e | Principal Software Architect |
 | 4.0 | Superseded | R9 Phase A Revision 4; committed as ac9c1aa1; resolves independent-review findings R9-R3-F01 through R9-R3-F06; version-qualified blocker IDs; proof-retention schema; corrected state machine; corrected migration design | Principal Software Architect |
-| 5.0 | This revision | R9 Phase A Revision 5; corrects independent-review findings R9-R4-F01 through R9-R4-F05 of Revision 4; lifecycle transition count corrected to 31 actual state transitions; proof consumption made durably auditable with consumed_at and atomic guarded release; SQLite EXCEPT ALL replaced with compatible equivalence checks; all blocker references version-qualified (R4.1-*, R4.3-*); exact commit provenance recorded for Revision 4 (ac9c1aa1) and Revision 5 (9fae09c74fee2599454c6c09d9bdbbef7fb8d94d) | Principal Software Architect |
+| 5.0 | This revision | R9 Phase A Revision 5; corrects independent-review findings R9-R4-F01 through R9-R4-F05 of Revision 4; lifecycle transition count corrected to 31 actual state transitions; proof consumption made durably auditable with consumed_at and atomic guarded release; SQLite EXCEPT ALL replaced with compatible equivalence checks; all blocker references version-qualified (R4.1-*, R4.3-*); exact commit provenance recorded for Revision 4 (ac9c1aa1) and Revision 5 (9d597194c82e3581f55eaa4b10519a477708e5ca) | Principal Software Architect |
 
 ## R9-R4-F01 through R9-R4-F05 Correction Matrix
 
@@ -991,7 +991,7 @@ Clearly identified blocked items: all of the above. This documentation does not 
 **Exact branch:** `feature/xm-demo-feasibility-audit`
 **Repository:** `AkshayBorale/Apex_1_trading_bot`
 **Starting commit SHA:** `ac9c1aa1f68b86d1a3790718769bdc96f037f0d2` (Revision 4)
-**Final commit SHA:** `9fae09c74fee2599454c6c09d9bdbbef7fb8d94d` (Revision 5)
+**Final commit SHA:** `9d597194c82e3581f55eaa4b10519a477708e5ca` (Revision 5)
 **Report-only change:** Yes.
 **Source code, tests, configuration, dependencies, infrastructure:** Untouched. No application source code modified, no tests added or modified, no broker or live-execution capability introduced, no database migration executed.
 
