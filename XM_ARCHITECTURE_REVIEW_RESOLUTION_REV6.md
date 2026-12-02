@@ -277,7 +277,7 @@ No source, test, configuration, database, execution-mode, or protected files are
 
 ## 13. Final commit SHA
 
-To be set at commit (Revision 6 commit). Local and remote branch SHA will be verified equal after push.
+Revision 6 final commit SHA: `c3a3ceb79c8efc664873b44ad91f3c778528f806`. Local and remote branch SHA verified equal after push.
 
 ---
 
