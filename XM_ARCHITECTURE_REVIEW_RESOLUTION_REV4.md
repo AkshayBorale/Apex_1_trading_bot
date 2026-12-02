@@ -88,7 +88,7 @@ The invariant is restated: `release_unsubmitted_reservation()` only operates on 
 
 - `APEX-1M-Foundation-Remediated-v0.3.0/app/config.py`: `max_concurrent_positions: int = 1`; `POSITION_RESERVATION_TTL_SECONDS = 30.0` (broker-time lease before submission only).
 - `APEX-1M-Foundation-Remediated-v0.3.0/app/risk_engine.py`: `if len(apex_positions) >= _config.RISK_LIMITS.max_concurrent_positions:` → `P1: maximum one APEX position already open` (lines ~140 and ~277).
-- `APEX-1M-Foundation-Remediated-v0.3.0/app/db.py`: `position_reservations.state` CHECK `IN ('reserved','submitted','open')`; `transition_position_reservation` allows reserved→submitted, submitted→open only; `release_unsubmitted_reservation()` deletes only WHERE state=`reserved`; `release_reservation_after_reconciliation()` requires state in {'submitted','open'} plus `broker_confirmed_absent_intents` + `reconciliation_reference`.
+- `APEX-1M-Foundation-Remediated-v0.3.0/app/db.py`: `position_reservations.state` CHECK `IN ('reserved','submitted','open')`; `transition_position_reservation` allows reserved→submitted, submitted→open only; `release_unsubmitted_reservation()` deletes only WHERE state=`reserved`; `release_reservation_after_reconciliation(intent_id, reconciliation_reference, broker_ts, db_path=None)` requires state in {'submitted','open'} plus a `reconciliation_reference` (≤200 chars) and `broker_ts` — it takes no `broker_confirmed_absent_intents`, queries no broker, inspects no positions/orders/deals, authenticates nothing, and writes `RESERVATION_RECONCILED` before deleting the reservation; `reconcile_on_restart(db_path, conn, broker_trade_date, broker_ts, broker_confirmed_absent_intents, reconciliation_reference)` is the API that accepts an absent-intent collection.
 
 ### Current schema/API capability
 
@@ -355,7 +355,7 @@ The following terms were searched across all changed reports; every occurrence i
 | `submitted` | Marked only at hand-off to the terminal bridge (after order-building + validation), never before. Never released by timeout. |
 | `partially_filled` | Marked as not representable in schema v8; claim retained; new entries blocked. |
 | `partially_closed` | Position remains `open`; reservation not released; unresolved partial closes block new entries. |
-| `reconciliation` | Release of `submitted`/`open` claims requires `broker_confirmed_absent_intents` + `reconciliation_reference`; reference labels but does not authenticate evidence (R3-03). |
+| `reconciliation` | `release_reservation_after_reconciliation(intent_id, reconciliation_reference, broker_ts)` releases `submitted`/`open` on a recorded `reconciliation_reference` alone (no absent-intent collection, no broker query); `reconcile_on_restart(..., broker_confirmed_absent_intents, reconciliation_reference)` releases absent intents named by the caller; the `reconciliation_reference` labels evidence but does not authenticate it (R3-03). |
 | `ambiguous` | Outcome remains `unknown`; reservation retained; new entries blocked; operator resolution required. Absence never inferred from silence. |
 | `disconnect` / `reconnect` | Stop new submissions; retain reservations; no blind retry; verify identity/account/server/permissions/health; reconcile before new entries; stale queued signals expired/discarded, never auto-replayed. |
 | `queue` / `retry` | No automatic resume/retry on reconnect; queued signals expired or discarded per policy. |
