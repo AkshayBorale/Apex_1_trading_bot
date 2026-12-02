@@ -298,4 +298,19 @@ CI workflow file: `.github/workflows/apex-offline-quality.yml` (working director
 13. **No source code, tests, broker connection, order transmission, or execution-mode changes occurred.**
 14. **G1 remains BLOCKED; Phase 2.3 remains NOT AUTHORIZED.**
 
-**Stop after Revision 5 documentation delivery. Do not begin adapter implementation. Independent review is required before any implementation authorization.**
+---
+
+## Revision 6 errata (applied to the Revision 5 record)
+
+The following factual corrections were applied by Revision 6 (`XM_ARCHITECTURE_REVIEW_RESOLUTION_REV6.md`) and are recorded here for audit traceability. The Revision 5 historical narrative is preserved as written; these errata clarify the delivery metadata without implying the Revision 6 corrections existed in Revision 5.
+
+- **Revision 5 commit SHA:** `ed1796d00f0c06c37a38dd3df69c446d63cc5678` (the "to be set at commit" placeholder in §12 item 2 is resolved).
+- **Revision 5 changed-file list:** exactly three files:
+  1. `XM_ADAPTER_ARCHITECTURE.md`
+  2. `XM_ARCHITECTURE_REVIEW_RESOLUTION_REV4.md`
+  3. `XM_ARCHITECTURE_REVIEW_RESOLUTION_REV5.md`
+- **Markdown validation totals (Revision 5 validator run):** 58 tables, 607 rows, 0 errors (reported from the Revision 5 validation run; not independently reproduced by Revision 6). This supersedes the §9 item 9 figure of "55 tables, 573 rows."
+- **CI workflow (Revision 5):** not executed locally; not claimed — no GitHub Actions workflow run was found for commit `ed1796d...` (no GitHub API/network access).
+- **Protected-file diff (Revision 5):** no changes to `app/config.py`, `app/db.py`, `app/risk_engine.py`, `app/symbol_validator.py`, `app/simulation/engine.py`.
+
+**Stop after Revision 6 documentation delivery. Do not begin adapter implementation. Independent review is required before any implementation authorization.**
