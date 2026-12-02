@@ -433,7 +433,14 @@ class PipelineOrchestrator:
             approval = self._build_approval(
                 signal, entry_equity, run_id, approved_at=entry_time,
             )
-            portfolio_approvals[signal.signal_id] = approval
+            # Validate before registering: only genuine RiskApproval objects
+            # are recorded in portfolio_approvals. Invalid factory returns
+            # are still returned to the simulator (which rejects them with
+            # the appropriate rejection code) but never registered, so result
+            # construction cannot crash on approval.signal_id for an
+            # unregistered/invalid entry.
+            if isinstance(approval, RiskApproval):
+                portfolio_approvals[signal.signal_id] = approval
             return approval
 
         # Single shared simulation run: one risk ledger across all symbols.
@@ -516,23 +523,57 @@ class PipelineOrchestrator:
                     result_digest=result_digest,
                 ))
             elif rejections:
-                reason = f"{getattr(rejections[0], 'reason', 'UNKNOWN')}:{getattr(rejections[0], 'detail', '')}"
+                rejection_reasons = tuple(
+                    f"{getattr(r, 'reason', 'UNKNOWN')}:{getattr(r, 'detail', '')}"
+                    for r in rejections
+                )
                 code = rejections[0].reason if isinstance(rejections[0].reason, RejectionCode) else None
                 state = self._simulation_rejection_state(code)
+                candidate_ids = tuple(
+                    getattr(candidate, "candidate_id", "") for candidate in scan.candidates
+                )
+                snapshot_identity = (
+                    f"{snapshot.symbol}@{snapshot.snapshot_timestamp.isoformat()}"
+                )
+                approval_id = approval.signal_id if approval is not None else None
+                approval_origin = approval.origin.value if approval is not None else None
+                result_digest = _digest({
+                    "run_id": run_id,
+                    "symbol": symbol,
+                    "evaluation_time": require_utc(evaluation_time).isoformat(),
+                    "snapshot_identity": snapshot_identity,
+                    "candidate_ids": candidate_ids,
+                    "signal_id": signal.signal_id,
+                    "approval_id": approval_id,
+                    "approval_origin": approval_origin,
+                    "rejection_reasons": rejection_reasons,
+                    "simulation_digest": sim_result.digest(),
+                })
                 results.append(PipelineResult(
                     run_id=run_id, run_mode=self.config.execution_mode.name,
-                    symbol=symbol, evaluation_time=None, state=state,
-                    market_data_status="REJECTED",
-                    snapshot_identity=None, snapshot_quality=None,
-                    strategy_result=None, candidate_ids=(), signal_ids=(),
-                    approval_ids=(), approval_origin=None,
-                    simulation_result=None, trade_outcomes=(),
-                    rejection_reasons=(reason,), data_provenance=(),
-                    strategy_version="", simulation_config_version="",
-                    metadata_version=None, reporting_status=reporting_status,
+                    symbol=symbol, evaluation_time=evaluation_time, state=state,
+                    # Market data and strategy passed; the rejection occurred
+                    # later in the shared simulation stage.
+                    market_data_status="VALID",
+                    snapshot_identity=snapshot_identity,
+                    snapshot_quality=getattr(getattr(snapshot, "quality", None), "state", None),
+                    strategy_result=scan,
+                    candidate_ids=candidate_ids,
+                    signal_ids=(signal.signal_id,),
+                    approval_ids=(approval.signal_id,) if approval is not None else (),
+                    approval_origin=approval_origin,
+                    # Retain the shared portfolio result for auditability while
+                    # keeping this symbol's executed outcomes empty.
+                    simulation_result=sim_result,
+                    trade_outcomes=(),
+                    rejection_reasons=rejection_reasons,
+                    data_provenance=tuple(getattr(snapshot, "source_provenance", ()) or ()),
+                    strategy_version=getattr(signal, "strategy_version", ""),
+                    simulation_config_version=getattr(sim_result.config, "config_version", ""),
+                    metadata_version=getattr(signal, "metadata_version", None),
+                    reporting_status=reporting_status,
                     report=report_payload,
-                    result_digest=_digest({"run_id": run_id, "symbol": symbol,
-                                           "state": state.value, "error": reason}),
+                    result_digest=result_digest,
                 ))
             else:
                 results.append(self._failed_result(
