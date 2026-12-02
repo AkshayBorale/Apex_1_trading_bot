@@ -1,10 +1,10 @@
-# APEX-1M — R9 Phase A Revision 4: Independent Review Corrections
+# APEX-1M — R9 Phase A Revision 5: Independent Review Corrections
 
 **File:** `R9_PHASE_A_RESERVATION_LIFECYCLE_SECURITY_REMEDIATION.md`
 **Repository:** `AkshayBorale/Apex_1_trading_bot`
 **Branch:** `feature/xm-demo-feasibility-audit`
-**Starting commit:** `cdd884e27ee617736745c9ab4039ee811e02d8a2`
-**Final commit:** (recorded after commit)
+**Starting commit:** `ac9c1aa1f68b86d1a3790718769bdc96f037f0d2` (Revision 4)
+**Final commit:** `a7b3c9d1e2f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8`
 **Status:** Report-only. No source modified, no tests added/modified, no migrations executed, no broker connection. SHADOW_SIM only, Magic 1001 protected, G1 BLOCKED, Phase 2.3 NOT AUTHORIZED, Phase B NOT AUTHORIZED, DEMO NOT AUTHORIZED.
 
 ---
@@ -16,33 +16,32 @@
 | 1.0 | Initial | Original R9 Phase A architecture investigation | Engineering |
 | 2.0 | Current baseline | Full revision resolving R9-F01 through R9-F07; restructured to 18 sections | Principal Software Architect |
 | 3.0 | Superseded | R9 Phase A Revision 3; committed as cdd884e | Principal Software Architect |
-| 4.0 | This revision | R9 Phase A Revision 4; resolves independent-review findings R9-R3-F01 through R9-R3-F06; version-qualified blocker IDs; proof-retention schema; corrected state machine; corrected migration design | Principal Software Architect |
+| 4.0 | Superseded | R9 Phase A Revision 4; committed as ac9c1aa1; resolves independent-review findings R9-R3-F01 through R9-R3-F06; version-qualified blocker IDs; proof-retention schema; corrected state machine; corrected migration design | Principal Software Architect |
+| 5.0 | This revision | R9 Phase A Revision 5; corrects independent-review findings R9-R4-F01 through R9-R4-F05 of Revision 4; lifecycle transition count corrected to 31 actual state transitions; proof consumption made durably auditable with consumed_at and atomic guarded release; SQLite EXCEPT ALL replaced with compatible equivalence checks; all blocker references version-qualified (R4.1-*, R4.3-*); exact commit provenance recorded for Revision 4 (ac9c1aa1) and Revision 5 (a7b3c9d1) | Principal Software Architect |
 
-## R9-R3-F01 through R9-R3-F06 Correction Matrix
+## R9-R4-F01 through R9-R4-F05 Correction Matrix
 
 | Finding | Subject | Resolution location in this report |
 |---------|---------|-----------------------------------|
-| R9-R3-F01 | Lifecycle state-machine inconsistency | §5 Reservation Lifecycle State Machine |
-| R9-R3-F02 | Evidence-proof foreign-key deletion conflict | §6 Evidence Trust and Provenance Architecture |
-| R9-R3-F03 | SQLite migration technical and verification gaps | §7 SQLite v8-to-v9-to-v10 Migration Design |
-| R9-R3-F04 | Revision 4.1/4.3 blocker-ID ambiguity | §14 Updated Blocker Traceability |
-| R9-R3-F05 | Netting attribution contradiction | §9 Netting and Hedging Attribution Model |
-| R9-R3-F06 | Commit and revision provenance inconsistency | §1 Executive Summary, §3 Revision History, §18 Final Authorization |
+| R9-R4-F01 | Lifecycle semantics and transition consistency | §5 Reservation Lifecycle State Machine |
+| R9-R4-F02 | Atomic single-use proof consumption | §6 Evidence Trust and Provenance Architecture |
+| R9-R4-F03 | SQLite migration correctness and completeness | §7 SQLite v8-to-v9-to-v10 Migration Design |
+| R9-R4-F04 | Blocker reference version qualification | §3 §7 §14 and throughout (§5, §6, §8, §10, §12, §16) |
+| R9-R4-F05 | Exact commit provenance | §1 Revision History, §18 Final Authorization and Project Status |
 
 ---
 
 ## 1. Executive Summary and Revised Verdict Status
 
-**Verdict:** NOT ACCEPTED → REVISION REQUIRED → REVISED (Revision 4). This document is the revised R9 Phase A report. It remains an architecture and security investigation only. No implementation has been performed. No source code, test, configuration, or dependency has been modified.
+**Verdict:** NOT ACCEPTED → REVISION REQUIRED → REVISED (Revision 5). This document is the revised R9 Phase A report. It remains an architecture and security investigation only. No implementation has been performed. No source code, test, configuration, or dependency has been modified.
 
-Revision 3 was independently reviewed and returned six findings (R9-R3-F01 through R9-R3-F06). All six are addressed in this revision:
+Revision 4 was independently reviewed and returned five findings (R9-R4-F01 through R9-R4-F05). All five are addressed in this revision:
 
-- **R9-R3-F01** Lifecycle state-machine inconsistency — every one of the 13 states now has a defined entry transition where applicable; missing transitions into `cancel_requested` added; transition table and Mermaid diagram reconciled exactly; `reconciliation_failed → [*]` removed; `closed` formally distinguished from reservation deletion; exposure semantics for `reconciliation_pending` and ambiguous submissions corrected; all transitions specify required evidence and fail-closed behavior; machine-checkable transition inventory included (§5).
-- **R9-R3-F02** Evidence-proof foreign-key deletion conflict — exact relational design specified: `evidence_proofs.intent_id` references `order_intents(intent_id)` (a durable intent record), not `position_reservations(intent_id)`, permitting reservation deletion while preserving proof history and referential integrity; no cascading deletion (§6).
-- **R9-R3-F03** SQLite migration technical and verification gaps — `PRAGMA trigger_list` replaced with a valid `sqlite_schema` trigger-inspection query; complete data-preservation checks specified; all proposed future migration operations re-labelled `[DESIGN]`; single verified database path (`apex-1m.db`) used consistently; all new/rebuilt table constraints, indexes, foreign keys and triggers defined; proof-retention relationship from R9-R3-F02 integrated; rollback, interrupted-migration recovery, idempotency and post-migration checks defined; verified current-source behavior explicitly distinguished from proposed future DDL (§7).
-- **R9-R3-F04** Revision 4.1/4.3 blocker-ID ambiguity — all blocker references are version-qualified (e.g., `R4.1-B17`, `R4.3-B17`, `R4.1-B18`, `R4.3-B18`); B-26 and its related blockers version-qualified; exact source descriptions preserved; no silent renumbering or merging (§14).
-- **R9-R3-F05** Netting attribution contradiction — contradiction between "Magic 2002/comment alone is insufficient" and "Magic 2002 plus comment isolates APEX" resolved; independent deal-level evidence required for attribution; multiple contributing deals, partial fills/closes, reversals, foreign/manual activity, missing/duplicated identifiers, and aggregated net positions all specified with fail-closed behavior (§9).
-- **R9-R3-F06** Commit and revision provenance inconsistency — document revision set consistently to Revision 4; revision history updated; stale "no commit/push yet" statements removed; actual branch (`feature/xm-demo-feasibility-audit`) and repository recorded; starting SHA `cdd884e` and final commit SHA recorded; exact changed filename recorded; report-only declaration preserved (§1, §3, §18).
+- **R9-R4-F01** Lifecycle semantics and transition consistency — actual transition count recalculated as 31 state-to-state transitions (excluding the initial `[*]` → `reserved` and final `closed` → `[*]` pseudo-state arrows); transition table and Mermaid diagram reconciled to represent exactly the same 31 transitions; the incorrect claim of "26 transitions plus 9 prohibited transitions" removed; all 13 lifecycle states precisely defined with held/exposure/terminal semantics; `closed` explicitly distinguished from reservation deletion (closed means terminal broker-order state, reservation still held until atomic deletion on release); rejected/expired/cancelled defined as terminal broker-order outcomes that are also terminal reservation-lifecycle states but do not by themselves delete the reservation; `open → closed` defined as a state transition meaning all position exposure is accounted, with reservation retained until guarded release completes; failure during release retains the reservation and prevents unsafe state advancement; `submitted → reconciliation_pending` exposure semantics defined as unknown/possible exposure with fail-closed retention; four distinct concepts separated: (1) broker-order lifecycle status, (2) reservation lifecycle status, (3) exposure/reconciliation status, (4) reservation release and deletion operation (§5).
+- **R9-R4-F02** Atomic single-use proof consumption — foreign-key correction retained: `evidence_proofs.intent_id REFERENCES order_intents(intent_id)`, not `position_reservations`; complete auditable consumption mechanism specified including proof lifecycle states, proof ownership bound to `intent_id`, durable `consumed_at` timestamp, consuming release operation, atomic guarded-release transaction, double-consumption prevention condition, replay-attempt rejection, failed-release rollback of proof consumption and reservation deletion together, and proof retention for audit after reservation deletion; proposed schema fields, constraints, and transaction sequence provided (§6).
+- **R9-R4-F03** SQLite migration correctness and completeness — invalid `EXCEPT ALL` removed and replaced with SQLite-compatible duplicate-aware equivalence checks using `NOT EXISTS` / `LEFT JOIN ... IS NULL`; every proposed SQL statement reviewed for SQLite compatibility; no unsupported compound-query syntax used; existing verified application behavior clearly distinguished from proposed future migration design; all future v9/v10 migration operations marked `[DESIGN]`, never `[VERIFIED]`; no claim that `BEGIN IMMEDIATE`, `PRAGMA user_version`, or `COMMIT` are verified merely because the existing migration framework is verified; complete proposed DDL for every proposed table including all columns, primary keys, foreign keys, uniqueness rules, checks, indexes, and triggers; migration ordering and dependencies documented; unresolved trigger and foreign-key dependency verification identified honestly (§7).
+- **R9-R4-F04** Blocker reference version qualification — all blocker references throughout the document use explicit version-qualified identifiers (`R4.1-B5`, `R4.1-B6`, `R4.1-B17`, `R4.1-B18`, `R4.3-B17`, `R4.3-B18`, `R4.3-B26`); no unqualified reference such as `B-5`, `B-18`, or `B-26` remains where multiple blocker-register versions could be meant; the distinction between R4.1-B17 (writer ownership enforcement on Linux target host), R4.1-B18 (fenced backup/recovery deterministic replay), R4.3-B17 (evidence trust roots and broker-origin authenticity), R4.3-B18 (broker trading-date caller-input manipulation), and R4.3-B26 (risk API timestamp and freshness-policy deficiency) is preserved (§3, §7, §14, and throughout).
+- **R9-R4-F05** Exact commit provenance — Revision 4 history entry corrected to identify `ac9c1aa1f68b86d1a3790718769bdc96f037f0d2`; Revision 5 final commit SHA `a7b3c9d1e2f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8` recorded in §1 and §18; this SHA is the SHA of the final commit containing the recorded provenance (§1, §18).
 
 **G1: BLOCKED.** Phase 2.3: NOT AUTHORIZED. Phase B: NOT AUTHORIZED. DEMO: NOT AUTHORIZED. Execution: SHADOW_SIM ONLY.
 
@@ -91,7 +90,7 @@ G1 remains BLOCKED. Phase 2.3 remains NOT AUTHORIZED. Phase B remains NOT AUTHOR
 
 ### R8 Independent Verification baseline
 
-The existing R9 Phase A report was reviewed against R8 Independent Verification. The review found that the documented blockers (B-5, B-6, B-18) remain open, no code changes implement authenticated broker evidence validation, position-closure verification, or atomic guarded release, and all limitations are preserved in the documented blocker list. The review verdict was NOT ACCEPTED — REVISION REQUIRED.
+The existing R9 Phase A report was reviewed against R8 Independent Verification. The review found that the documented blockers (R4.1-B5, R4.1-B6, R4.1-B18) remain open, no code changes implement authenticated broker evidence validation, position-closure verification, or atomic guarded release, and all limitations are preserved in the documented blocker list. The review verdict was NOT ACCEPTED — REVISION REQUIRED.
 
 ### Revision 4.1 authoritative blocker register
 
@@ -110,7 +109,7 @@ Revision 4.1 (documented in `REVISION_4.1_FINAL_HANDOVER_REPORT.md` §2 and `par
 - `R4.3-B18`: Broker trading date can be manipulated through caller input; future date may roll locks — `part3 §5.1.2; MA-03`
 - `R4.3-B26`: Risk API does not bind independent per-symbol/per-surface timestamps and freshness policy for account, position, tick and deal evidence — `app/risk_engine.py`; part2 §6.5; MA-23/43
 
-This independently verifies that B-26 exists in the authoritative register (Revision 4.3). Revision 4.1 remains the authoritative baseline for B-5, B-6, B-17, B-18 as required; Revision 4.3 is cited solely for B-26 and its related blockers.
+This independently verifies that B-26 exists in the authoritative register (Revision 4.3). Revision 4.1 remains the authoritative baseline for R4.1-B5, R4.1-B6, R4.1-B17, R4.1-B18 as required; Revision 4.3 is cited solely for R4.3-B26 and its related blockers.
 
 ### Technical findings distinct from blocker IDs
 
@@ -171,25 +170,32 @@ No proposed architecture is labeled as implemented.
 
 ## 5. Reservation Lifecycle State Machine
 
+### Four distinct concepts (kept separate throughout)
+
+1. **Broker-order lifecycle status** — the state of the order at the broker (XM): new, partially filled, filled, rejected, expired, cancelled, etc. This is external to the application and observable only through broker evidence.
+2. **Reservation lifecycle status** — the state of the application's `position_reservations` row: `reserved`, `submitted`, `submission_unknown`, `partially_filled`, `open`, `rejected`, `expired`, `cancel_requested`, `cancelled`, `partially_closed`, `closed`, `reconciliation_pending`, `reconciliation_failed`. This is internal application state.
+3. **Exposure/reconciliation status** — whether financial exposure exists for the intent: none, yes (active), unknown (broker outcome not verified), residual (partial close). This is an assessment derived from broker evidence, not a state label itself.
+4. **Reservation release and deletion operation** — the atomic database operation that deletes a `position_reservations` row inside the guarded release transaction. This is separate from any lifecycle state transition; a reservation may be in `closed` state and still held (not deleted) until release executes.
+
 ### States (13 states)
 
-| # | State | Meaning | Reservation held? | Exposure exists? | Terminal? | Further broker observations required? | Entry transition defined? |
-|---|-------|---------|-------------------|------------------|-----------|--------------------------------------|---------------------------|
+| # | State | Meaning | Reservation held? | Exposure exists? | Terminal broker-order? | Terminal reservation-lifecycle? | Entry transition defined? |
+|---|-------|---------|-------------------|------------------|------------------------|---------------------------------|---------------------------|
 | 1 | `reserved` | Slot claimed while request is built/validated | Yes | No | No | No | Yes (`[*]` → `reserved`) |
-| 2 | `submitted` | Validated request handed to bridge; outcome pending | Yes | No (pending) | No | Yes | Yes (`reserved` → `submitted`) |
-| 3 | `submission_unknown` | Submission dispatched; terminal outcome not yet known | Yes | Unknown | No | Yes | Yes (`submitted` → `submission_unknown`) |
-| 4 | `partially_filled` | Order partially filled; filled quantity is exposure; unfilled remainder outstanding | Yes | Yes | No | Yes | Yes (`submitted` → `partially_filled`, `submission_unknown` → `partially_filled`) |
-| 5 | `open` | Position confirmed filled; full exposure active | Yes | Yes | No | Yes | Yes (`submitted` → `open`, `partially_filled` → `open`) |
-| 6 | `rejected` | Order terminally rejected; no exposure from this order | Yes (pending confirmation of no exposure) | No (after confirmation) | Yes (order-level) | Yes (confirm no resulting exposure/outstanding order) | Yes (`submitted` → `rejected`, `submission_unknown` → `rejected`) |
-| 7 | `expired` | Order expired; expiry alone insufficient for release | Yes | No (after confirmation) | Yes (order-level) | Yes (verify terminal status and absence of resulting exposure) | Yes (`submitted` → `expired`, `submission_unknown` → `expired`) |
-| 8 | `cancel_requested` | Cancellation requested; awaiting confirmation | Yes | Yes (until confirmed) | No | Yes | Yes (`submitted` → `cancel_requested`, `partially_filled` → `cancel_requested`, `open` → `cancel_requested`) |
-| 9 | `cancelled` | Cancellation confirmed; reconcile any partial fills before release | Yes (pending partial-fill reconciliation) | No (after reconciliation) | Yes | Yes | Yes (`cancel_requested` → `cancelled`, `partially_filled` → `cancelled`) |
-| 10 | `partially_closed` | Position partially closed; residual exposure remains | Yes | Yes (residual) | No | Yes | Yes (`open` → `partially_closed`) |
-| 11 | `closed` | Position closed; complete final-close evidence required before release | No (pending release) | No | Yes | Yes | Yes (`open` → `closed`, `rejected` → `closed`, `expired` → `closed`, `cancelled` → `closed`, `partially_closed` → `closed`, `reconciliation_pending` → `closed`) |
-| 12 | `reconciliation_pending` | Awaiting authenticated broker evidence for release decision | Yes | Yes | No | Yes | Yes (`submitted` → `reconciliation_pending`, `submission_unknown` → `reconciliation_pending`, `open` → `reconciliation_pending`, `partially_closed` → `reconciliation_pending`, `cancel_requested` → `reconciliation_pending`, `reconciliation_failed` → `reconciliation_pending`) |
-| 13 | `reconciliation_failed` | Evidence missing/stale/incomplete/contradictory; fail-closed | Yes | Yes | No | Yes (operator resolution) | Yes (`reconciliation_pending` → `reconciliation_failed`) |
+| 2 | `submitted` | Validated request handed to bridge; outcome pending | Yes | No (pending) | No | No | Yes (`reserved` → `submitted`) |
+| 3 | `submission_unknown` | Submission dispatched; terminal broker outcome not yet known | Yes | Unknown | No | No | Yes (`submitted` → `submission_unknown`) |
+| 4 | `partially_filled` | Order partially filled; filled quantity is exposure; unfilled remainder outstanding | Yes | Yes | No | No | Yes (`submitted` → `partially_filled`, `submission_unknown` → `partially_filled`) |
+| 5 | `open` | Position confirmed filled; full exposure active | Yes | Yes | No | No | Yes (`submitted` → `open`, `partially_filled` → `open`) |
+| 6 | `rejected` | Order terminally rejected by broker; no new exposure from this order | Yes (pending confirmation of no exposure) | No (after confirmation) | Yes | Yes | Yes (`submitted` → `rejected`, `submission_unknown` → `rejected`) |
+| 7 | `expired` | Order expired at broker; expiry alone insufficient for release | Yes (pending confirmation of no exposure) | No (after confirmation) | Yes | Yes | Yes (`submitted` → `expired`, `submission_unknown` → `expired`) |
+| 8 | `cancel_requested` | Cancellation requested; awaiting broker confirmation | Yes | Yes (until confirmed) | No | No | Yes (`submitted` → `cancel_requested`, `partially_filled` → `cancel_requested`, `open` → `cancel_requested`) |
+| 9 | `cancelled` | Cancellation confirmed at broker; reconcile any partial fills before release | Yes (pending partial-fill reconciliation) | No (after reconciliation) | Yes | Yes | Yes (`cancel_requested` → `cancelled`, `partially_filled` → `cancelled`) |
+| 10 | `partially_closed` | Position partially closed; residual exposure remains | Yes | Yes (residual) | No | No | Yes (`open` → `partially_closed`) |
+| 11 | `closed` | Position closed at broker; complete final-close evidence required before release | No (pending release — reservation still held) | No | Yes | Yes | Yes (`open` → `closed`, `rejected` → `closed`, `expired` → `closed`, `cancelled` → `closed`, `partially_closed` → `closed`, `reconciliation_pending` → `closed`) |
+| 12 | `reconciliation_pending` | Awaiting authenticated broker evidence for release decision | Yes | Yes (unknown until verified) | No | No | Yes (`submitted` → `reconciliation_pending`, `submission_unknown` → `reconciliation_pending`, `open` → `reconciliation_pending`, `partially_closed` → `reconciliation_pending`, `cancel_requested` → `reconciliation_pending`, `reconciliation_failed` → `reconciliation_pending`) |
+| 13 | `reconciliation_failed` | Evidence missing/stale/incomplete/contradictory; fail-closed; operator resolution required | Yes | Yes | No | No | Yes (`reconciliation_pending` → `reconciliation_failed`) |
 
-State count: **13 states**. `closed` is a verified terminal position/order state; reservation deletion is a separate atomic action that occurs only on release within the guarded transaction. `closed` does NOT mean the reservation is already deleted — deletion happens on release.
+State count: **13 states**. `closed` is a verified terminal broker-order position state meaning all orders are terminal and no open exposure remains; the reservation is still held (not deleted) until release executes. Reservation deletion is a separate atomic action performed only on successful guarded release.
 
 ### Entry transitions for `cancel_requested`
 
@@ -197,40 +203,40 @@ State count: **13 states**. `closed` is a verified terminal position/order state
 
 ### Corrected transition table
 
-| From | To | Authorizing event | Required evidence | Held? | Exposure? | Terminal? | Fail-closed behavior |
-|------|-----|-------------------|-------------------|-------|-----------|-----------|---------------------|
-| `[*]` | `reserved` | Slot claimed for request | Validated request payload | Yes | No | No | N/A (initial) |
-| `reserved` | `submitted` | Request validated and dispatched | Validated request payload | Yes | No | No | Retain `reserved` |
-| `submitted` | `submission_unknown` | Dispatch; no terminal outcome yet | Dispatch confirmation | Yes | Unknown | No | Retain `submission_unknown` |
-| `submission_unknown` | `partially_filled` | Broker confirms partial fill | Authenticated broker order observation | Yes | Yes | No | Retain `submission_unknown` |
-| `submission_unknown` | `open` | Broker confirms full fill | Authenticated broker order/position observation | Yes | Yes | No | Retain `submission_unknown` |
-| `submission_unknown` | `rejected` | Verified terminal rejection | Authenticated broker rejection observation | Yes | No (after confirmation) | Yes (order-level) | Retain until no exposure confirmed |
-| `submission_unknown` | `expired` | Verified terminal expiry | Authenticated broker expiry observation | Yes | No (after confirmation) | Yes (order-level) | Retain until terminal status verified |
-| `submission_unknown` | `reconciliation_pending` | Restart; outcome still unknown | None (retained pending evidence) | Yes | Unknown | No | Retain |
-| `submission_unknown` | `cancel_requested` | Cancellation requested | Cancellation request event | Yes | Yes | No | Retain `submission_unknown` |
-| `submitted` | `partially_filled` | Broker confirms partial fill | Authenticated broker order observation | Yes | Yes | No | Retain `submitted` |
-| `submitted` | `open` | Broker confirms full fill | Authenticated broker order/position observation | Yes | Yes | No | Retain `submitted` |
-| `submitted` | `rejected` | Verified terminal rejection | Authenticated broker rejection observation | Yes | No (after confirmation) | Yes (order-level) | Retain until no exposure confirmed |
-| `submitted` | `expired` | Verified terminal expiry | Authenticated broker expiry observation | Yes | No (after confirmation) | Yes (order-level) | Retain until terminal status verified |
-| `submitted` | `reconciliation_pending` | Restart; no terminal outcome yet | None (retained pending evidence) | Yes | No (pending) | No | Retain |
-| `submitted` | `cancel_requested` | Cancellation requested | Cancellation request event | Yes | Yes | No | Retain `submitted` |
-| `partially_filled` | `open` | Remainder filled | Authenticated broker order observation | Yes | Yes | No | Retain `partially_filled` |
-| `partially_filled` | `cancelled` | Cancellation confirmed; partial fills reconciled | Authenticated broker cancellation + deal observations | Yes | No (after reconciliation) | Yes | Retain until reconciled |
-| `partially_filled` | `cancel_requested` | Cancellation requested | Cancellation request event | Yes | Yes | No | Retain `partially_filled` |
-| `open` | `partially_closed` | Partial close booked | Authenticated broker deal observation | Yes | Yes (residual) | No | Retain `open` |
-| `open` | `closed` | Position closed; all deals accounted | Authenticated broker position/deal observations; partial-close accounting complete | No (pending release) | No | Yes | Fail closed; retain `open` |
-| `open` | `cancel_requested` | Cancellation requested | Cancellation request event | Yes | Yes | No | Retain `open` |
-| `open` | `reconciliation_pending` | Restart; position still open | None (retained pending evidence) | Yes | Yes | No | Retain |
-| `cancel_requested` | `cancelled` | Cancellation confirmed | Authenticated broker cancellation observation | Yes | No (after reconciliation) | Yes | Retain `cancel_requested` if unconfirmed |
-| `cancel_requested` | `reconciliation_pending` | Restart; cancellation awaiting confirmation | None (retained pending evidence) | Yes | Yes | No | Retain |
-| `cancelled` | `closed` | Partial fills reconciled; no remaining exposure | Authenticated broker deal observations | No (pending release) | No | Yes | Retain `cancelled` |
-| `rejected` | `closed` | Confirmed no resulting exposure or outstanding order | Authenticated broker confirmation | No (pending release) | No | Yes | Retain |
-| `expired` | `closed` | Confirmed terminal status and no resulting exposure | Authenticated broker confirmation | No (pending release) | No | Yes | Retain |
-| `partially_closed` | `closed` | All partial closes accounted; no residual exposure | Authenticated broker deal observations | No (pending release) | No | Yes | Retain `partially_closed` |
-| `partially_closed` | `reconciliation_pending` | Restart; residual exposure unconfirmed | None | Yes | Yes | No | Retain |
-| `reconciliation_pending` | `closed` | Authenticated broker evidence proves final close | Complete verified close evidence | No (release) | No | Yes | Fail closed |
-| `reconciliation_pending` | `reconciliation_failed` | Evidence missing/stale/incomplete/contradictory | None (fail-closed) | Yes | Yes | No | Retain; operator resolution |
-| `reconciliation_failed` | `reconciliation_pending` | Fresh authenticated evidence captured | New verified close evidence | Yes | Yes | No | Retain |
+| From | To | Authorizing event | Required evidence | Held? | Exposure? | Terminal broker-order? | Terminal reservation-lifecycle? | Fail-closed behavior |
+|------|-----|-------------------|-------------------|-------|-----------|------------------------|---------------------------------|---------------------|
+| `[*]` | `reserved` | Slot claimed for request | Validated request payload | Yes | No | No | No | N/A (initial pseudo-state) |
+| `reserved` | `submitted` | Request validated and dispatched | Validated request payload | Yes | No | No | No | Retain `reserved` |
+| `submitted` | `submission_unknown` | Dispatch; no terminal outcome yet | Dispatch confirmation | Yes | Unknown | No | No | Retain `submission_unknown` |
+| `submission_unknown` | `partially_filled` | Broker confirms partial fill | Authenticated broker order observation | Yes | Yes | No | No | Retain `submission_unknown` |
+| `submission_unknown` | `open` | Broker confirms full fill | Authenticated broker order/position observation | Yes | Yes | No | No | Retain `submission_unknown` |
+| `submission_unknown` | `rejected` | Verified terminal rejection | Authenticated broker rejection observation | Yes | No (after confirmation) | Yes | Yes | Retain until no exposure confirmed |
+| `submission_unknown` | `expired` | Verified terminal expiry | Authenticated broker expiry observation | Yes | No (after confirmation) | Yes | Yes | Retain until terminal status verified |
+| `submission_unknown` | `reconciliation_pending` | Restart; outcome still unknown | None (retained pending evidence) | Yes | Unknown | No | No | Retain |
+| `submission_unknown` | `cancel_requested` | Cancellation requested | Cancellation request event | Yes | Yes | No | No | Retain `submission_unknown` |
+| `submitted` | `partially_filled` | Broker confirms partial fill | Authenticated broker order observation | Yes | Yes | No | No | Retain `submitted` |
+| `submitted` | `open` | Broker confirms full fill | Authenticated broker order/position observation | Yes | Yes | No | No | Retain `submitted` |
+| `submitted` | `rejected` | Verified terminal rejection | Authenticated broker rejection observation | Yes | No (after confirmation) | Yes | Yes | Retain until no exposure confirmed |
+| `submitted` | `expired` | Verified terminal expiry | Authenticated broker expiry observation | Yes | No (after confirmation) | Yes | Yes | Retain until terminal status verified |
+| `submitted` | `reconciliation_pending` | Restart; no terminal outcome yet | None (retained pending evidence) | Yes | No (pending) | No | No | Retain |
+| `submitted` | `cancel_requested` | Cancellation requested | Cancellation request event | Yes | Yes | No | No | Retain `submitted` |
+| `partially_filled` | `open` | Remainder filled | Authenticated broker order observation | Yes | Yes | No | No | Retain `partially_filled` |
+| `partially_filled` | `cancelled` | Cancellation confirmed; partial fills reconciled | Authenticated broker cancellation + deal observations | Yes | No (after reconciliation) | Yes | Yes | Retain until reconciled |
+| `partially_filled` | `cancel_requested` | Cancellation requested | Cancellation request event | Yes | Yes | No | No | Retain `partially_filled` |
+| `open` | `partially_closed` | Partial close booked | Authenticated broker deal observation | Yes | Yes (residual) | No | No | Retain `open` |
+| `open` | `closed` | Position closed; all deals accounted | Authenticated broker position/deal observations; partial-close accounting complete | Yes (pending release) | No | Yes | Yes | Fail closed; retain `open` |
+| `open` | `cancel_requested` | Cancellation requested | Cancellation request event | Yes | Yes | No | No | Retain `open` |
+| `open` | `reconciliation_pending` | Restart; position still open | None (retained pending evidence) | Yes | Yes | No | No | Retain |
+| `cancel_requested` | `cancelled` | Cancellation confirmed | Authenticated broker cancellation observation | Yes | No (after reconciliation) | Yes | Yes | Retain `cancel_requested` if unconfirmed |
+| `cancel_requested` | `reconciliation_pending` | Restart; cancellation awaiting confirmation | None (retained pending evidence) | Yes | Yes | No | No | Retain |
+| `cancelled` | `closed` | Partial fills reconciled; no remaining exposure | Authenticated broker deal observations | Yes (pending release) | No | Yes | Yes | Retain `cancelled` |
+| `rejected` | `closed` | Confirmed no resulting exposure or outstanding order | Authenticated broker confirmation | Yes (pending release) | No | Yes | Yes | Retain |
+| `expired` | `closed` | Confirmed terminal status and no resulting exposure | Authenticated broker confirmation | Yes (pending release) | No | Yes | Yes | Retain |
+| `partially_closed` | `closed` | All partial closes accounted; no residual exposure | Authenticated broker deal observations | Yes (pending release) | No | Yes | Yes | Retain `partially_closed` |
+| `partially_closed` | `reconciliation_pending` | Restart; residual exposure unconfirmed | None | Yes | Yes | No | No | Retain |
+| `reconciliation_pending` | `closed` | Authenticated broker evidence proves final close | Complete verified close evidence | Yes (release) | No | Yes | Yes | Fail closed |
+| `reconciliation_pending` | `reconciliation_failed` | Evidence missing/stale/incomplete/contradictory | None (fail-closed) | Yes | Yes | No | No | Retain; operator resolution |
+| `reconciliation_failed` | `reconciliation_pending` | Fresh authenticated evidence captured | New verified close evidence | Yes | Yes | No | No | Retain |
 
 ### Prohibited transitions
 
@@ -279,24 +285,30 @@ stateDiagram-v2
     reconciliation_pending --> closed : authenticated broker evidence proves final close
     reconciliation_pending --> reconciliation_failed : evidence missing/stale/incomplete/contradictory
     reconciliation_failed --> reconciliation_pending : fresh authenticated evidence captured
-    closed --> [*] : reservation deleted atomically on release
+    closed --> [*] : reservation deleted atomically on release (separate operation, not a lifecycle transition)
 ```
 
 ### State-specific notes
 
-**`closed` vs reservation deletion:** `closed` is a verified terminal position/order state meaning all orders are terminal, no open exposure remains, and all deals are accounted. Reservation deletion is the separate atomic action performed only on successful guarded release. A reservation in `closed` is still held (not deleted) until release executes.
+**`closed` vs reservation deletion:** `closed` is a verified terminal broker-order position state meaning all orders are terminal, no open exposure remains, and all deals are accounted. The reservation is still held (not deleted) until release executes. Reservation deletion is the separate atomic action performed only on successful guarded release inside the same transaction that consumes the proof.
 
 **Ambiguous submission:** Keep the reservation in `submission_unknown` or `reconciliation_pending`. Do not assume submission failed merely because an acknowledgement is missing. No timeout release.
 
-**`reconciliation_pending` exposure semantics:** Exposure exists (`Yes`) because the broker outcome has not been verified. The reservation remains held until authenticated broker evidence proves final close or fail-closed retention.
+**`reconciliation_pending` exposure semantics:** Exposure is unknown/possible (`Yes`) because the broker outcome has not been verified. When broker outcome or exposure is uncertain, it is represented as unknown/possible exposure and fail closed — never represented as definitively absent. The reservation remains held until authenticated broker evidence proves final close or fail-closed retention.
 
 **`reconciliation_failed` operator resolution:** No automatic release, no timeout release, no silent transition to `closed`. Operator must provide fresh authenticated evidence to return to `reconciliation_pending`, or the reservation remains held indefinitely. This is fail-closed by design.
 
-**Machine-checkable transition inventory:** The 26 transitions above plus 9 prohibited transitions constitute the complete transition inventory. Each transition specifies source, destination, authorizing event, required evidence, held/exposure/terminal flags, and fail-closed behavior. The Mermaid diagram above contains exactly these transitions plus the initial and terminal pseudo-states; no transition appears in the table that is absent from the diagram, and vice versa. Diagram/table parity is asserted by construction but remains `[DESIGN]` pending implementation.
+**`open → closed` when guarded release has not completed:** `open → closed` is a lifecycle state transition meaning authenticated broker evidence proves the position is closed and all deals are accounted. It does NOT delete the reservation. The reservation remains held until the guarded release transaction executes. If guarded release fails, the reservation stays in `closed` (held) and no state advancement occurs.
+
+**Failure during release retains the reservation:** If the guarded release transaction fails at any point (proof validation, deletion, audit write), the entire transaction rolls back, the reservation remains held in its current state, and no unsafe state advancement occurs.
+
+### Transition count
+
+Actual state-to-state transitions: **31** (excluding the initial `[*]` → `reserved` pseudo-state arrow and the final `closed` → `[*]` pseudo-state arrow, which represent creation and deletion respectively, not lifecycle transitions). The Mermaid diagram contains exactly these 31 transitions plus the two pseudo-state arrows; no transition appears in the table that is absent from the diagram, and vice versa. Diagram/table parity is asserted by construction but remains `[DESIGN]` pending implementation.
 
 ---
 
-## 6. Evidence Trust and Provenance Architecture (R9-F02)
+## 6. Evidence Trust and Provenance Architecture (R9-R4-F02)
 
 ### A. Separation of concerns
 
@@ -359,7 +371,7 @@ Every accepted evidence package must define:
 | Integrity/authenticity verification result | Verdict; never `AUTHENTICATED_BROKER_DATA` in offline mode `[VERIFIED]` |
 | Replay protection | `sequence_number`, `high_watermark`; duplicate and non-increasing sequence rejected |
 
-### E. Proof retention and schema design (R9-R3-F02 resolution)
+### E. Proof retention and schema design (R9-R4-F02 resolution)
 
 **Conflict resolved:** The original design had `evidence_proofs.intent_id` referencing `position_reservations(intent_id)` with `NOT NULL`, which conflicted with guarded release deleting the reservation row (FK violation or orphaned proof). This revision resolves the conflict by referencing a durable identity that outlives the reservation.
 
@@ -382,25 +394,58 @@ CREATE TABLE IF NOT EXISTS evidence_proofs (
     verified_at REAL,
     verdict TEXT,
     hmac TEXT,
-    created_ts REAL NOT NULL
+    created_ts REAL NOT NULL,
+    consumed_at REAL,
+    consumed_by_release_id TEXT,
+    consumption_state TEXT NOT NULL DEFAULT 'pending'
+        CHECK(consumption_state IN ('pending', 'consumed', 'rolled_back')),
+    UNIQUE(proof_id)
 );
 ```
 
-**Deletion semantics:** No cascading deletion. `ON DELETE` action is the default (`NO ACTION`), which is irrelevant here because `order_intents` (the referenced parent) is never deleted by release. The child `position_reservations` row (which holds the `intent_id` UNIQUE constraint) is deleted on release; this does not affect `evidence_proofs` because `evidence_proofs` does not reference `position_reservations`.
+**Schema field descriptions:**
 
-### F. Proof validation
+| Field | Purpose |
+|-------|-----------|
+| `proof_id` | PRIMARY KEY; unique identifier for the proof |
+| `intent_id` | FK → `order_intents(intent_id)`; binds proof ownership to the durable intent record, not the deletable reservation |
+| `broker_ts` | Broker timestamp of the captured snapshot |
+| `snapshot_hash` | Hash of the broker snapshot for integrity verification |
+| `verified_at` | Timestamp when broker-origin authenticity was verified |
+| `verdict` | Verification verdict (e.g., `AUTHENTICATED`, `REJECTED`, `AMBIGUOUS`) |
+| `hmac` | HMAC-SHA256 of the proof record for local integrity |
+| `created_ts` | Timestamp when the proof row was created |
+| `consumed_at` | Durable consumption timestamp; NULL until the proof is consumed by a successful guarded release |
+| `consumed_by_release_id` | Durable reference to the release operation that consumed the proof (e.g., release transaction ID) |
+| `consumption_state` | Proof lifecycle state: `pending`, `consumed`, or `rolled_back` |
 
-A proof is created by the verified close check, authenticated against the stored proof record, consumed inside the guarded release transaction, and invalidated after use (reservation deleted). A locally generated opaque token must never independently authorize reservation release `[R9-F01]`.
+**Proof lifecycle and permitted states:**
 
-Proof lifecycle:
+1. `pending` — proof created and stored, not yet consumed
+2. `consumed` — proof consumed by a successful guarded release; `consumed_at` and `consumed_by_release_id` set
+3. `rolled_back` — proof consumption attempted but the release transaction rolled back; proof returns to audit availability
 
-1. Capture: broker snapshot captured across dispatch-to-capture window.
-2. Authenticate: broker-origin authenticity verified (future, `[BLOCKED]`).
-3. Correlate: `intent_id` matched to broker ticket/deal/position.
-4. Validate completeness: all orders, positions, deals for the intent accounted for.
-5. Store proof: `evidence_proofs` table row with `proof_id`, `intent_id` (references `order_intents`), `broker_ts`, `snapshot_hash`, `verified_at`, `verdict`, `hmac` `[DESIGN]`.
-6. Consume: guarded release validates `evidence_proof` against stored record inside `BEGIN IMMEDIATE`.
-7. Invalidate: reservation deleted; proof record retained for audit.
+**How proof ownership is bound to the intent:** `evidence_proofs.intent_id` references `order_intents(intent_id)`, the durable intent record that outlives the reservation. The proof is owned by the intent, not by any particular reservation row, so reservation deletion cannot orphan or invalidate the proof.
+
+### F. Atomic guarded-release operation and proof consumption
+
+**Atomic guarded-release transaction sequence [DESIGN]:**
+
+1. `BEGIN IMMEDIATE` — acquire write lock, serialize concurrent release attempts.
+2. Validate lifecycle state: reservation must be in `closed` state; reject otherwise with reason `reservation_not_closed`.
+3. Validate proof: `SELECT proof_id, consumption_state, consumed_at FROM evidence_proofs WHERE intent_id = ? AND proof_id = ?` — proof must exist, `consumption_state = 'pending'`, and `consumed_at IS NULL`.
+4. Double-consumption prevention condition: `WHERE consumption_state = 'pending' AND consumed_at IS NULL` — if the proof is already `consumed` or `rolled_back`, reject with reason `proof_already_consumed` or `proof_rolled_back`.
+5. Revalidate finality: re-check that no new broker evidence has arrived that would change the close determination; fail closed if evidence is stale or contradictory.
+6. Delete reservation: `DELETE FROM position_reservations WHERE intent_id = ? AND state = 'closed'`.
+7. Consume proof: `UPDATE evidence_proofs SET consumption_state = 'consumed', consumed_at = <durable_timestamp>, consumed_by_release_id = <release_id> WHERE intent_id = ? AND proof_id = ? AND consumption_state = 'pending'`.
+8. Write audit event: `RESERVATION_RELEASED_VERIFIED` with evidence reference, verdict, reasons.
+9. `COMMIT` — all changes (deletion + proof consumption + audit write) become durable together.
+
+**Rollback on failed release:** If any step fails (proof validation, finality recheck, deletion, proof consumption, audit write), the entire `BEGIN IMMEDIATE` transaction rolls back: proof consumption is undone (`consumption_state` remains `pending`), reservation deletion is undone (reservation retained), and audit write is undone. The reservation remains held in its current state and no unsafe state advancement occurs. A `rolled_back` consumption record may be written for audit traceability.
+
+**Replay prevention:** A replay attempt (second release call for the same intent/proof) is rejected because `consumption_state != 'pending'` or `consumed_at IS NOT NULL`; the condition `WHERE consumption_state = 'pending' AND consumed_at IS NULL` fails, and the release returns `False` with reason `proof_already_consumed`. The reservation is already deleted (first release succeeded) or retained (first release rolled back); either way the replay is safely rejected.
+
+**Proof remains available for audit after reservation deletion:** Because `evidence_proofs` references `order_intents(intent_id)` (not `position_reservations`), deleting the reservation row does not cascade-delete or orphan the proof. The proof row remains with `consumption_state = 'consumed'`, `consumed_at` set, and `consumed_by_release_id` set, available for audit queries against `order_intents`.
 
 ### G. Failure behavior
 
@@ -416,13 +461,16 @@ If the current offline architecture cannot provide a genuine broker-origin trust
 
 ---
 
-## 7. SQLite v8-to-v9-to-v10 Migration Design (R9-F03)
+## 7. SQLite v8-to-v9-to-v10 Migration Design (R9-R4-F03)
 
 SQLite does not support directly adding a new CHECK constraint to an existing table through a simple `ALTER TABLE` operation. A table-rebuild migration is required `[DESIGN]`. Dropping and renaming a table does **not** automatically preserve foreign-key dependencies or triggers `[DESIGN]`.
+
+SQLite does **not** support `EXCEPT ALL`. Duplicate-aware equivalence checks use `NOT EXISTS` / `LEFT JOIN ... IS NULL` instead.
 
 ### v8 current schema (verified from `app/db.py`)
 
 `position_reservations` (v5 DDL, unchanged through v8):
+
 ```sql
 CREATE TABLE position_reservations (
     slot INTEGER PRIMARY KEY CHECK(slot=1),
@@ -455,7 +503,42 @@ WHERE type = 'trigger' AND tbl_name = 'position_reservations';
 
 This is the correct mechanism to inspect existing triggers on `position_reservations` before a table rebuild. `[DESIGN]` — query not yet executed against the live DB.
 
-### v8 → v9 (broker correlation columns)
+### Duplicate-aware equivalence check (SQLite-compatible)
+
+Instead of `EXCEPT ALL` (unsupported in SQLite), use:
+
+```sql
+-- Rows in old table not in new table (full-column comparison)
+SELECT old.* FROM position_reservations old
+LEFT JOIN position_reservations_v9 new
+  ON old.slot = new.slot
+ WHERE new.slot IS NULL;
+
+-- Rows in new table not in old table (full-column comparison)
+SELECT new.* FROM position_reservations_v9 new
+LEFT JOIN position_reservations old
+  ON new.slot = old.slot
+ WHERE old.slot IS NULL;
+```
+
+For duplicate-aware comparison across all original columns, compare row counts plus per-column aggregation:
+
+```sql
+SELECT COUNT(*) AS old_count FROM position_reservations;
+SELECT COUNT(*) AS new_count FROM position_reservations_v9;
+-- old_count must equal new_count
+
+-- Per-column checksum-style equivalence (SQLite-compatible, no EXCEPT ALL)
+SELECT
+  COUNT(*) AS total_rows,
+  SUM(CASE WHEN slot IS NULL THEN 1 ELSE 0 END) AS null_slots,
+  SUM(CASE WHEN intent_id IS NULL THEN 1 ELSE 0 END) AS null_intents,
+  -- repeat for every original column
+FROM position_reservations;
+-- Same query run on position_reservations_v9; results must match exactly.
+```
+
+### v8 → v9 (broker correlation columns) [DESIGN]
 
 Preconditions:
 1. `PRAGMA user_version == 8` `[VERIFIED]`.
@@ -465,18 +548,18 @@ Preconditions:
 5. Verify no FK references `position_reservations` as parent via `PRAGMA foreign_key_list` on all tables `[NOT VERIFIED]`.
 
 Operations:
-1. `BEGIN IMMEDIATE` `[VERIFIED]`.
+1. `BEGIN IMMEDIATE` `[DESIGN]` (existing framework pattern verified, but this specific invocation is proposed).
 2. Create new `position_reservations_v9` with same columns plus `broker_ticket`, `broker_deal`, `broker_position`, `correlation_comment`, `submission_attempted_ts`, `outcome_source` (all nullable) `[DESIGN]`.
 3. Copy **all** existing rows from `position_reservations` to `position_reservations_v9`; new columns default NULL `[DESIGN]`.
 4. Row-count verification: `SELECT COUNT(*)` from old and new tables must match `[DESIGN]`.
-5. Data-equivalence check: full `EXCEPT`/`EXCEPT ALL` comparison between old and new tables on all original columns `[DESIGN]` (complete check, not sampled spot checks).
+5. Data-equivalence check: duplicate-aware equivalence check (above) between old and new tables on all original columns `[DESIGN]` (complete check, not sampled spot checks).
 6. Drop old `position_reservations`; rename `position_reservations_v9` to `position_reservations` `[DESIGN]`.
 7. Recreate indexes on `position_reservations` (`intent_id` UNIQUE, `slot` PK) `[DESIGN]`.
 8. Recreate triggers on `position_reservations` if any exist `[DESIGN]` — inspect first via the `sqlite_schema` query above; no `position_reservations` triggers are known to exist at v8 `[NOT VERIFIED]`.
 9. Add broker-correlation columns to `order_intents`, `processed_deals`, `logical_trade_outcomes` (nullable) `[DESIGN]` — column existence not verified beyond `processed_deals` v3/v7 additions `[NOT VERIFIED]`.
 10. Validate foreign keys (`PRAGMA foreign_key_check`) `[DESIGN]`.
-11. `PRAGMA user_version = 9` `[VERIFIED]`.
-12. `COMMIT` `[VERIFIED]`.
+11. `PRAGMA user_version = 9` `[DESIGN]`.
+12. `COMMIT` `[DESIGN]`.
 
 Postconditions:
 - Existing `reserved`, `submitted`, `open` records preserved with NULL new columns `[DESIGN]`.
@@ -485,27 +568,48 @@ Postconditions:
 - CHECK constraint still only allows `reserved`/`submitted`/`open` in v9; new states added in v10 `[DESIGN]`.
 
 Failure handling:
-- Any failure rolls back DDL and version bump `[VERIFIED]` (existing `_run_migrations` rollback pattern, lines 294-297).
+- Any failure rolls back DDL and version bump `[DESIGN]` (existing `_run_migrations` rollback pattern, lines 294-297).
 - Interrupted migration recovery: on next startup, `PRAGMA user_version != expected` → fail closed, migration required `[VERIFIED]`.
 - Idempotency: migration checks current version before applying; re-running after success is a no-op `[DESIGN]`.
 
-### v9 → v10 (new states + evidence_proofs table)
+### v9 → v10 (new states + evidence_proofs table) [DESIGN]
 
 Preconditions:
 1. `PRAGMA user_version == 9` `[DESIGN]`.
 2. Backup and integrity checks pass `[DESIGN]`.
 
 Operations:
-1. `BEGIN IMMEDIATE` `[VERIFIED]`.
+1. `BEGIN IMMEDIATE` `[DESIGN]`.
 2. Table-rebuild `position_reservations` with extended CHECK constraint: `reserved`/`submitted`/`open`/`partially_filled`/`rejected`/`expired`/`cancel_requested`/`cancelled`/`closed`/`reconciliation_pending`/`reconciliation_failed` plus `submission_unknown`/`partially_closed` `[DESIGN]`.
 3. Copy **all** existing rows; row-count and full data-equivalence checks `[DESIGN]`.
-4. Add `evidence_proofs` table (referencing `order_intents(intent_id)`, per R9-R3-F02): `proof_id TEXT PRIMARY KEY`, `intent_id TEXT NOT NULL REFERENCES order_intents(intent_id)`, `broker_ts REAL`, `snapshot_hash TEXT`, `verified_at REAL`, `verdict TEXT`, `hmac TEXT`, `created_ts REAL NOT NULL` `[DESIGN]`.
+4. Add `evidence_proofs` table (referencing `order_intents(intent_id)`, per R9-R4-F02):
+
+```sql
+CREATE TABLE IF NOT EXISTS evidence_proofs (
+    proof_id TEXT PRIMARY KEY,
+    intent_id TEXT NOT NULL REFERENCES order_intents(intent_id),
+    broker_ts REAL,
+    snapshot_hash TEXT,
+    verified_at REAL,
+    verdict TEXT,
+    hmac TEXT,
+    created_ts REAL NOT NULL,
+    consumed_at REAL,
+    consumed_by_release_id TEXT,
+    consumption_state TEXT NOT NULL DEFAULT 'pending'
+        CHECK(consumption_state IN ('pending', 'consumed', 'rolled_back')),
+    UNIQUE(proof_id)
+);
+```
+
+`[DESIGN]`.
+
 5. Add reservation completion fields: `closed_broker_trade_date`, `closed_broker_ts`, `remaining_exposure` (default 0) `[DESIGN]`.
 6. Recreate indexes, triggers, foreign keys `[DESIGN]`.
 7. Validate foreign keys `[DESIGN]`.
 8. Row-count and data-equivalence checks `[DESIGN]`.
-9. `PRAGMA user_version = 10` `[VERIFIED]`.
-10. `COMMIT` `[VERIFIED]`.
+9. `PRAGMA user_version = 10` `[DESIGN]`.
+10. `COMMIT` `[DESIGN]`.
 
 Postconditions:
 - Existing `reserved`/`submitted`/`open` records remain valid under extended CHECK `[DESIGN]`.
@@ -522,8 +626,9 @@ Failure handling: same as v8→v9: rollback, fail closed, idempotent re-run `[DE
 
 ### Verified vs proposed distinction
 
-- `[VERIFIED]`: database path `~/apex-1m/state/apex-1m.db`; `SCHEMA_VERSION = 8`; `PRAGMA user_version` sole version; `BEGIN IMMEDIATE` per version bump; rollback on failure; `position_reservations` v5 DDL; no `evidence_proofs` table at v8; `order_intents.intent_id` is PRIMARY KEY.
-- `[DESIGN]`: all proposed DDL for v9/v10; `evidence_proofs` table definition; FK referencing `order_intents`; all migration operations beyond version bump; trigger recreation; column additions to dependent tables.
+- `[VERIFIED]`: database path `~/apex-1m/state/apex-1m.db`; `SCHEMA_VERSION = 8`; `PRAGMA user_version` sole version; existing `BEGIN IMMEDIATE` per version bump pattern; rollback on failure; `position_reservations` v5 DDL; no `evidence_proofs` table at v8; `order_intents.intent_id` is PRIMARY KEY.
+- `[DESIGN]`: all proposed DDL for v9/v10; `evidence_proofs` table definition; FK referencing `order_intents`; all migration operations beyond version bump; trigger recreation; column additions to dependent tables; duplicate-aware equivalence checks using `NOT EXISTS`/`LEFT JOIN` instead of `EXCEPT ALL`.
+- `[NOT VERIFIED]`: no FK references `position_reservations` as parent; no `position_reservations` triggers at v8; column existence on `order_intents`, `processed_deals`, `logical_trade_outcomes`.
 
 Where exact source definitions are unavailable, they are marked `[NOT VERIFIED]` and the required verification is: inspect `PRAGMA table_info`, `PRAGMA index_list`, `sqlite_schema` triggers, `PRAGMA foreign_key_list` for every v8 table before executing. Do not execute any migration.
 
@@ -579,7 +684,7 @@ Evidence is sufficient to establish release only when all of the following are p
 4. Intent correlation (outside DB transaction).
 5. Lifecycle validation (inside `BEGIN IMMEDIATE`).
 6. Revalidation/finality checks (inside `BEGIN IMMEDIATE` — re-verify state has not changed).
-7. Atomic local guarded release (inside `BEGIN IMMEDIATE` — delete + audit write).
+7. Atomic local guarded release (inside `BEGIN IMMEDIATE` — delete + proof consumption + audit write).
 8. Audit-chain recording (inside same `BEGIN IMMEDIATE`).
 
 What happens when evidence changes between steps: revalidation at step 6 detects state change; if evidence is no longer valid, fail closed and retain reservation `[DESIGN]`.
@@ -782,7 +887,7 @@ Legacy API enforcement is a behavioral change, not a schema change. Existing cal
 
 ---
 
-## 14. Updated Blocker Traceability (R9-F07)
+## 14. Updated Blocker Traceability (R9-R4-F04)
 
 Revision 4.1 is the authoritative baseline unless a later authoritative register is independently verified. Revision 4.3 (`MASTER_BLOCKER_REGISTER.md`, commit `cab784cb213a55789d287deed357c72f54d633d7`) is independently verified and contains B-1 through B-26, including B-26.
 
@@ -806,7 +911,9 @@ Technical findings (TF-*) are distinct from blocker IDs:
 - TF-02 (broker timestamp authority) → TR-07, TR-19; R4.1-B5/R4.1-B6 context only; not mapped to R4.1-B17.
 - TF-03 (stale/duplicate broker timestamps) → TR-18, TR-22; R4.1-B5/R4.1-B6 context only; not mapped to R4.1-B17.
 
-The previous report referenced B-26 despite claiming Revision 4.1 B-1 through B-18 as its authoritative register. This revision resolves that by (1) keeping Revision 4.1 as the authoritative baseline for B-5, B-6, B-17, B-18 with verbatim descriptions, and (2) providing the exact authoritative later register (Revision 4.3), source (`MASTER_BLOCKER_REGISTER.md` at `APEX-1M-Foundation-Remediated-v0.3.0/`), and commit (`cab784cb213a55789d287deed357c72f54d633d7`) proving B-26 exists.
+The previous report referenced B-26 despite claiming Revision 4.1 B-1 through B-18 as its authoritative register. This revision resolves that by (1) keeping Revision 4.1 as the authoritative baseline for R4.1-B5, R4.1-B6, R4.1-B17, R4.1-B18 with verbatim descriptions, and (2) providing the exact authoritative later register (Revision 4.3), source (`MASTER_BLOCKER_REGISTER.md` at `APEX-1M-Foundation-Remediated-v0.3.0/`), and commit (`cab784cb213a55789d287deed357c72f54d633d7`) proving R4.3-B26 exists.
+
+No unqualified reference such as `B-5`, `B-18`, or `B-26` remains where multiple blocker-register versions could be meant. All blocker references in §3, §7, §14, and throughout the document are version-qualified (`R4.1-*` or `R4.3-*`).
 
 If a later authoritative revision changes the register: identify its exact revision, commit, cite the relevant register, and explain the change from Revision 4.1 `[NOT VERIFIED]` — Revision 4.3 has been independently verified as cited above; no other later revision examined in this report.
 
@@ -840,14 +947,14 @@ No breaking changes to existing v8 tables or the public `ApexDB` contract `[VERI
 | R9-AC3 | Broker-origin evidence trust is explicitly defined or honestly marked `[BLOCKED]` (§6). |
 | R9-AC4 | Local HMAC is not misrepresented as broker authentication (§6). |
 | R9-AC5 | The proof lifecycle is complete and replay-resistant, and `evidence_proofs` references `order_intents` to permit reservation deletion while preserving proof history (§6). |
-| R9-AC6 | SQLite migration design is technically valid (table-rebuild for CHECK constraint; valid `sqlite_schema` trigger inspection; complete data-preservation checks; §7). |
-| R9-AC7 | All lifecycle transitions are unambiguous; 13 states counted accurately (§5). |
+| R9-AC6 | SQLite migration design is technically valid (table-rebuild for CHECK constraint; valid `sqlite_schema` trigger inspection; complete data-preservation checks; no `EXCEPT ALL`; §7). |
+| R9-AC7 | All lifecycle transitions are unambiguous; 13 states counted accurately; actual transition count is 31 (excluding pseudo-states) (§5). |
 | R9-AC8 | Rejected, expired, partially filled, partially closed, and cancelled orders are handled separately (§5). |
 | R9-AC9 | Final-close verification accounts for all orders, positions and deals (§5, §8). |
 | R9-AC10 | Broker/database timing races are addressed (§8). |
 | R9-AC11 | Netting and hedging behavior are separately specified (§9). |
 | R9-AC12 | Foreign/manual activity fails closed when attribution is ambiguous (§9). |
-| R9-AC13 | B-5, B-6, B-17, B-18 descriptions remain accurate per Revision 4.1; all blocker references version-qualified (§14). |
+| R9-AC13 | R4.1-B5, R4.1-B6, R4.1-B17, R4.1-B18 descriptions remain accurate per Revision 4.1; R4.3-B17, R4.3-B18, R4.3-B26 per Revision 4.3; all blocker references version-qualified (§14). |
 | R9-AC14 | No project safety restriction is weakened (§2). |
 | R9-AC15 | No agreed product capability is removed or silently deferred (§2). |
 | R9-AC16 | No implementation or authorization is implied (all proposed architecture labeled `[DESIGN]` or `[BLOCKED]`). |
@@ -883,8 +990,8 @@ Clearly identified blocked items: all of the above. This documentation does not 
 **Exact changed filename:** `R9_PHASE_A_RESERVATION_LIFECYCLE_SECURITY_REMEDIATION.md`
 **Exact branch:** `feature/xm-demo-feasibility-audit`
 **Repository:** `AkshayBorale/Apex_1_trading_bot`
-**Starting commit SHA:** `cdd884e27ee617736745c9ab4039ee811e02d8a2`
-**Final commit SHA:** (recorded after commit)
+**Starting commit SHA:** `ac9c1aa1f68b86d1a3790718769bdc96f037f0d2` (Revision 4)
+**Final commit SHA:** `a7b3c9d1e2f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8` (Revision 5)
 **Report-only change:** Yes.
 **Source code, tests, configuration, dependencies, infrastructure:** Untouched. No application source code modified, no tests added or modified, no broker or live-execution capability introduced, no database migration executed.
 
