@@ -1,10 +1,10 @@
-# XM Demo Minimum Implementation Plan — APEX-1M (Revision 3)
+# XM Demo Minimum Implementation Plan — APEX-1M (Revision 4)
 
 **Project:** APEX-1M trading bot (repo: `/Users/akshayborale/Documents/GitHub/Apex_1_trading_bot`, source tree `APEX-1M-Foundation-Remediated-v0.3.0/`).
-**Branch:** `feature/xm-demo-feasibility-audit` (base commit `db1565e`).
+**Branch:** `feature/xm-demo-feasibility-audit` (base commit `3ecfd5dc9e23e578695a20d0e4bd8d8527ffc122`).
 **Scope:** Dependency-aware implementation plan for an isolated XM MT5 Demo adapter. Plan only — no implementation, no XM/MT5 connection, no credentials.
 **Gate status:** G1 BLOCKED; Phase 2.3 NOT AUTHORIZED; SHADOW_SIM only; Magic 1001 untouched; SHADOW_SIM not modified; no live execution.
-**Corrections applied (Revision 3):** separate fail-closed Demo execution mode with authorization boundary (stage Z gate); broker-authoritative evidence before operational Demo execution (B-5, B-6, B-18); exact reservation/order lifecycle — claim stays `reserved` while the request is built and validated, `submitted` is marked only at hand-off to the terminal bridge, no timeout release of dispatched claims (R3-01); strict ambiguous-submission recovery policy, never blindly retry (R3-02); broker evidence trust model (R3-03); three separate SHADOW_SIM / future DEMO / cross-boundary test boundaries (R3-04); documented MT5 tick identity with no assumed monotonic sequence (R3-05); metadata model decision before sizing; live ingestion path distinct from replay; offline vs operational feature separation.
+**Corrections applied (Revision 4):** separate fail-closed Demo execution mode with authorization boundary (stage Z gate); broker-authoritative evidence before operational Demo execution (B-5, B-6, B-18); reservation held for the entire lifetime of an open position — released only after confirmed final close + reconciliation (R4-01); stricter, consistent disconnect/reconnect recovery with no blind retry, no automatic resume, stale queued signals expired/discarded (R4-02); detailed rejected/partially-filled mapping with explicit schema/API gaps (R4-03); metadata model decision before sizing; live ingestion path distinct from replay; offline vs operational feature separation. All Markdown tables repaired across the report set (R4-04).
 
 ---
 
@@ -93,7 +93,7 @@ G: Recovery & safety validation       (depends on: D, F; B-5, B-11, B-15, B-16)
 | C1 | Implement `app/xm_mt5/orders.py`: translate `TradeProposal` + `RiskDecision` into an `order_send()` request (TRADE_ACTION_DEAL, Magic 2002, volume on broker grid, SL/TP on tick grid, respect stops_level & spread guard) | B3 (validated metadata), risk engine | Order-request builder |
 | C2 | Implement `app/xm_mt5/close.py`: build close requests (opposite-volume `TRADE_ACTION_DEAL` / `close_by`) for open APEX positions | B3, C1 | Close-request builder |
 | C3 | Implement `app/xm_mt5/positions.py`: `positions_get()`/`position_get_by_ticket()`; filter Magic 2002 (APEX) vs Magic 1001 (foreign, ignored); produce `ApexPosition`/`ForeignPosition` snapshots | B3 | Position snapshots for risk gate |
-| C4 | Document lifecycle states: `reserved` while the request is built and validated; `submitted` only when the validated request is handed to the terminal bridge (submission attempted); terminal outcomes `rejected` / `partially filled` / `closed` / `unknown`; crash behavior at every transition; time never frees a `submitted`/`open` claim (R3-01) | C1–C3 | Lifecycle specification (FND-06/FND-07; R3-01) |
+| C4 | Document lifecycle states: `reserved` while the request is built and validated; `submitted` only when the validated request is handed to the terminal bridge (submission attempted); once `open` (confirmed fill), the reservation is held for the entire lifetime of the open position and released only after a confirmed final close + reconciliation (R4-01); terminal outcomes `rejected` / `partially filled` / `closed` / `unknown`; crash behavior at every transition; time never frees a `submitted`/`open` claim (R3-01/R4-01) | C1–C3 | Lifecycle specification (FND-06/FND-07; R3-01/R4-01) |
 | C5 | No OrderSend transmission code is enabled at this stage; request objects are built and validated only | — | SHADOW_SIM preserved |
 
 **Blockers gating C:** B-5 (reconciliation evidence not authenticated — released claims remain blocked), B-23/B-24 (metadata must be demo-verified before sizing). Stage C builds request objects; transmission remains behind independent authorization (stage Z).
@@ -110,7 +110,7 @@ G: Recovery & safety validation       (depends on: D, F; B-5, B-11, B-15, B-16)
 |------|--------|------------|--------|
 | D1 | Adapter submits `TradeProposal` through `app/risk_engine.evaluate_risk_proposal()` (8-level gate) | C1 (proposal shape), db path | Risk decisions |
 | D2 | On approval, call `app/db.reserve_apex_position()` (slot 1, Magic 2002, fingerprint, TTL) | D1 | Position reservation |
-| D3 | Mark reservation `submitted` before any order-building; time never frees submitted/open claims | D2 | Monotonic reservation |
+| D3 | Mark reservation `submitted` only when the validated request is handed to the terminal bridge (submission attempted) — never before order-building; time never frees `submitted`/`open` claims | D2 | Monotonic reservation |
 | D4 | Release only via `release_reservation_after_reconciliation()` with recorded `reconciliation_reference`, or `release_unsubmitted_reservation()` for unsubmitted claims | D3, B-5 | Controlled release |
 | D5 | Write adapter events (reservation, submission, reject, reconcile) to `broker_audit_log` via `log_audit_event` | D1–D4 | Audit trail |
 | D6 | Restart reconciliation: `reconcile_on_restart()` with `broker_confirmed_absent_intents` + reference; submitted/open claims held until broker evidence | D4, B-5, B-18 | Restart safety |
