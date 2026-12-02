@@ -1,9 +1,11 @@
-# XM Symbol Specifications — XAUUSD, BTCUSD, ETHUSD (MT5)
+# XM Symbol Specifications — XAUUSD, BTCUSD, ETHUSD (MT5) (Revision 2)
 
 **Project:** APEX-1M trading bot. Source: XM broker instrument specifications research (web research only).
-**Method:** Web research only — no XM connection, no credentials, no demo/live account accessed. Every value is labeled either `VERIFIED — XM documentation/site` or `Requires XM Demo-account verification` (plus a few explicitly marked `DERIVED` / `Third-party live read` values).
-**APEX-1M rule (B-23/B-24):** No broker-specific value may be hardcoded into the adapter or risk engine. The runtime symbol validator (`app/symbol_validator.py`) checks symbol *properties* only and never infers anything from symbol names or suffixes. The adapter must read metadata from the XM Demo MT5 `SymbolInfo` and populate `SymbolMetadata` (`app/market_data/models.py`) from it.
+**Branch:** `feature/xm-demo-feasibility-audit` (base commit `db1565e`).
+**Method:** Web research only — no XM connection, no credentials, no demo/live account accessed. Every value is labeled `VERIFIED — XM documentation/site`, `Requires XM Demo-account verification`, `DERIVED`, or `Third-party live read`.
+**Execution mode:** SHADOW_SIM only. Symbol metadata below is **research input for a future Demo adapter**; nothing here is implemented, hardcoded, or consumed by runtime code.
 **Gate status:** G1 BLOCKED; Phase 2.3 NOT AUTHORIZED; SHADOW_SIM only.
+**Metadata-model correction (Revision 2):** Section 5 documents the gap between `SymbolMetadata` (`app/market_data/models.py`) and the fields `validate_symbol_properties()` (`app/symbol_validator.py`) requires, and states the resolution decision. No broker-specific value may be hardcoded (blockers B-23/B-24).
 
 ---
 
@@ -12,9 +14,11 @@
 | Label | Meaning |
 |-------|---------|
 | `VERIFIED — XM documentation/site` | Taken from an XM publication (xm.com instrument/trading-conditions pages, XM Help Center, or XM's official localized site xem.fxsignup.com) |
-| `Requires XM Demo-account verification` | Not confirmed by any XM publication read for this report; must be read from an XM Demo MT5 Symbol Specification before the adapter depends on it |
+| `Requires XM Demo-account verification` | Not confirmed by any XM publication read for this report; must be read from an XM Demo MT5 `SymbolInfo` before the adapter depends on it |
 | `DERIVED` | Computed from verified XM values (e.g., tick value = tick size × contract size); still verify on demo |
 | `Third-party live read` | Read from a live XMGlobal-MT5 server by metatrader-vps.com (not an XM publication); treat as requires-demo-verification |
+
+**XM claim labeling policy:** official XM evidence (xm.com / xem.fxsignup.com / XM Help Center), secondary evidence (third-party sites such as metatrader-vps.com, FXRecap, ReadyTrades, Investingoal, CB-Dogs), and Demo-only verification (values that can only be confirmed against a live XM Demo MT5 account) are labeled separately per row and summarized in §6. Demo-only values never become implementation inputs.
 
 ---
 
@@ -33,7 +37,7 @@
 | Tick value | ~$1.00 per lot if tick size 0.01 × contract 100 | `DERIVED` — `Requires XM Demo-account verification` |
 | Digits / price precision | Not stated by XM; 2 reported by metatrader-vps live read | `Requires XM Demo-account verification` |
 | Trading hours (server time) | Mon–Thu 01:05–23:55; Fri 01:05–23:50 (GMT+2 winter / GMT+3 summer); Friday closes 5 min early | `VERIFIED — XM documentation/site` (XM official trading-hours page) |
-| Daily break | Approx. 1 hour each weekday in early morning; exact server-time window not confirmed from XM docs read (secondary sources cite ~05:55–07:05 JST summer / ~06:55–08:05 JST winter; server-time daily maintenance around 00:00 GMT+2 per third party) | `Requires XM Demo-account verification` |
+| Daily break | Approx. 1 hour each weekday in early morning; exact server-time window not confirmed from XM docs read | `Requires XM Demo-account verification` |
 | Typical spread | XM does not publish fixed metals spreads. Indicative: Standard avg ~5.5 pts / min ~4.0 (third-party); XMTrading Japan lists min spread 4 for Standard; measured 0.56 pts on a live read (metatrader-vps). Ultra Low quoted as low as ~2.4 (third-party). | `Requires XM Demo-account verification` (spread is floating; "as low as" figures are indicative only) |
 | Stop level (min SL/TP/pending distance) | Not published in XM docs read for this report | `Requires XM Demo-account verification` (critical: the validator rejects SL/TP closer than STOPS_LEVEL) |
 | Margin requirement / leverage | Gold max 1:1000 (Standard). Margin = Lots × Contract Size × Market Price ÷ Leverage, in USD (XM Help Center). Effective leverage steps down with equity (e.g., 500:1 above ~$40,000 equity per third-party; XM "stable leverage" policy) | Partially `VERIFIED — XM documentation/site` (max leverage + margin formula); tier boundaries `Requires XM Demo-account verification` |
@@ -90,7 +94,7 @@
 | Fact | Value | Verification status |
 |------|-------|---------------------|
 | Account types offered | Standard, Micro, Ultra Low Standard, Ultra Low Micro, Shares (XM Help Center names these five real account types). XM's public site lists Standard, Ultra Low, Shares; Zero/raw-spread mentioned by some third parties and XMTrading Japan — conflicting; availability varies by entity | `Requires XM Demo-account verification` for which types exist on the target entity; `VERIFIED — XM documentation/site` for the five named real types |
-| MT5 demo accounts offered | Yes — XM Help Center confirms demo accounts exist with full platform features; third-party: demo available on MT4 and MT5, Standard and Ultra Low Standard types only (no Micro demo), up to 5 active demos, closed after 60 days inactivity, virtual balance settable by client | Demo existence `VERIFIED — XM documentation/site`; demo *types/platform availability* `Requires XM Demo-account verification` |
+| MT5 demo accounts offered | Yes — XM Help Center confirms demo accounts exist with full platform features; third-party: demo available on MT4 and MT5, Standard and Ultra Low Standard types only (no Micro demo), up to 5 active demos, closed after 60 days inactivity, virtual balance settable by client | Demo existence `VERIFIED — XM documentation/site`; demo types/platform availability `Requires XM Demo-account verification` |
 | MT5 demo server name pattern | Third-party: `XMGlobal-MT5` (+ numbered `XMGlobal-MT5 2`, `4`–`22`; no `3`), `XM.COM-MT5` (EU entity), `XMMena-MT5`; demo naming variously `XMGlobal-Demo` (mostly MT4 context) — sources conflict and none is an XM publication | `Requires XM Demo-account verification` — exact server string comes from the XM welcome email / Members Area, not public docs |
 | Server time (MT4/MT5) | GMT+2 during winter, GMT+3 during summer; cannot be changed in terminal | `VERIFIED — XM documentation/site` (XM Help Center: Trading Platforms) |
 | Symbol suffixes by account type (MT4/MT5) | Standard: no suffix (e.g. EURUSD); Micro: `micro`; Ultra Low Standard: `#`; Ultra Low Micro: `m#` | `VERIFIED — XM documentation/site` (XM Help Center). Applies to gold/crypto too — confirm exact strings per instrument on demo |
@@ -99,27 +103,28 @@
 
 ---
 
-## 5. Source list
+## 5. Metadata model compatibility (Revision 2, correction 4)
 
-| # | Source | URL | What it provided |
-|---|--------|-----|------------------|
-| 1 | XM — Trade BTCUSD | https://xm.com/cryptocurrencies/bitcoin | BTCUSD: symbol, 0.2% min margin, spread-as-low-as 92.80, min price fluctuation 0.01000, tick value 0.01 USD, 1 lot = 1 token, min/max 0.01/80, swaps −2654.84 both sides, stop level 0 |
-| 2 | XM — Trade ETHUSD# Ultra Low | https://xm.com/cryptocurrencies/ethereumultralow | ETHUSD#: 0.2% min margin, spread 5.10, min price fluctuation 0.01000, tick value 0.01 USD, 1 lot = 1 token, min/max 0.02/1180, swaps −146.34 both sides, stop level 0, dynamic margin tiers |
-| 3 | XM Help Center — instrument suffixes by account type | https://www.xm.com/help-center/trading-walkthroughs/faq-how-do-i-find-the-instruments-related-to-my-account-type-on-my-trading-terminal | Standard no suffix / Micro `micro` / Ultra Low Standard `#` / Ultra Low Micro `m#` |
-| 4 | XM Help Center — Trading Platforms | https://www.xm.com/help-center/trading-platforms | Server time GMT+2 winter / GMT+3 summer; MT5 instrument classes; micro accounts need `micro` instruments |
-| 5 | XM Help Center — What is margin | https://xm.com/help-center/trading_accounts/faq-what-is-margin | Margin formulas: gold/silver = lots × contract size × price ÷ leverage; CFDs = lots × contract size × price × margin % |
-| 6 | XM (official localized site) — Instruments | https://xem.fxsignup.com/en/reason/instruments.html | GOLD 100 oz standard / 1 oz micro, min/max 0.01/50, leverage 1:1000; ETHUSD 1 ETH, 0.01/1180, dynamic margin 0.2%; crypto CFD list; suffixes per account type |
-| 7 | XM (official localized site) — GOLD trading | https://xem.fxsignup.com/en/reason/gold.html | GOLD symbols per account type: GOLD / GOLDmicro / GOLD# / GOLDm#; min trade 0.01 lot standard; max leverage 1:1000 |
-| 8 | XM (official localized site) — Trading hours | https://xem.fxsignup.com/en/reason/tradingtime.html | GOLD/Silver: Mon–Thu 01:05–23:55, Fri 01:05–23:50 GMT+2 (GMT+3 summer), Fri closes 5 min early; crypto 24/7 incl. weekends; Sat maintenance 10:05–10:35 GMT+2 |
-| 9 | XM (official localized site) — Cryptocurrency CFDs | https://xem.fxsignup.com/en/reason/crypto-cfds.html | BTCUSD dynamic margin tiers 0–40 lots 0.20% (1:500) etc.; crypto CFDs 24/7, dynamic margin, 1:500 max on BTCUSD/ETHUSD |
-| 10 | metatrader-vps.com — XM gold (third-party live read) | https://metatrader-vps.com/broker-data/answers/xm/gold | Symbol `GOLD` on live XMGlobal-MT5; contract 100; digits 2; min lot 0.01; step 0.01; max 50; swaps −94.64/+12.17; tick value 1 |
-| 11 | metatrader-vps.com — XM BTCUSD (third-party live read) | https://metatrader-vps.com/broker-data/answers/xm/btcusd | Symbol `BTCUSD`; contract 1; digits 2; min lot 0.01; step 0.01; max 80; swaps −3212.18 both sides |
-| 12 | metatrader-vps.com — XM ETHUSD (third-party live read) | https://metatrader-vps.com/broker-data/answers/xm/ethusd | Symbol `ETHUSD`; contract 1; digits 2; min lot 0.02; step 0.01; max 1,180; swaps −100.79 both sides |
-| 13 | FXRecap — XM gold trading (secondary) | https://fxrecap.com/top-broker/xm-review/trade-gold | Standard gold avg spread 5.5 / min 4.0, up to 1:1000; Ultra Low as low as ~2.4; GOLD24-7 separate MT5 instrument |
-| 14 | FXRecap — XM crypto trading (secondary) | https://fxrecap.com/top-broker/xm-review/crypto-trading | BTCUSD avg spread ~40, ETHUSD avg ~3, up to 1:1000; 24/7 crypto trading |
-| 15 | CB-Dogs — XM gold spread & conditions (secondary, cites XMTrading Japan official Oct 2026) | https://cb-dogs.com/en/learn/xm-gold-spread-trading-conditions | Per-account gold table: contract size 100 oz / 1 oz micro; min/max 0.01/50; symbol names GOLD/GOLDmicro/GOLD./GOLD#; min spreads 4/4/1/2; leverage 1000:1 / 500:1 Zero |
-| 16 | ReadyTrades — XM MT5 server names (third-party) | https://www.ready-trade.com/blog/xm-mt5-server-names | `XMGlobal-MT5` / `XMGlobal-MT5 2` / `4`–`22` / `XM.COM-MT5` / `XMMena-MT5`; demo on same server family |
-| 17 | Investingoal — XM demo account (secondary) | https://investingoal.com/broker/xm/demo-account/ | Demo types Standard + Ultra Low Standard; no Micro demo; up to 5 demos; 60-day inactivity close; MT4 and MT5 |
+**Original issue:** The runtime symbol validator (`app/symbol_validator.py`, `validate_symbol_properties()`) requires broker-supplied properties with keys `symbol`, `base_currency`, `contract_size`, `tick_size`, `tick_value`, `point`, `volume_min`, `volume_step`, `volume_max`, `stops_level`, `trade_mode`, `currency_profit`, plus `account_currency` and `expected_base_currency`. The market-data contract `SymbolMetadata` (`app/market_data/models.py`) exposes `broker_symbol`, `canonical_symbol`, `base_currency`, `quote_currency`, `profit_currency`, `contract_size`, `tick_size`, `tick_value`, `digits`, `volume_min`, `volume_max`, `volume_step`, `calculation_mode`, `trading_status`, `source`, `effective_timestamp`, `account_currency`, `version`.
+
+| Validator-required field | Present in SymbolMetadata? | Notes |
+|--------------------------|---------------------------|-------|
+| symbol | Yes (`broker_symbol`) | key name differs; validator also requires `broker_properties["symbol"] == symbol` |
+| base_currency | Yes | |
+| contract_size | Yes (`Optional[Decimal]`) | validator requires finite positive |
+| tick_size | Yes | |
+| tick_value | Yes (`Optional[Decimal]`) | |
+| **point** | **No** | `digits` is present; `point = 10^-digits` is derivable but the validator requires an explicit broker `point` |
+| volume_min | Yes | |
+| volume_step | Yes | |
+| volume_max | Yes | |
+| **stops_level** | **No** | required; must be a non-negative integer |
+| **trade_mode** | **No** | validator requires `FULL` (`SYMBOL_TRADE_MODE_FULL`) |
+| **currency_profit** | **No** | `profit_currency` exists with same semantics; validator key name is `currency_profit` |
+
+**Proposed resolution:** Do not hardcode broker defaults (B-23/B-24). Either (a) extend `SymbolMetadata` with `point`, `stops_level`, `trade_mode`, and `currency_profit`, or (b) introduce a separate validated broker specification model (recommended: `BrokerSymbolSpec` / XM symbol spec in the future `app/xm_mt5/` package) populated from the XM Demo MT5 `symbol_info()` and validated through `validate_symbol_properties()` before any sizing or order-building consumes it. `SymbolMetadata` remains the market-data contract; the broker spec remains the fail-closed validation input. Decision between (a) and (b) is a design review item, not an implementation item. No code change is made in this revision.
+
+**Sources for this section:** `app/symbol_validator.py` (validator source inspected); `app/market_data/models.py` (`SymbolMetadata` source inspected); `app/models.py` (`SymbolSpec`, `InstrumentSnapshot` inspected).
 
 ---
 
@@ -137,3 +142,27 @@
 10. **Demo server name** — cannot be derived from docs; read from the welcome email / XM Members Area (e.g., an `XMGlobal-MT5 N` variant or `XM.COM-MT5`).
 
 **Bottom line for implementation:** Only the following can be treated as XM-documented constants for the adapter mapping: symbol family (`GOLD`/`BTCUSD`/`ETHUSD` with account suffixes), gold contract size (100 oz standard / 1 oz micro), BTCUSD/ETHUSD contract size (1 token), BTCUSD min/max lot (0.01/80), ETHUSD max lot (1,180), BTCUSD/ETHUSD min price fluctuation (0.01000) and tick value (0.01 USD), stop level 0 for BTCUSD/ETHUSD, crypto trading hours (24/7 minus Sat 10:05–10:35 GMT+2 maintenance), gold session hours (Mon–Thu 01:05–23:55, Fri 01:05–23:50 GMT+2), GMT+2/3 server time, margin formulas, and the suffix rules. Everything else (min lot for gold Micro/ETHUSD, volume steps, tick size/digits, gold stop level, spreads, swap values, exact demo server, demo account types) requires XM Demo verification.
+
+---
+
+## 7. Source list
+
+| # | Source | URL | Evidence label | What it provided |
+|---|--------|-----|----------------|------------------|
+| 1 | XM — Trade BTCUSD | https://xm.com/cryptocurrencies/bitcoin | official-XM-docs | BTCUSD: symbol, 0.2% min margin, spread-as-low-as 92.80, min price fluctuation 0.01000, tick value 0.01 USD, 1 lot = 1 token, min/max 0.01/80, swaps −2654.84 both sides, stop level 0 |
+| 2 | XM — Trade ETHUSD# Ultra Low | https://xm.com/cryptocurrencies/ethereumultralow | official-XM-docs | ETHUSD#: 0.2% min margin, spread 5.10, min price fluctuation 0.01000, tick value 0.01 USD, 1 lot = 1 token, min/max 0.02/1180, swaps −146.34 both sides, stop level 0, dynamic margin tiers |
+| 3 | XM Help Center — instrument suffixes by account type | https://www.xm.com/help-center/trading-walkthroughs/faq-how-do-i-find-the-instruments-related-to-my-account-type-on-my-trading-terminal | official-XM-docs | Standard no suffix / Micro `micro` / Ultra Low Standard `#` / Ultra Low Micro `m#` |
+| 4 | XM Help Center — Trading Platforms | https://www.xm.com/help-center/trading-platforms | official-XM-docs | Server time GMT+2 winter / GMT+3 summer; MT5 instrument classes; micro accounts need `micro` instruments |
+| 5 | XM Help Center — What is margin | https://xm.com/help-center/trading_accounts/faq-what-is-margin | official-XM-docs | Margin formulas: gold/silver = lots × contract size × price ÷ leverage; CFDs = lots × contract size × price × margin % |
+| 6 | XM (official localized site) — Instruments | https://xem.fxsignup.com/en/reason/instruments.html | official-XM-docs | GOLD 100 oz standard / 1 oz micro, min/max 0.01/50, leverage 1:1000; ETHUSD 1 ETH, 0.01/1180, dynamic margin 0.2%; crypto CFD list; suffixes per account type |
+| 7 | XM (official localized site) — GOLD trading | https://xem.fxsignup.com/en/reason/gold.html | official-XM-docs | GOLD symbols per account type: GOLD / GOLDmicro / GOLD# / GOLDm#; min trade 0.01 lot standard; max leverage 1:1000 |
+| 8 | XM (official localized site) — Trading hours | https://xem.fxsignup.com/en/reason/tradingtime.html | official-XM-docs | GOLD/Silver: Mon–Thu 01:05–23:55, Fri 01:05–23:50 GMT+2 (GMT+3 summer), Fri closes 5 min early; crypto 24/7 incl. weekends; Sat maintenance 10:05–10:35 GMT+2 |
+| 9 | XM (official localized site) — Cryptocurrency CFDs | https://xem.fxsignup.com/en/reason/crypto-cfds.html | official-XM-docs | BTCUSD dynamic margin tiers 0–40 lots 0.20% (1:500) etc.; crypto CFDs 24/7, dynamic margin, 1:500 max on BTCUSD/ETHUSD |
+| 10 | metatrader-vps.com — XM gold (third-party live read) | https://metatrader-vps.com/broker-data/answers/xm/gold | third-party live read | Symbol `GOLD` on live XMGlobal-MT5; contract 100; digits 2; min lot 0.01; step 0.01; max 50; swaps −94.64/+12.17; tick value 1 |
+| 11 | metatrader-vps.com — XM BTCUSD (third-party live read) | https://metatrader-vps.com/broker-data/answers/xm/btcusd | third-party live read | Symbol `BTCUSD`; contract 1; digits 2; min lot 0.01; step 0.01; max 80; swaps −3212.18 both sides |
+| 12 | metatrader-vps.com — XM ETHUSD (third-party live read) | https://metatrader-vps.com/broker-data/answers/xm/ethusd | third-party live read | Symbol `ETHUSD`; contract 1; digits 2; min lot 0.02; step 0.01; max 1,180; swaps −100.79 both sides |
+| 13 | FXRecap — XM gold trading (secondary) | https://fxrecap.com/top-broker/xm-review/trade-gold | secondary | Standard gold avg spread 5.5 / min 4.0, up to 1:1000; Ultra Low as low as ~2.4; GOLD24-7 separate MT5 instrument |
+| 14 | FXRecap — XM crypto trading (secondary) | https://fxrecap.com/top-broker/xm-review/crypto-trading | secondary | BTCUSD avg spread ~40, ETHUSD avg ~3, up to 1:1000; 24/7 crypto trading |
+| 15 | CB-Dogs — XM gold spread & conditions (secondary, cites XMTrading Japan official Oct 2026) | https://cb-dogs.com/en/learn/xm-gold-spread-trading-conditions | secondary | Per-account gold table: contract size 100 oz / 1 oz micro; min/max 0.01/50; symbol names GOLD/GOLDmicro/GOLD./GOLD#; min spreads 4/4/1/2; leverage 1000:1 / 500:1 Zero |
+| 16 | ReadyTrades — XM MT5 server names (third-party) | https://www.ready-trade.com/blog/xm-mt5-server-names | third-party | `XMGlobal-MT5` / `XMGlobal-MT5 2` / `4`–`22` / `XM.COM-MT5` / `XMMena-MT5`; demo on same server family |
+| 17 | Investingoal — XM demo account (secondary) | https://investingoal.com/broker/xm/demo-account/ | secondary | Demo types Standard + Ultra Low Standard; no Micro demo; up to 5 demos; 60-day inactivity close; MT4 and MT5 |
