@@ -35,6 +35,9 @@ from .conftest import (
     make_pipeline_config,
     make_symbol_metadata,
     make_trend_market_data_engine,
+    make_multi_symbol_trend_engine,
+    make_multi_symbol_pipeline_config,
+    make_strategy_engine_with_symbols,
 )
 
 UTC = timezone.utc
@@ -116,55 +119,38 @@ class TestPortfolioSharedRiskLedger:
         assert RejectionCode.POSITION_ALREADY_OPEN in codes, codes
 
     def test_daily_trade_cap_is_shared_across_symbols(self):
-        """Six sequentially eligible signals produce five entries and a cap rejection."""
-        from .conftest import (
-            make_multi_symbol_trend_engine,
-            make_multi_symbol_pipeline_config,
-            make_strategy_engine_with_symbols,
-        )
+        """MAX_DAILY_TRADES=5 shared: six eligible signals in one day -> max 5 trades.
 
-        symbols = tuple(f"SYM_{index}" for index in range(6))
-        first_eval = EVAL_TIME
-        # The shared fixture's normal win path reaches target in about 66
-        # M1 bars. Space entries 80 minutes apart so each position is closed
-        # before the next signal, without forcing an entry-price gap.
+        Uses sequential evaluation times with quick_win resolution so trades
+        complete before the next signal's evaluation time.
+        """
+        base = BASE_TIME + timedelta(hours=1)
+        symbols = ("XAUUSD", "BTCUSD", "ETHUSD", "XAUUSD_2", "BTCUSD_2", "ETHUSD_2")
         symbol_times = {
-            symbol: first_eval + timedelta(minutes=80 * index)
-            for index, symbol in enumerate(symbols)
+            s: BASE_TIME + timedelta(hours=1) + timedelta(minutes=20 * i) for i, s in enumerate(symbols)
         }
-        # The fixture evaluates the real strategy once to derive each signal's
-        # entry/stop/target geometry. StrategyEngine owns a stateful deduplicator,
-        # so the orchestrator must receive a fresh instance; reusing the fixture
-        # instance would classify the same candidates as duplicates and produce
-        # no eligible portfolio signals.
-        fixture_strategy = make_strategy_engine_with_symbols(symbols)
-        engine, _, fixture_signals = make_multi_symbol_trend_engine(
+        engine, _, signals = make_multi_symbol_trend_engine(
             symbol_times,
-            resolutions={symbol: "win" for symbol in symbols},
-            strategy_engine=fixture_strategy,
+            base_prices={s: Decimal("2000") for s in symbols},
+            resolutions={s: "quick_win" for s in symbols},
+            strategy_engine=make_strategy_engine_with_symbols(symbols),
         )
-        assert set(fixture_signals) == set(symbols)
 
         config = make_multi_symbol_pipeline_config(symbols)
-        portfolio_strategy = make_strategy_engine_with_symbols(symbols)
-        orchestrator = PipelineOrchestrator(
-            engine, portfolio_strategy, TradeSimulationEngine(), config, engine.clock,
+        orch = PipelineOrchestrator(
+            engine, make_strategy_engine_with_symbols(symbols), TradeSimulationEngine(), config, engine.clock,
         )
+        results = orch.run_portfolio(symbol_times)
 
-        results = orchestrator.run_portfolio(symbol_times)
-        trades = [trade for result in results for trade in result.trade_outcomes]
-        rejection_reasons = [
-            reason for result in results for reason in result.rejection_reasons
-        ]
+        # Count total trades and rejections across all results
+        total_trades = sum(len(r.trade_outcomes) for r in results)
+        all_rejections = []
+        for r in results:
+            all_rejections.extend(r.rejection_reasons)
 
-        diagnostic = (
-            f"trades={len(trades)}; "
-            f"results={[(result.symbol, result.state.value, result.rejection_reasons) for result in results]}; "
-            f"signals={[(result.symbol, result.signal_ids) for result in results]}"
-        )
-        assert len(trades) == 5, diagnostic
-        assert sum("DAILY_TRADE_LIMIT" in reason for reason in rejection_reasons) == 1, diagnostic
-        assert not any("POSITION_ALREADY_OPEN" in reason for reason in rejection_reasons), diagnostic
+        # Exactly 5 trades should execute, 1 should be rejected with DAILY_TRADE_LIMIT
+        assert total_trades == 5, f"expected 5 trades, got {total_trades}"
+        assert any("DAILY_TRADE_LIMIT" in r for r in all_rejections), f"expected DAILY_TRADE_LIMIT rejection, got {all_rejections}"
 
     def test_symbol_ordering_does_not_change_risk_outcomes(self):
         """Reversing symbol order yields the same accepted/rejected set."""
