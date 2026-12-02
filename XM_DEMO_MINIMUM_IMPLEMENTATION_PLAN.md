@@ -1,10 +1,10 @@
-# XM Demo Minimum Implementation Plan — APEX-1M (Revision 2)
+# XM Demo Minimum Implementation Plan — APEX-1M (Revision 3)
 
 **Project:** APEX-1M trading bot (repo: `/Users/akshayborale/Documents/GitHub/Apex_1_trading_bot`, source tree `APEX-1M-Foundation-Remediated-v0.3.0/`).
 **Branch:** `feature/xm-demo-feasibility-audit` (base commit `db1565e`).
 **Scope:** Dependency-aware implementation plan for an isolated XM MT5 Demo adapter. Plan only — no implementation, no XM/MT5 connection, no credentials.
 **Gate status:** G1 BLOCKED; Phase 2.3 NOT AUTHORIZED; SHADOW_SIM only; Magic 1001 untouched; SHADOW_SIM not modified; no live execution.
-**Corrections applied (Revision 2):** separate fail-closed Demo execution mode with authorization boundary (stage Z gate); broker-authoritative evidence before operational Demo execution (B-5, B-6, B-18); documented reservation/order lifecycle with no timeout release of dispatched claims; metadata model decision before sizing; live ingestion path distinct from replay; offline vs operational feature separation.
+**Corrections applied (Revision 3):** separate fail-closed Demo execution mode with authorization boundary (stage Z gate); broker-authoritative evidence before operational Demo execution (B-5, B-6, B-18); exact reservation/order lifecycle — claim stays `reserved` while the request is built and validated, `submitted` is marked only at hand-off to the terminal bridge, no timeout release of dispatched claims (R3-01); strict ambiguous-submission recovery policy, never blindly retry (R3-02); broker evidence trust model (R3-03); three separate SHADOW_SIM / future DEMO / cross-boundary test boundaries (R3-04); documented MT5 tick identity with no assumed monotonic sequence (R3-05); metadata model decision before sizing; live ingestion path distinct from replay; offline vs operational feature separation.
 
 ---
 
@@ -55,7 +55,7 @@ G: Recovery & safety validation       (depends on: D, F; B-5, B-11, B-15, B-16)
 | A5 | Metadata model decision (FND-08): extend `SymbolMetadata` or introduce separate validated broker spec model; no hardcoded defaults | A3, A4 | Documented decision (design review, not implementation) |
 | A6 | Implement `app/xm_mt5/symbols.py` (symbol resolver) | A3, A4, A5 | Resolver module (not wired to orders yet) |
 | A7 | Implement `app/xm_mt5/session.py` health probe (`initialize`, `terminal_info`, `account_info`, fail-fast on wrong server/login) | A1 | Session module (demo-only, no orders) |
-| A8 | Implement `app/xm_mt5/provider.py` (`MarketDataProvider`: `ticks()`/`candles()` from `symbol_info_tick`/`copy_rates_from*`) — live path, not replay | A5, A6, A7 | Demo market-data provider (replaces `FutureXMDemoProvider` placeholder) |
+| A8 | Implement `app/xm_mt5/provider.py` (`MarketDataProvider`: `ticks()`/`candles()` from `symbol_info_tick`/`copy_rates_from*`) — live path, not replay. Tick identity per R3-05: documented MqlTick fields only (`time`, `bid`, `ask`, `last`, `volume`, `time_msc`, `flags`, `volume_real`); no guaranteed unique monotonic sequence; composite identity `(source, symbol, time_msc, bid, ask, volume, flags)` with documented collision limitations; dedupe on the composite | A5, A6, A7 | Demo market-data provider (replaces `FutureXMDemoProvider` placeholder) |
 | A9 | Feed demo ticks/candles into `MarketDataEngine`; verify `MarketSnapshot` quality (staleness: XAU 20s / BTC/ETH 15s / M1 bar 90s; `strategy_eligible` requires HEALTHY) | A8 | Engine integration verified offline with fixtures |
 
 **Blockers gating A:** B-2 (no broker diagnostic env), B-3 (symbol identity/suffix/contract/tick/volume unverified). Stage A cannot complete without demo verification.
@@ -93,7 +93,7 @@ G: Recovery & safety validation       (depends on: D, F; B-5, B-11, B-15, B-16)
 | C1 | Implement `app/xm_mt5/orders.py`: translate `TradeProposal` + `RiskDecision` into an `order_send()` request (TRADE_ACTION_DEAL, Magic 2002, volume on broker grid, SL/TP on tick grid, respect stops_level & spread guard) | B3 (validated metadata), risk engine | Order-request builder |
 | C2 | Implement `app/xm_mt5/close.py`: build close requests (opposite-volume `TRADE_ACTION_DEAL` / `close_by`) for open APEX positions | B3, C1 | Close-request builder |
 | C3 | Implement `app/xm_mt5/positions.py`: `positions_get()`/`position_get_by_ticket()`; filter Magic 2002 (APEX) vs Magic 1001 (foreign, ignored); produce `ApexPosition`/`ForeignPosition` snapshots | B3 | Position snapshots for risk gate |
-| C4 | Document lifecycle states: reserved → request prepared → submission attempted → broker acknowledged → open; terminal outcomes rejected / partially filled / closed / unknown; crash behavior at every transition | C1–C3 | Lifecycle specification (FND-06/FND-07) |
+| C4 | Document lifecycle states: `reserved` while the request is built and validated; `submitted` only when the validated request is handed to the terminal bridge (submission attempted); terminal outcomes `rejected` / `partially filled` / `closed` / `unknown`; crash behavior at every transition; time never frees a `submitted`/`open` claim (R3-01) | C1–C3 | Lifecycle specification (FND-06/FND-07; R3-01) |
 | C5 | No OrderSend transmission code is enabled at this stage; request objects are built and validated only | — | SHADOW_SIM preserved |
 
 **Blockers gating C:** B-5 (reconciliation evidence not authenticated — released claims remain blocked), B-23/B-24 (metadata must be demo-verified before sizing). Stage C builds request objects; transmission remains behind independent authorization (stage Z).
@@ -162,7 +162,7 @@ G: Recovery & safety validation       (depends on: D, F; B-5, B-11, B-15, B-16)
 | Step | Action | Dependency | Output |
 |------|--------|------------|--------|
 | G1 | Restart reconciliation drill: submitted/open claims held; released only with broker-confirmed absent intents + reference | D6 | Restart test results |
-| G2 | Failure scenario drills (terminal drop, wrong identity, symbol disabled, spread guard, daily cap, drawdown lock, cooldown, unresolved partial closes) | C–D | Failure-handling evidence |
+| G2 | Failure scenario drills (terminal drop, wrong identity, symbol disabled, spread guard, daily cap, drawdown lock, cooldown, unresolved partial closes, ambiguous submission with no retry and operator resolution per R3-02) | C–D | Failure-handling evidence |
 | G3 | Confirm no changes to SHADOW_SIM, Magic 1001, or protected files (git diff against protected set) | All stages | Protected-file integrity |
 | G4 | Confirm no VPS service modifications; no broker/MT5/network connection in CI | — | Safety boundary intact |
 | G5 | Final CI-equivalent run: `pytest` (requirements-ci.txt), `compileall`, `static_audit.py` | All stages | Green run |
@@ -207,6 +207,14 @@ G: Recovery & safety validation       (depends on: D, F; B-5, B-11, B-15, B-16)
 | B-23/B-24 (runtime symbol metadata/tick-value cross-check) | A, B | Demo-verified metadata through validator |
 
 ---
+
+## R3-04 — Separate SHADOW_SIM and future DEMO pipeline test boundaries (documented coverage; not implemented)
+
+**A. SHADOW_SIM tests.** Existing deterministic offline simulation remains unchanged. No broker connection or order transmission. Existing execution-mode enforcement remains intact.
+
+**B. Future DEMO-mode tests.** Separate proposed execution mode. Requires explicit authorization (stage Z gate). Uses a separate operational orchestration path. Must pass through the approved risk gate. Must not be treated as SHADOW_SIM.
+
+**C. Cross-boundary safety tests.** SHADOW_SIM cannot invoke broker execution. DEMO cannot silently fall back to SHADOW_SIM and pretend a broker action occurred. Missing authorization fails closed. Wrong account identity or execution mode fails closed. No live execution path is introduced.
 
 ## Conclusion
 
