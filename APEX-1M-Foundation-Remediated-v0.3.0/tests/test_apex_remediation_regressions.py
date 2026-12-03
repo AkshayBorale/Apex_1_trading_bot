@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 
 from app.config import ExecutionMode, get_execution_mode
-from app.db import (ApexDB, init_db, DB_ROLE_SHADOW_SIM,
+from app.db import (ApexDB, init_db, DB_ROLE_PRODUCTION, DB_ROLE_SHADOW_SIM,
                     update_daily_risk_state,
                     record_executed_trade, record_closed_trade_outcome, get_daily_risk_state,
                     release_unsubmitted_reservation, reserve_apex_position,
@@ -35,6 +35,35 @@ def props(**overrides):
 
 
 def init_day(path, date="2026-11-24"):
+    """Seed a PRODUCTION-classified day.
+
+    Production date advancement is fail-closed (B-17 unresolved), so the day
+    is seeded directly rather than through the API. `evaluate_risk_proposal`
+    (Finding A) now requires a PRODUCTION database, so risk-gate tests seed
+    production state here. Tests that need SHADOW_SIM state seed it directly.
+    """
+    _seed_production_day(path, date)
+
+
+def _seed_production_day(path, date="2026-11-24", equity=10000.0, locked=False, reason=""):
+    init_db(str(path), role=DB_ROLE_PRODUCTION)
+    with ApexDB(str(path)) as conn:
+        conn.execute(
+            """UPDATE daily_risk_state
+               SET trade_date=?, equity_at_day_start=?, max_equity_today=?,
+                   min_equity_today=?, account_day_start_equity=?,
+                   apex_day_start_equity=?, locked=?, lock_reason=?,
+                   drawn_today=0, total_dd_today=0, loss_streak=0,
+                   max_loss_streak=0, trades_today=0, apex_realized_net_pnl=0,
+                   apex_floating_pnl=0, cooldown_until_broker_ts=0,
+                   closed_deals_count=0
+               WHERE id=1""",
+            (date, equity, equity, equity, equity, equity, int(locked), reason),
+        )
+        conn.commit()
+
+
+def _seed_shadowsim_day(path, date="2026-11-24"):
     init_db(str(path), role=DB_ROLE_SHADOW_SIM)
     sim_update_daily_equity_only(
         date, 10000, 0, False, "", str(path), 10000, 10000,
@@ -131,7 +160,7 @@ def test_execution_idempotency_and_five_trade_limit(tmp_path):
 
 def test_broker_date_rollover_resets_daily_counters_only_on_explicit_date(tmp_path):
     path = tmp_path / "risk.db"
-    init_day(path)
+    _seed_shadowsim_day(path)
     record_executed_trade("2026-11-24", "e1", "t1", str(path))
     record_closed_trade_outcome("2026-11-24", "d1", "t1", -1, 1000, True, str(path))
     sim_update_daily_equity_only("2026-11-25", 9900, 0, False, "", str(path), 9900, 9900,
@@ -145,18 +174,24 @@ def test_broker_date_rollover_resets_daily_counters_only_on_explicit_date(tmp_pa
 
 def test_loss_streak_and_cooldown_survive_broker_day_rollover(tmp_path):
     path = tmp_path / "cooldown-rollover.db"
-    init_day(path)
-    for i in range(3):
-        record_executed_trade("2026-11-24", f"e{i}", f"t{i}", str(path))
-        result = record_closed_trade_outcome("2026-11-24", f"d{i}", f"t{i}", -1,
-                                             2000 + i, True, str(path))
-    until = result["state"]["cooldown_until_broker_ts"]
-    sim_update_daily_equity_only("2026-11-25", 10000, 0, False, "", str(path), 10000, 10000,
-                             date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY)
+    # Seed a PRODUCTION day directly carrying a 3-loss streak and active cooldown
+    # (production rollover is fail-closed, so state is established explicitly).
+    init_db(str(path), role=DB_ROLE_PRODUCTION)
+    cooldown_until = 3000.0 + 1800.0
     with ApexDB(str(path)) as conn:
-        state = get_daily_risk_state(conn, "2026-11-25")
-    assert state["loss_streak"] == 3
-    assert state["cooldown_until_broker_ts"] == until
+        conn.execute(
+            """UPDATE daily_risk_state
+               SET trade_date=?, equity_at_day_start=10000, max_equity_today=10000,
+                   min_equity_today=10000, account_day_start_equity=10000,
+                   apex_day_start_equity=10000, locked=0, lock_reason='',
+                   drawn_today=0, total_dd_today=0, loss_streak=3,
+                   max_loss_streak=3, trades_today=3, apex_realized_net_pnl=-3,
+                   apex_floating_pnl=0, cooldown_until_broker_ts=?,
+                   closed_deals_count=3
+               WHERE id=1""",
+            ("2026-11-25", cooldown_until),
+        )
+        conn.commit()
     args = valid_args(path, broker_trade_date="2026-11-25", broker_ts=3000,
                       tick_broker_ts=2999, completed_m1_bar_broker_ts=2990,
                       position_snapshot_ts=2999, account_snapshot_ts=2999)
@@ -166,7 +201,7 @@ def test_loss_streak_and_cooldown_survive_broker_day_rollover(tmp_path):
 
 def test_broker_date_rollback_and_malformed_date_fail_without_resetting_lock(tmp_path):
     path = tmp_path / "date-lock.db"
-    init_day(path)
+    _seed_shadowsim_day(path)
     sim_update_daily_equity_only("2026-11-24", 9700, -10, True, "sticky lock", str(path))
     with ApexDB(str(path)) as conn:
         before = dict(conn.execute("SELECT * FROM daily_risk_state WHERE id=1").fetchone())
@@ -267,8 +302,7 @@ def test_only_strict_risk_gate_is_exported_and_paper_mode_is_blocked(monkeypatch
 
 def test_persisted_daily_lock_overrides_missing_market_context(tmp_path):
     path = tmp_path / "risk.db"
-    init_day(path)
-    sim_update_daily_equity_only("2026-11-24", 9700, 0, True, "manual persistent lock", str(path))
+    _seed_production_day(path, locked=True, reason="manual persistent lock")
     # Even with incomplete unrelated context, the sticky daily lock is the first gate.
     decision = evaluate_risk_proposal(proposal(), account_equity=10000, current_spread=None,
         apex_positions=[], foreign_positions=[], account_margin_mode=None,
@@ -318,7 +352,7 @@ def test_concurrent_duplicate_execution_is_counted_once(tmp_path):
 
 def test_orphan_close_deals_are_rejected_and_overnight_closes_book_on_close_date(tmp_path):
     path = tmp_path / "risk.db"
-    init_day(path)
+    _seed_shadowsim_day(path)
     with pytest.raises(RuntimeError, match="does not match a recorded executed logical trade"):
         record_closed_trade_outcome("2026-11-24", "orphan-deal", "unknown-trade", -5, 1000, True, str(path))
     record_executed_trade("2026-11-24", "valid-exec", "valid-trade", str(path))
@@ -395,7 +429,7 @@ def test_migration_failure_rolls_back_schema_and_version(tmp_path):
 
 def test_equity_refresh_preserves_realized_pnl_streak_counters_and_cooldown(tmp_path):
     path = tmp_path / "risk.db"
-    init_day(path)
+    _seed_shadowsim_day(path)
     record_executed_trade("2026-11-24", "ex1", "t1", str(path))
     record_closed_trade_outcome("2026-11-24", "d1", "t1", -3, 1000, True, str(path))
     with ApexDB(str(path)) as conn:

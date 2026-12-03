@@ -65,6 +65,22 @@ def init_day(path, date=D1, equity=10000.0):
     )
 
 
+def _seed_production_day(path, date=D1, equity=10000.0):
+    """Seed a PRODUCTION-classified day directly (production rollover is fail-closed)."""
+    init_db(str(path), role=DB_ROLE_PRODUCTION)
+    with ApexDB(str(path)) as conn:
+        conn.execute(
+            "UPDATE daily_risk_state SET trade_date=?, equity_at_day_start=?, "
+            "max_equity_today=?, min_equity_today=?, account_day_start_equity=?, "
+            "apex_day_start_equity=?, locked=0, lock_reason='', drawn_today=0, "
+            "total_dd_today=0, loss_streak=0, max_loss_streak=0, trades_today=0, "
+            "apex_realized_net_pnl=0, apex_floating_pnl=0, cooldown_until_broker_ts=0, "
+            "closed_deals_count=0 WHERE id=1",
+            (date, equity, equity, equity, equity, equity),
+        )
+        conn.commit()
+
+
 def valid_args(path, **overrides):
     values = dict(account_equity=10000, current_spread=0.0, apex_positions=[],
                   foreign_positions=[], account_margin_mode="RETAIL_HEDGING",
@@ -133,7 +149,7 @@ def test_close_deal_cannot_predate_the_recorded_entry(tmp_path):
 # ── Finding P1-2: a submitted claim could deadlock the single slot forever ───
 def test_submitted_claim_requires_evidence_and_releases_atomically(tmp_path):
     path = tmp_path / "reconcile.db"
-    init_day(path, D1)
+    _seed_production_day(path)
     assert reserve_apex_position("stuck", "XAUUSD", "BUY", "fp", D1, TS, TS + 30, str(path))
     transition_position_reservation("stuck", "submitted", str(path))
     assert release_unsubmitted_reservation("stuck", str(path)) is False
@@ -357,7 +373,7 @@ def test_absurd_forward_date_is_rejected_without_authorization(tmp_path):
 # ── Finding P2-4: incomplete deals could evade the loss-streak breaker ──────
 def test_incomplete_losing_deals_cannot_disarm_the_streak_breaker(tmp_path):
     path = tmp_path / "streak-evasion.db"
-    init_day(path, D1)
+    _seed_production_day(path)
     for index in range(5):
         record_executed_trade(D1, f"exec-{index}", f"trade-{index}", str(path))
         record_closed_trade_outcome(D1, f"deal-{index}", f"trade-{index}", -1.0,
@@ -377,7 +393,7 @@ def test_incomplete_losing_deals_cannot_disarm_the_streak_breaker(tmp_path):
 
 def test_stale_partial_close_blocks_new_entries(tmp_path):
     path = tmp_path / "stale-partial.db"
-    init_day(path, D1)
+    _seed_production_day(path)
     record_executed_trade(D1, "exec-s", "trade-s", str(path))
     record_closed_trade_outcome(D1, "deal-s", "trade-s", 4.0, TS - 1, False, str(path))
     fresh = evaluate_risk_proposal(proposal(), **valid_args(path))
@@ -394,11 +410,12 @@ def test_stale_partial_close_blocks_new_entries(tmp_path):
 
 def test_unresolved_outcome_from_an_earlier_date_blocks_entries(tmp_path):
     path = tmp_path / "cross-date-unresolved.db"
-    init_day(path, D1)
+    _seed_production_day(path, D1)
     record_executed_trade(D1, "exec-x", "trade-x", str(path))
     record_closed_trade_outcome(D1, "deal-x", "trade-x", 2.0, TS - 1, False, str(path))
-    sim_update_daily_equity_only(D2, 10000, 0, False, "", str(path), 10000, 10000,
-                             date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY)
+    # Production rollover is fail-closed (B-17 unresolved): seed the D2 state
+    # directly while the unresolved D1 closing deal persists in the ledger.
+    _seed_production_day(path, D2)
     decision = evaluate_risk_proposal(proposal(), **valid_args(path, broker_trade_date=D2))
     assert decision.approved is False
     assert "reconciliation window" in decision.reason
@@ -407,7 +424,7 @@ def test_unresolved_outcome_from_an_earlier_date_blocks_entries(tmp_path):
 # ── Finding P2-5: positional db_path approved without an audit row ──────────
 def test_positional_db_path_approval_writes_exactly_one_audit_row(tmp_path):
     path = tmp_path / "positional.db"
-    init_day(path, D1)
+    _seed_production_day(path)
     args = valid_args(path)
     ordered = (proposal(), args["account_equity"], args["current_spread"], [], [],
                "RETAIL_HEDGING", 0, 0, 0, str(path))
@@ -435,7 +452,7 @@ def test_approval_without_a_db_path_is_refused(tmp_path):
 # ── Finding P2-6: prices off the broker tick grid were approved ─────────────
 def test_off_tick_entry_sl_and_tp_are_rejected(tmp_path):
     path = tmp_path / "tick-grid.db"
-    init_day(path, D1)
+    _seed_production_day(path)
     for entry, sl, tp in ((2000.003, 1990.003, 2020.003),
                           (2000.0, 1990.004, 2020.0),
                           (2000.0, 1990.0, 2020.005)):
@@ -448,7 +465,7 @@ def test_off_tick_entry_sl_and_tp_are_rejected(tmp_path):
 
 def test_on_tick_prices_are_still_approved(tmp_path):
     path = tmp_path / "tick-grid-ok.db"
-    init_day(path, D1)
+    _seed_production_day(path)
     decision = evaluate_risk_proposal(proposal(entry=2000.01, sl=1990.01, tp=2020.01),
                                       **valid_args(path, stop_distance=10))
     assert decision.approved is True

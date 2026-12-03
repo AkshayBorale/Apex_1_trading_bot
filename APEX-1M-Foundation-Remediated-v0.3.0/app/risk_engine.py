@@ -9,7 +9,8 @@ from typing import Optional, List
 from . import config as _config
 from .models import ApexPosition, ForeignPosition, TradeProposal, RiskDecision, get_staleness_threshold
 from .db import (ApexDB, get_daily_risk_state, get_unresolved_logical_trades,
-                 update_daily_equity_only)
+                 update_daily_equity_only, validate_database_identity,
+                 DB_ROLE_PRODUCTION)
 from .symbol_validator import validate_symbol_properties
 
 
@@ -96,6 +97,9 @@ def _evaluate_risk_proposal_impl(
             from .db import _validate_broker_date
             _validate_broker_date(broker_trade_date)
             with ApexDB(db_path) as conn:
+                # Production risk evaluation must validate PRODUCTION identity
+                # before any risk-state read (Finding A closure).
+                validate_database_identity(conn, db_path, expected_role=DB_ROLE_PRODUCTION)
                 early_state = get_daily_risk_state(conn, broker_trade_date)
             if early_state is not None:
                 if int(early_state["locked"]):
@@ -209,6 +213,9 @@ def _evaluate_risk_proposal_impl(
         from .db import _validate_broker_date
         _validate_broker_date(broker_trade_date)
         with ApexDB(db_path) as conn:
+            # Production risk evaluation must validate PRODUCTION identity
+            # before any risk-state read (Finding A closure).
+            validate_database_identity(conn, db_path, expected_role=DB_ROLE_PRODUCTION)
             state = get_daily_risk_state(conn, broker_trade_date)
             unresolved_outcomes = get_unresolved_logical_trades(conn)
     except Exception as exc:
@@ -351,7 +358,8 @@ def _evaluate_risk_proposal_impl(
         }, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")).hexdigest()
         reserved = reserve_apex_position(
             proposal.intent_id, proposal.asset, direction, fingerprint, broker_trade_date, broker_ts,
-            float(broker_ts) + _config.POSITION_RESERVATION_TTL_SECONDS, db_path)
+            float(broker_ts) + _config.POSITION_RESERVATION_TTL_SECONDS, db_path,
+            expected_role=DB_ROLE_PRODUCTION)
     except Exception as exc:
         return reject("P0: atomic position reservation failed: " + type(exc).__name__, trades=trades, streak=streak)
     if not reserved:
@@ -384,6 +392,8 @@ def evaluate_risk_proposal(*args, **kwargs) -> RiskDecision:
             try:
                 from .db import ApexDB, log_audit_event
                 with ApexDB(db_path) as conn:
+                    # Audit writes enforce the production identity boundary.
+                    validate_database_identity(conn, db_path, expected_role=DB_ROLE_PRODUCTION)
                     log_audit_event(conn, "RISK_APPROVED" if decision.approved else "RISK_REJECTED",
                                     proposal.asset, None, "SUCCESS" if decision.approved else "REJECTED",
                                     decision.reason, intent_id=proposal.intent_id)

@@ -160,9 +160,7 @@ def test_risk_engine_blocks_apex_isolated_drawdown_and_persists_lock(tmp_path):
 
 
 def test_stop_based_position_size_accepts_exact_safe_lot_and_rejects_oversize(tmp_path):
-    path = str(tmp_path / "risk.db"); init_db(path, role=DB_ROLE_SHADOW_SIM)
-    sim_update_daily_equity_only("2026-11-24", 10000, 0, False, "", path, 10000, 10000,
-                             date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY)
+    path = _seed_production_day(str(tmp_path / "risk.db"), date="2026-11-24", equity=10000.0)
     safe = TradeProposal("XAUUSD", "BUY", 2000, 1990, 2020, .05, "safe", "test", 1)
     args = dict(account_equity=10000, current_spread=0.0, apex_positions=[], foreign_positions=[],
         account_margin_mode="RETAIL_HEDGING", loss_streak=0, last_loss_ts=0, trades_today=0,

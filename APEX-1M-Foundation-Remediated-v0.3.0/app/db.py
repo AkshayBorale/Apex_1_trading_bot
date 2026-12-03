@@ -92,24 +92,21 @@ def _require_date_authority(authority: BrokerDateAuthority, *, allow_synthetic: 
         )
 
 
-# ── Database Role / Persistent Identity (B-18 R4) ─────────────────────────
-# Persistent, enforceable database-role boundary. A database carries an
-# explicit role stored inside the database itself; the role survives restart
-# and migration and is never inferred from the filename or path.
-
-DB_ROLE_PRODUCTION = "PRODUCTION"
-DB_ROLE_SHADOW_SIM = "SHADOW_SIM"
-CLASSIFIED_DB_ROLES = frozenset({DB_ROLE_PRODUCTION, DB_ROLE_SHADOW_SIM})
-
-DATABASE_IDENTITY_SQL = """
-CREATE TABLE IF NOT EXISTS database_identity (
-    id INTEGER PRIMARY KEY CHECK (id = 1),
-    role TEXT NOT NULL CHECK (role IN ('PRODUCTION', 'SHADOW_SIM')),
-    role_source TEXT NOT NULL DEFAULT 'explicit',
-    initialized_at REAL NOT NULL,
-    classifier TEXT NOT NULL DEFAULT ''
-);
-"""
+# ── Database Role / Persistent Identity (B-18 R4 + R5) ────────────────────
+# R4 kept the role inside the database (table `database_identity`); R5 makes
+# the externally signed manifest (app.database_identity) the authoritative
+# identity source. The in-database table is retained as a cross-check: a
+# database can no longer establish its own trusted identity merely by
+# claiming a role in a table.
+from .database_identity import (  # noqa: E402
+    DATABASE_IDENTITY_SQL,
+    DB_ROLE_PRODUCTION,
+    DB_ROLE_SHADOW_SIM,
+    CLASSIFIED_DB_ROLES,
+    DatabaseIdentityError,
+    enroll_database,
+    validate_database_identity,
+)
 
 # ── DB Path & WAL Setup ────────────────────────────────────────────────────
 # Database located at: ~/apex-1m/state/apex-1m.db
@@ -410,50 +407,11 @@ def init_db(db_path: str = None, conn: sqlite3.Connection = None, role: str = No
         with ApexDB(db_path) as new_conn:
             _run_migrations(new_conn)
             if role is not None:
-                _classify_database(new_conn, role)
+                enroll_database(new_conn, db_path, role)
     else:
         _run_migrations(conn)
         if role is not None:
-            _classify_database(conn, role)
-
-
-def _classify_database(conn: sqlite3.Connection, role: str) -> None:
-    """Persist (or validate) a database's role. Never silently relabels.
-
-    Creates the identity table if absent, then inserts the role row. If a row
-    already exists it must match `role` exactly; a differing or malformed role
-    is rejected rather than overwritten.
-    """
-    conn.execute(DATABASE_IDENTITY_SQL)
-    owns = not conn.in_transaction
-    if owns:
-        conn.execute("BEGIN IMMEDIATE")
-    try:
-        row = conn.execute("SELECT role FROM database_identity WHERE id = 1").fetchone()
-        if row is None:
-            conn.execute(
-                """INSERT INTO database_identity
-                   (id, role, role_source, initialized_at, classifier)
-                   VALUES (1, ?, 'explicit', ?, 'init_db')""",
-                (role, datetime.now(timezone.utc).timestamp()),
-            )
-        else:
-            existing = row[0]
-            if existing not in CLASSIFIED_DB_ROLES:
-                raise ValueError(
-                    f"database role is malformed ({existing!r}); refusing to relabel"
-                )
-            if existing != role:
-                raise ValueError(
-                    f"database already classified as {existing}; "
-                    f"refusing to relabel to {role}"
-                )
-        if owns:
-            conn.execute("COMMIT")
-    except BaseException:
-        if owns and conn.in_transaction:
-            conn.execute("ROLLBACK")
-        raise
+            enroll_database(conn, db_path, role)
 
 
 def _database_role_row(conn: sqlite3.Connection):
@@ -956,7 +914,9 @@ def _update_daily_equity_only_core(db_path: str, broker_date: str, current_equit
         # Validate the persistent database role inside the transaction and
         # before any state mutation. This structural boundary stops a
         # caller-supplied db_path from crossing the production/simulation line.
-        _validate_database_role(conn, expected_role=expected_role)
+        # The authoritative identity is the externally signed manifest
+        # (app.database_identity); the in-database row is only a cross-check.
+        validate_database_identity(conn, db_path, expected_role=expected_role)
         row = conn.execute("SELECT * FROM daily_risk_state WHERE id=1").fetchone()
         current_date = row["trade_date"] if row else None
         if current_date not in (None, "UNINITIALIZED"):
@@ -1047,7 +1007,7 @@ def update_daily_equity_only(broker_date: str, current_equity: float, apex_float
 
 
 def record_executed_trade(broker_date: str, execution_id: str = None, trade_id: str = None,
-                          db_path: str = None) -> int:
+                          db_path: str = None, *, expected_role: str = None) -> int:
     """Count one logical trade once while recording every distinct confirmed fill ID."""
     broker_date = _validate_broker_date(broker_date)
     if not isinstance(execution_id, str) or not execution_id.strip() or not isinstance(trade_id, str) or not trade_id.strip():
@@ -1055,6 +1015,7 @@ def record_executed_trade(broker_date: str, execution_id: str = None, trade_id: 
     with ApexDB(db_path) as conn:
         _require_current_schema(conn)
         conn.execute("BEGIN IMMEDIATE")
+        validate_database_identity(conn, db_path, expected_role=expected_role)
         state = conn.execute("SELECT trades_today FROM daily_risk_state WHERE id=1 AND trade_date=?", (broker_date,)).fetchone()
         if state is None:
             raise RuntimeError("Daily state missing for broker date")
@@ -1082,7 +1043,7 @@ def record_closed_trade_outcome(broker_date: str, deal_id: str, trade_id: str, n
                                 *, gross_pnl: float = None, commission_pnl: float = None,
                                 swap_pnl: float = None, fees_pnl: float = None,
                                 slippage_pnl: float = None, currency: str = None,
-                                pnl_unit: str = None) -> dict:
+                                pnl_unit: str = None, expected_role: str = None) -> dict:
     """Idempotently aggregate unique closing deals. net_pnl must already be net of
     commission, swap, fees, and realized slippage exactly once in this signed net amount.
     This function never adds costs again. The logical trade must already exist in the
@@ -1115,6 +1076,7 @@ def record_closed_trade_outcome(broker_date: str, deal_id: str, trade_id: str, n
     with ApexDB(db_path) as conn:
         _require_current_schema(conn)
         conn.execute("BEGIN IMMEDIATE")
+        validate_database_identity(conn, db_path, expected_role=expected_role)
         state = conn.execute("SELECT * FROM daily_risk_state WHERE id=1 AND trade_date=?", (broker_date,)).fetchone()
         if state is None:
             raise RuntimeError("Daily state missing for broker date; initialize day-start equity first")
@@ -1184,7 +1146,7 @@ def record_closed_trade_outcome(broker_date: str, deal_id: str, trade_id: str, n
 
 def reserve_apex_position(intent_id: str, asset: str, direction: str, request_fingerprint: str,
                           broker_date: str, broker_ts: float, expires_broker_ts: float,
-                          db_path: str = None) -> bool:
+                          db_path: str = None, *, expected_role: str = None) -> bool:
     """Atomically claim the sole slot; only an unsubmitted claim can expire."""
     broker_date = _validate_broker_date(broker_date)
     if (not all(isinstance(v, str) and v.strip() for v in (intent_id, asset, request_fingerprint))
@@ -1195,6 +1157,7 @@ def reserve_apex_position(intent_id: str, asset: str, direction: str, request_fi
     with ApexDB(db_path) as conn:
         _require_current_schema(conn)
         conn.execute("BEGIN IMMEDIATE")
+        validate_database_identity(conn, db_path, expected_role=expected_role)
         conn.execute("DELETE FROM position_reservations WHERE slot=1 AND state='reserved' AND expires_broker_ts<=?",
                      (float(broker_ts),))
         row = conn.execute("SELECT * FROM position_reservations WHERE slot=1").fetchone()
@@ -1211,13 +1174,15 @@ def reserve_apex_position(intent_id: str, asset: str, direction: str, request_fi
         return True
 
 
-def transition_position_reservation(intent_id: str, new_state: str, db_path: str = None) -> None:
+def transition_position_reservation(intent_id: str, new_state: str, db_path: str = None,
+                                    *, expected_role: str = None) -> None:
     """Monotonic claim transition. Submitted/open claims need reconciliation to release."""
     if not isinstance(intent_id, str) or not intent_id.strip() or new_state not in {"submitted", "open"}:
         raise ValueError("invalid reservation transition")
     with ApexDB(db_path) as conn:
         _require_current_schema(conn)
         conn.execute("BEGIN IMMEDIATE")
+        validate_database_identity(conn, db_path, expected_role=expected_role)
         row = conn.execute("SELECT state FROM position_reservations WHERE intent_id=?", (intent_id,)).fetchone()
         allowed = {"reserved": {"submitted"}, "submitted": {"open"}}
         if row is None or new_state not in allowed.get(row["state"], set()):
@@ -1225,17 +1190,20 @@ def transition_position_reservation(intent_id: str, new_state: str, db_path: str
         conn.execute("UPDATE position_reservations SET state=? WHERE intent_id=?", (new_state, intent_id))
 
 
-def release_unsubmitted_reservation(intent_id: str, db_path: str = None) -> bool:
+def release_unsubmitted_reservation(intent_id: str, db_path: str = None,
+                                    *, expected_role: str = None) -> bool:
     """Release only an unsubmitted claim; a timeout after dispatch cannot free the slot."""
     with ApexDB(db_path) as conn:
         _require_current_schema(conn)
         conn.execute("BEGIN IMMEDIATE")
+        validate_database_identity(conn, db_path, expected_role=expected_role)
         cur = conn.execute("DELETE FROM position_reservations WHERE intent_id=? AND state='reserved'", (intent_id,))
         return cur.rowcount == 1
 
 
 def release_reservation_after_reconciliation(intent_id: str, reconciliation_reference: str,
-                                             broker_ts: float, db_path: str = None) -> bool:
+                                             broker_ts: float, db_path: str = None,
+                                             *, expected_role: str = None) -> bool:
     """Release a dispatched (submitted/open) claim only on explicit trusted broker evidence.
 
     A timeout must never free a dispatched claim. This is the supported liveness path for
@@ -1254,6 +1222,7 @@ def release_reservation_after_reconciliation(intent_id: str, reconciliation_refe
     with ApexDB(db_path) as conn:
         _require_current_schema(conn)
         conn.execute("BEGIN IMMEDIATE")
+        validate_database_identity(conn, db_path, expected_role=expected_role)
         row = conn.execute("SELECT * FROM position_reservations WHERE intent_id=?", (intent_id,)).fetchone()
         if row is None:
             return False
