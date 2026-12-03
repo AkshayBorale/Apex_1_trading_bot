@@ -15,6 +15,7 @@ from pathlib import Path
 from ..db import (
     TEST_ONLY_SYNTHETIC_DATE_AUTHORITY,
     BrokerDateAuthority,
+    DB_ROLE_SHADOW_SIM,
     _update_daily_equity_only_core,
 )
 
@@ -51,6 +52,7 @@ def sim_update_daily_equity_only(broker_date: str, current_equity: float,
         apex_floating_pnl, locked, reason,
         account_day_start_equity, apex_day_start_equity, date_authority,
         allow_synthetic=True,
+        expected_role=DB_ROLE_SHADOW_SIM,
     )
 
 

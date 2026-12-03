@@ -16,6 +16,8 @@ from app.config import (
 )
 from app.db import (
     ApexDB,
+    DB_ROLE_PRODUCTION,
+    DB_ROLE_SHADOW_SIM,
     get_daily_risk_state,
     get_unresolved_logical_trades,
     init_db,
@@ -56,7 +58,7 @@ def props(**overrides):
 
 
 def init_day(path, date=D1, equity=10000.0):
-    init_db(str(path))
+    init_db(str(path), role=DB_ROLE_SHADOW_SIM)
     sim_update_daily_equity_only(
         date, equity, 0, False, "", str(path), equity, equity,
         date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY,
@@ -247,7 +249,20 @@ def test_inflated_account_day_start_equity_is_rejected_at_rollover(tmp_path):
 
 def test_persisted_denominator_tampering_is_rejected_by_the_risk_gate(tmp_path):
     path = tmp_path / "denominator-tamper.db"
-    init_day(path, D1)
+    init_db(path, role=DB_ROLE_PRODUCTION)
+    with ApexDB(str(path)) as conn:
+        conn.execute(
+            """UPDATE daily_risk_state
+               SET trade_date=?, equity_at_day_start=?, max_equity_today=?,
+                   min_equity_today=?, account_day_start_equity=?,
+                   apex_day_start_equity=?, drawn_today=0, total_dd_today=0,
+                   loss_streak=0, max_loss_streak=0, trades_today=0,
+                   apex_realized_net_pnl=0, apex_floating_pnl=0,
+                   cooldown_until_broker_ts=0, closed_deals_count=0
+               WHERE id=1""",
+            (D1, 10000.0, 10000.0, 10000.0, 10000.0, 10000.0),
+        )
+        conn.commit()
     with ApexDB(str(path)) as conn:
         conn.execute("UPDATE daily_risk_state SET apex_day_start_equity=1e9 WHERE id=1")
         conn.commit()

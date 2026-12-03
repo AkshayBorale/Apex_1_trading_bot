@@ -5,7 +5,7 @@ import pytest
 from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from app.db import (ApexDB, init_db, insert_intent,
+from app.db import (ApexDB, init_db, DB_ROLE_PRODUCTION, DB_ROLE_SHADOW_SIM, insert_intent,
                     update_daily_equity_only,
                     record_closed_trade_outcome, get_daily_risk_state, record_executed_trade,
                     release_unsubmitted_reservation)
@@ -32,6 +32,30 @@ def _props(base="XAU"):
                 trade_mode="FULL", currency_profit="USD")
 
 
+def _seed_production_day(path, date="2026-11-24", equity=10000.0):
+    """Seed a day on a PRODUCTION-classified database.
+
+    Production date advancement is fail-closed (B-17 unresolved), so a
+    production day cannot be created through the API; it is seeded directly
+    for tests that drive the production risk gate against pre-existing state.
+    """
+    init_db(path, role=DB_ROLE_PRODUCTION)
+    with ApexDB(path) as conn:
+        conn.execute(
+            """UPDATE daily_risk_state
+               SET trade_date=?, equity_at_day_start=?, max_equity_today=?,
+                   min_equity_today=?, account_day_start_equity=?,
+                   apex_day_start_equity=?, drawn_today=0, total_dd_today=0,
+                   loss_streak=0, max_loss_streak=0, trades_today=0,
+                   apex_realized_net_pnl=0, apex_floating_pnl=0,
+                   cooldown_until_broker_ts=0, closed_deals_count=0
+               WHERE id=1""",
+            (date, equity, equity, equity, equity, equity),
+        )
+        conn.commit()
+    return path
+
+
 def test_broker_properties_missing_fail_closed():
     result = validate_symbol_properties("XAUUSD", None, "USD")
     assert result.valid is False
@@ -55,7 +79,7 @@ def test_hmac_tamper_rejected():
 
 
 def test_equity_update_does_not_reset_trade_count_or_loss_streak(tmp_path):
-    path = str(tmp_path / "risk.db"); init_db(path)
+    path = str(tmp_path / "risk.db"); init_db(path, role=DB_ROLE_SHADOW_SIM)
     sim_update_daily_equity_only("2026-11-24", 10000, 0, False, "", path, 10000, 10000,
                              date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY)
     with ApexDB(path) as conn:
@@ -68,7 +92,7 @@ def test_equity_update_does_not_reset_trade_count_or_loss_streak(tmp_path):
 
 
 def test_closed_trade_outcome_updates_count_streak_and_cooldown_atomically(tmp_path):
-    path = str(tmp_path / "risk.db"); init_db(path)
+    path = str(tmp_path / "risk.db"); init_db(path, role=DB_ROLE_SHADOW_SIM)
     sim_update_daily_equity_only("2026-11-24", 10000, 0, False, "", path, 10000, 10000,
                              date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY)
     record_executed_trade("2026-11-24", "ex1", "tr1", path)
@@ -85,7 +109,7 @@ def test_closed_trade_outcome_updates_count_streak_and_cooldown_atomically(tmp_p
 
 
 def test_concurrent_duplicate_intent_insert_is_idempotent(tmp_path):
-    path = str(tmp_path / "intents.db"); init_db(path)
+    path = str(tmp_path / "intents.db"); init_db(path, role=DB_ROLE_SHADOW_SIM)
     def insert_one(_):
         with ApexDB(path) as conn:
             return insert_intent(conn, "same-id", "XAUUSD", "BUY", .01, 1990, 2020, 2000, {"x": 1})
@@ -106,9 +130,7 @@ def test_risk_engine_rejects_missing_daily_state_and_missing_broker_inputs(tmp_p
 
 
 def test_risk_engine_blocks_account_drawdown_from_persisted_state(tmp_path):
-    path = str(tmp_path / "risk.db"); init_db(path)
-    sim_update_daily_equity_only("2026-11-24", 9750, 0, False, "", path, 10000, 10000,
-                             date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY)
+    path = _seed_production_day(str(tmp_path / "risk.db"), date="2026-11-24", equity=10000.0)
     proposal = TradeProposal("XAUUSD", "BUY", 2000, 1990, 2020, .01, "intent", "test", 1)
     decision = evaluate_risk_proposal(proposal, 9750, .1, [], [], "RETAIL_HEDGING", 0, 0, 0,
         path, broker_trade_date="2026-11-24", broker_properties=_props(), apex_floating_pnl=0,
@@ -121,9 +143,7 @@ def test_risk_engine_blocks_account_drawdown_from_persisted_state(tmp_path):
 
 
 def test_risk_engine_blocks_apex_isolated_drawdown_and_persists_lock(tmp_path):
-    path = str(tmp_path / "risk.db"); init_db(path)
-    sim_update_daily_equity_only("2026-11-24", 10000, -200, False, "", path, 10000, 10000,
-                             date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY)
+    path = _seed_production_day(str(tmp_path / "risk.db"), date="2026-11-24", equity=10000.0)
     proposal = TradeProposal("XAUUSD", "BUY", 2000, 1990, 2020, .01, "intent", "test", 1)
     decision = evaluate_risk_proposal(proposal, 10000, .1, [], [], "RETAIL_HEDGING", 0, 0, 0,
         path, broker_trade_date="2026-11-24", broker_properties=_props(), apex_floating_pnl=-200,
@@ -140,7 +160,7 @@ def test_risk_engine_blocks_apex_isolated_drawdown_and_persists_lock(tmp_path):
 
 
 def test_stop_based_position_size_accepts_exact_safe_lot_and_rejects_oversize(tmp_path):
-    path = str(tmp_path / "risk.db"); init_db(path)
+    path = str(tmp_path / "risk.db"); init_db(path, role=DB_ROLE_SHADOW_SIM)
     sim_update_daily_equity_only("2026-11-24", 10000, 0, False, "", path, 10000, 10000,
                              date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY)
     safe = TradeProposal("XAUUSD", "BUY", 2000, 1990, 2020, .05, "safe", "test", 1)
@@ -161,7 +181,7 @@ def test_stop_based_position_size_accepts_exact_safe_lot_and_rejects_oversize(tm
 
 
 def test_executed_trade_counter_enforces_five_trade_daily_limit(tmp_path):
-    path = str(tmp_path / "risk.db"); init_db(path)
+    path = str(tmp_path / "risk.db"); init_db(path, role=DB_ROLE_SHADOW_SIM)
     sim_update_daily_equity_only("2026-11-24", 10000, 0, False, "", path, 10000, 10000,
                              date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY)
     for i in range(5):

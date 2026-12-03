@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 import app.config as config
-from app.db import ApexDB, init_db, log_audit_event
+from app.db import ApexDB, DB_ROLE_SHADOW_SIM, init_db, log_audit_event
 from app.simulation.date_authority import (
     sim_update_daily_equity_only, TEST_ONLY_SYNTHETIC_DATE_AUTHORITY,
 )
@@ -32,7 +32,7 @@ TABLES = ("broker_audit_log", "position_reservations", "order_intents",
 def foundation_db(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "_get_hmac_key_path", lambda: tmp_path / "audit.key")
     path = str(tmp_path / "foundation.db")
-    init_db(path)
+    init_db(path, role=DB_ROLE_SHADOW_SIM)
     sim_update_daily_equity_only("2026-01-06", 10000, 0, False, "", path, 10000, 10000,
                             date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY)
     with ApexDB(path) as conn:

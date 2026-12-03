@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 
 from app.config import ExecutionMode, get_execution_mode
-from app.db import (ApexDB, init_db,
+from app.db import (ApexDB, init_db, DB_ROLE_SHADOW_SIM,
                     update_daily_risk_state,
                     record_executed_trade, record_closed_trade_outcome, get_daily_risk_state,
                     release_unsubmitted_reservation, reserve_apex_position,
@@ -35,7 +35,7 @@ def props(**overrides):
 
 
 def init_day(path, date="2026-11-24"):
-    init_db(str(path))
+    init_db(str(path), role=DB_ROLE_SHADOW_SIM)
     sim_update_daily_equity_only(
         date, 10000, 0, False, "", str(path), 10000, 10000,
         date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY,

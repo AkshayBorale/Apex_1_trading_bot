@@ -22,6 +22,8 @@ import sqlite3
 import pytest
 
 from app.db import (
+    DB_ROLE_PRODUCTION,
+    DB_ROLE_SHADOW_SIM,
     TEST_ONLY_SYNTHETIC_DATE_AUTHORITY,
     BrokerDateAuthority,
     ApexDB,
@@ -63,11 +65,35 @@ def _read(path, date):
 
 def init_sim_day(path, date=D1, equity=10000.0, locked=False, reason=""):
     """Initialize a day via the isolated SHADOW_SIM simulation path."""
-    init_db(str(path))
+    init_db(str(path), role=DB_ROLE_SHADOW_SIM)
     sim_update_daily_equity_only(
         date, equity, 0, locked, reason, str(path), equity, equity,
         date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY,
     )
+
+
+def _seed_prod_day(path, date=D1, equity=10000.0, locked=False, reason=""):
+    """Seed a day on a PRODUCTION-classified database.
+
+    Production date advancement is fail-closed (B-17 unresolved), so a
+    production day cannot be created through the API; it is seeded directly
+    for same-date update tests that require pre-existing production state.
+    """
+    init_db(path, role=DB_ROLE_PRODUCTION)
+    with ApexDB(path) as conn:
+        conn.execute(
+            """UPDATE daily_risk_state
+               SET trade_date=?, equity_at_day_start=?, max_equity_today=?,
+                   min_equity_today=?, account_day_start_equity=?,
+                   apex_day_start_equity=?, locked=?, lock_reason=?,
+                   drawn_today=0, total_dd_today=0, loss_streak=0,
+                   max_loss_streak=0, trades_today=0, apex_realized_net_pnl=0,
+                   apex_floating_pnl=0, cooldown_until_broker_ts=0,
+                   closed_deals_count=0
+               WHERE id=1""",
+            (date, equity, equity, equity, equity, equity, int(locked), reason),
+        )
+        conn.commit()
 
 
 # ── Production path: every new-day transition is fail-closed ──────────────
@@ -75,7 +101,7 @@ def init_sim_day(path, date=D1, equity=10000.0, locked=False, reason=""):
 def test_r3_prod_no_authority_new_day_rejected(tmp_path):
     """Production: new-day initialization without any authority is rejected."""
     path = str(tmp_path / "r3-t1.db")
-    init_db(str(path))
+    init_db(str(path), role=DB_ROLE_PRODUCTION)
     with pytest.raises(ValueError, match="no trusted broker-date authority"):
         update_daily_equity_only(
             D1, 10000, 0, False, "", path, 10000, 10000,
@@ -93,7 +119,7 @@ def test_r3_prod_forged_synthetic_authority_rejected(tmp_path):
     date-transition function. R3 must reject this on the production path.
     """
     path = str(tmp_path / "r3-t2.db")
-    init_db(str(path))
+    init_db(str(path), role=DB_ROLE_PRODUCTION)
     with pytest.raises(ValueError, match="production date advancement is unavailable"):
         update_daily_equity_only(
             D1, 10000, 0, False, "", path, 10000, 10000,
@@ -107,7 +133,7 @@ def test_r3_prod_forged_synthetic_authority_rejected(tmp_path):
 def test_r3_prod_exported_synthetic_constant_rejected(tmp_path):
     """Production: the exported TEST_ONLY_SYNTHETIC_DATE_AUTHORITY is rejected."""
     path = str(tmp_path / "r3-t3.db")
-    init_db(str(path))
+    init_db(str(path), role=DB_ROLE_PRODUCTION)
     with pytest.raises(ValueError, match="production date advancement is unavailable"):
         update_daily_equity_only(
             D1, 10000, 0, False, "", path, 10000, 10000,
@@ -121,7 +147,7 @@ def test_r3_prod_exported_synthetic_constant_rejected(tmp_path):
 def test_r3_prod_forged_broker_identity_rejected(tmp_path):
     """Production: forged broker/server/account identities with synthetic origin rejected."""
     path = str(tmp_path / "r3-t4.db")
-    init_db(str(path))
+    init_db(str(path), role=DB_ROLE_PRODUCTION)
     auth = BrokerDateAuthority(
         trust_origin="test_only_synthetic",
         broker_id="REAL-BROKER",
@@ -142,7 +168,7 @@ def test_r3_prod_forged_broker_identity_rejected(tmp_path):
 def test_r3_prod_non_broker_date_authority_rejected(tmp_path):
     """Production: a caller-controlled string is not a BrokerDateAuthority."""
     path = str(tmp_path / "r3-t5.db")
-    init_db(str(path))
+    init_db(str(path), role=DB_ROLE_PRODUCTION)
     with pytest.raises(ValueError, match="must be a BrokerDateAuthority"):
         update_daily_equity_only(
             D1, 10000, 0, False, "", path, 10000, 10000,
@@ -156,7 +182,7 @@ def test_r3_prod_non_broker_date_authority_rejected(tmp_path):
 def test_r3_prod_broker_timestamp_origin_rejected(tmp_path):
     """Production: broker_timestamp origin (B-17, unresolved) is not accepted."""
     path = str(tmp_path / "r3-t6.db")
-    init_db(str(path))
+    init_db(str(path), role=DB_ROLE_PRODUCTION)
     broker_ts_auth = BrokerDateAuthority(
         trust_origin="broker_timestamp", broker_id="X", server_id="Y",
         account_id="Z", reference="ref",
@@ -174,7 +200,7 @@ def test_r3_prod_broker_timestamp_origin_rejected(tmp_path):
 def test_r3_prod_none_authority_rejected(tmp_path):
     """Production: explicitly None authority is rejected."""
     path = str(tmp_path / "r3-t7.db")
-    init_db(str(path))
+    init_db(str(path), role=DB_ROLE_PRODUCTION)
     with pytest.raises(ValueError, match="no trusted broker-date authority"):
         update_daily_equity_only(
             D1, 10000, 0, False, "", path, 10000, 10000,
@@ -185,7 +211,7 @@ def test_r3_prod_none_authority_rejected(tmp_path):
 def test_r3_prod_rollover_with_forged_synthetic_rejected(tmp_path):
     """Production: rollover with forged synthetic authority is rejected, state unchanged."""
     path = str(tmp_path / "r3-t8.db")
-    init_sim_day(path, D1)  # sim creates D1 state
+    _seed_prod_day(path, D1)  # production day seeded directly
     before = _read(path, D1)
     with pytest.raises(ValueError, match="production date advancement is unavailable"):
         update_daily_equity_only(
@@ -200,7 +226,7 @@ def test_r3_prod_rollover_with_forged_synthetic_rejected(tmp_path):
 def test_r3_prod_rollover_with_exported_synthetic_rejected(tmp_path):
     """Production: rollover with TEST_ONLY_SYNTHETIC_DATE_AUTHORITY is rejected."""
     path = str(tmp_path / "r3-t9.db")
-    init_sim_day(path, D1)  # sim creates D1 state
+    _seed_prod_day(path, D1)  # production day seeded directly
     before = _read(path, D1)
     with pytest.raises(ValueError, match="production date advancement is unavailable"):
         update_daily_equity_only(
@@ -215,7 +241,7 @@ def test_r3_prod_rollover_with_exported_synthetic_rejected(tmp_path):
 def test_r3_prod_same_day_update_without_authority_ok(tmp_path):
     """Production: same-date equity update (no transition) works without authority."""
     path = str(tmp_path / "r3-t10.db")
-    init_sim_day(path, D1)
+    _seed_prod_day(path, D1)
     before = _read(path, D1)
     # Same-date update: not a new-day transition, no authority needed.
     update_daily_equity_only(
@@ -229,7 +255,7 @@ def test_r3_prod_same_day_update_without_authority_ok(tmp_path):
 def test_r3_prod_failed_transition_preserves_all_state(tmp_path):
     """Production: failed transition leaves all persisted fields unchanged."""
     path = str(tmp_path / "r3-t11.db")
-    init_sim_day(path, D1, locked=True, reason="sticky lock")
+    _seed_prod_day(path, D1, locked=True, reason="sticky lock")
     before = _read(path, D1)
     assert before["locked"] == 1
     assert before["lock_reason"] == "sticky lock"
@@ -245,7 +271,7 @@ def test_r3_prod_failed_transition_preserves_all_state(tmp_path):
 def test_r3_prod_lock_streak_cooldown_survive_rejected(tmp_path):
     """Production: lock, loss streak, cooldown survive rejected transitions."""
     path = str(tmp_path / "r3-t12.db")
-    init_sim_day(path, D1, locked=True, reason="drawdown lock")
+    _seed_prod_day(path, D1, locked=True, reason="drawdown lock")
     with ApexDB(path) as conn:
         conn.execute(
             "UPDATE daily_risk_state SET loss_streak=3, cooldown_until_broker_ts=? WHERE id=1",
@@ -281,7 +307,7 @@ def test_r3_prod_restart_reconciliation_no_implicit_transition(tmp_path):
 def test_r3_prod_concurrent_initialization_fail_closed(tmp_path):
     """Production: concurrent new-day initialization attempts all fail closed."""
     path = str(tmp_path / "r3-t14.db")
-    init_db(str(path))
+    init_db(str(path), role=DB_ROLE_PRODUCTION)
     from concurrent.futures import ThreadPoolExecutor
 
     def attempt(_):
@@ -316,7 +342,7 @@ def test_r3_sim_synthetic_authority_works(tmp_path):
 def test_r3_sim_forged_synthetic_authority_works(tmp_path):
     """Simulation: any test_only_synthetic authority (even forged) advances dates."""
     path = str(tmp_path / "r3-s2.db")
-    init_db(str(path))
+    init_db(str(path), role=DB_ROLE_SHADOW_SIM)
     sim_update_daily_equity_only(
         D1, 10000, 0, False, "", path, 10000, 10000,
         date_authority=_forged_synthetic_authority(),
@@ -328,7 +354,7 @@ def test_r3_sim_forged_synthetic_authority_works(tmp_path):
 def test_r3_sim_rejects_non_synthetic_origin(tmp_path):
     """Simulation: broker_timestamp origin is rejected on the sim path."""
     path = str(tmp_path / "r3-s3.db")
-    init_db(str(path))
+    init_db(str(path), role=DB_ROLE_SHADOW_SIM)
     broker_ts_auth = BrokerDateAuthority(
         trust_origin="broker_timestamp", broker_id="X", server_id="Y",
         account_id="Z", reference="ref",
@@ -376,7 +402,7 @@ def test_r3_sim_state_not_consumable_by_production_path(tmp_path):
     assert before["trade_date"] == D1
 
     # Production path on the same DB: synthetic authority rejected.
-    with pytest.raises(ValueError, match="production date advancement is unavailable"):
+    with pytest.raises(ValueError, match="database role mismatch"):
         update_daily_equity_only(
             TUE, 10000, 0, False, "", path, 10000, 10000,
             date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY,

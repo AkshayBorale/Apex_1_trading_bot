@@ -92,6 +92,25 @@ def _require_date_authority(authority: BrokerDateAuthority, *, allow_synthetic: 
         )
 
 
+# ── Database Role / Persistent Identity (B-18 R4) ─────────────────────────
+# Persistent, enforceable database-role boundary. A database carries an
+# explicit role stored inside the database itself; the role survives restart
+# and migration and is never inferred from the filename or path.
+
+DB_ROLE_PRODUCTION = "PRODUCTION"
+DB_ROLE_SHADOW_SIM = "SHADOW_SIM"
+CLASSIFIED_DB_ROLES = frozenset({DB_ROLE_PRODUCTION, DB_ROLE_SHADOW_SIM})
+
+DATABASE_IDENTITY_SQL = """
+CREATE TABLE IF NOT EXISTS database_identity (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    role TEXT NOT NULL CHECK (role IN ('PRODUCTION', 'SHADOW_SIM')),
+    role_source TEXT NOT NULL DEFAULT 'explicit',
+    initialized_at REAL NOT NULL,
+    classifier TEXT NOT NULL DEFAULT ''
+);
+"""
+
 # ── DB Path & WAL Setup ────────────────────────────────────────────────────
 # Database located at: ~/apex-1m/state/apex-1m.db
 # WAL mode enabled for concurrent read safety alongside existing Wine MT5
@@ -364,21 +383,111 @@ def _run_migrations(conn: sqlite3.Connection) -> None:
         raise
 
 
-def init_db(db_path: str = None, conn: sqlite3.Connection = None) -> None:
+def init_db(db_path: str = None, conn: sqlite3.Connection = None, role: str = None) -> None:
     """Initialize the database with all required tables.
 
     Accepts either a db_path string or an existing sqlite3.Connection (as db_path or conn).
+
+    When `role` is provided, the database is persistently classified with that
+    role. An unclassified, missing, malformed or conflicting role fails closed:
+    an existing database is never silently relabeled and a conflicting role is
+    rejected. When `role` is None, no classification is performed and the
+    database keeps whatever role it already has (unclassified databases fail
+    closed at every state-mutating boundary).
     """
     # Handle case where a Connection is passed as db_path (first positional arg)
     if isinstance(db_path, sqlite3.Connection):
         conn = db_path
         db_path = None
 
+    if role is not None and role not in CLASSIFIED_DB_ROLES:
+        raise ValueError(
+            f"unknown database role {role!r}; expected one of "
+            f"{sorted(CLASSIFIED_DB_ROLES)}"
+        )
+
     if conn is None:
         with ApexDB(db_path) as new_conn:
             _run_migrations(new_conn)
+            if role is not None:
+                _classify_database(new_conn, role)
     else:
         _run_migrations(conn)
+        if role is not None:
+            _classify_database(conn, role)
+
+
+def _classify_database(conn: sqlite3.Connection, role: str) -> None:
+    """Persist (or validate) a database's role. Never silently relabels.
+
+    Creates the identity table if absent, then inserts the role row. If a row
+    already exists it must match `role` exactly; a differing or malformed role
+    is rejected rather than overwritten.
+    """
+    conn.execute(DATABASE_IDENTITY_SQL)
+    owns = not conn.in_transaction
+    if owns:
+        conn.execute("BEGIN IMMEDIATE")
+    try:
+        row = conn.execute("SELECT role FROM database_identity WHERE id = 1").fetchone()
+        if row is None:
+            conn.execute(
+                """INSERT INTO database_identity
+                   (id, role, role_source, initialized_at, classifier)
+                   VALUES (1, ?, 'explicit', ?, 'init_db')""",
+                (role, datetime.now(timezone.utc).timestamp()),
+            )
+        else:
+            existing = row[0]
+            if existing not in CLASSIFIED_DB_ROLES:
+                raise ValueError(
+                    f"database role is malformed ({existing!r}); refusing to relabel"
+                )
+            if existing != role:
+                raise ValueError(
+                    f"database already classified as {existing}; "
+                    f"refusing to relabel to {role}"
+                )
+        if owns:
+            conn.execute("COMMIT")
+    except BaseException:
+        if owns and conn.in_transaction:
+            conn.execute("ROLLBACK")
+        raise
+
+
+def _database_role_row(conn: sqlite3.Connection):
+    """Return the persistent role row, or None if the database is unclassified.
+
+    A missing table, missing row, or unreadable identity means unclassified.
+    """
+    try:
+        return conn.execute("SELECT role FROM database_identity WHERE id = 1").fetchone()
+    except sqlite3.OperationalError:
+        return None
+
+
+def _validate_database_role(conn: sqlite3.Connection, *, expected_role: str = None,
+                            require_classified: bool = True) -> str:
+    """Validate a database's persistent role; fail closed on any ambiguity.
+
+    If `expected_role` is given, the database must carry exactly that role.
+    Otherwise the database must carry any recognized classified role.
+    """
+    row = _database_role_row(conn)
+    if row is None:
+        raise ValueError(
+            "database is unclassified; initialize it with an explicit role via "
+            "init_db(..., role='PRODUCTION'|'SHADOW_SIM') before state mutation"
+        )
+    role = row[0]
+    if role not in CLASSIFIED_DB_ROLES:
+        raise ValueError(f"database role is malformed: {role!r}")
+    if expected_role is not None and role != expected_role:
+        raise ValueError(
+            f"database role mismatch: expected {expected_role}, database is {role}"
+        )
+    return role
 
 
 # ── Restart Reconciliation Queries ──────────────────────────────────────────
@@ -820,12 +929,16 @@ def _update_daily_equity_only_core(db_path: str, broker_date: str, current_equit
                                    account_day_start_equity: float = None,
                                    apex_day_start_equity: float = None,
                                    date_authority: BrokerDateAuthority = None,
-                                   *, allow_synthetic: bool) -> None:
+                                   *, allow_synthetic: bool,
+                                   expected_role: str) -> None:
     """Core equity/date update shared by production and simulation paths.
 
     The only difference between paths is `allow_synthetic`: the production
     path (False) rejects every authority origin including synthetic, while
     the SHADOW_SIM path (True) accepts test_only_synthetic authority.
+    `expected_role` is the persistent database role this path is bound to;
+    the shared core validates it inside the transaction before any state
+    mutation, so no caller-supplied db_path can cross the boundary.
     Failed transitions leave persisted state unchanged; all writes are
     wrapped in a single BEGIN IMMEDIATE transaction.
     """
@@ -840,6 +953,10 @@ def _update_daily_equity_only_core(db_path: str, broker_date: str, current_equit
     with ApexDB(db_path) as conn:
         _require_current_schema(conn)
         conn.execute("BEGIN IMMEDIATE")
+        # Validate the persistent database role inside the transaction and
+        # before any state mutation. This structural boundary stops a
+        # caller-supplied db_path from crossing the production/simulation line.
+        _validate_database_role(conn, expected_role=expected_role)
         row = conn.execute("SELECT * FROM daily_risk_state WHERE id=1").fetchone()
         current_date = row["trade_date"] if row else None
         if current_date not in (None, "UNINITIALIZED"):
@@ -925,6 +1042,7 @@ def update_daily_equity_only(broker_date: str, current_equity: float, apex_float
         db_path or _get_db_path(), broker_date, current_equity, apex_floating_pnl,
         locked, reason, account_day_start_equity, apex_day_start_equity, date_authority,
         allow_synthetic=False,
+        expected_role=DB_ROLE_PRODUCTION,
     )
 
 
