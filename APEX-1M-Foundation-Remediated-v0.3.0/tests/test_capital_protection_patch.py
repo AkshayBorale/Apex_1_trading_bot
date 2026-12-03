@@ -5,10 +5,13 @@ import pytest
 from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from app.db import (ApexDB, init_db, TEST_ONLY_SYNTHETIC_DATE_AUTHORITY, insert_intent,
+from app.db import (ApexDB, init_db, insert_intent,
                     update_daily_equity_only,
                     record_closed_trade_outcome, get_daily_risk_state, record_executed_trade,
                     release_unsubmitted_reservation)
+from app.simulation.date_authority import (
+    sim_update_daily_equity_only, TEST_ONLY_SYNTHETIC_DATE_AUTHORITY,
+)
 from app.config import sign_payload, verify_hmac
 from app.symbol_validator import validate_symbol_properties
 from app.models import TradeProposal
@@ -53,11 +56,11 @@ def test_hmac_tamper_rejected():
 
 def test_equity_update_does_not_reset_trade_count_or_loss_streak(tmp_path):
     path = str(tmp_path / "risk.db"); init_db(path)
-    update_daily_equity_only("2026-11-24", 10000, 0, False, "", path, 10000, 10000,
+    sim_update_daily_equity_only("2026-11-24", 10000, 0, False, "", path, 10000, 10000,
                              date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY)
     with ApexDB(path) as conn:
         conn.execute("UPDATE daily_risk_state SET trades_today=4,loss_streak=2 WHERE id=1")
-    update_daily_equity_only("2026-11-24", 9900, -10, False, "", path)
+    sim_update_daily_equity_only("2026-11-24", 9900, -10, False, "", path)
     with ApexDB(path) as conn:
         state = get_daily_risk_state(conn, "2026-11-24")
     assert state["trades_today"] == 4
@@ -66,7 +69,7 @@ def test_equity_update_does_not_reset_trade_count_or_loss_streak(tmp_path):
 
 def test_closed_trade_outcome_updates_count_streak_and_cooldown_atomically(tmp_path):
     path = str(tmp_path / "risk.db"); init_db(path)
-    update_daily_equity_only("2026-11-24", 10000, 0, False, "", path, 10000, 10000,
+    sim_update_daily_equity_only("2026-11-24", 10000, 0, False, "", path, 10000, 10000,
                              date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY)
     record_executed_trade("2026-11-24", "ex1", "tr1", path)
     record_closed_trade_outcome("2026-11-24", "d1", "tr1", -1, 1000, True, path)
@@ -104,7 +107,7 @@ def test_risk_engine_rejects_missing_daily_state_and_missing_broker_inputs(tmp_p
 
 def test_risk_engine_blocks_account_drawdown_from_persisted_state(tmp_path):
     path = str(tmp_path / "risk.db"); init_db(path)
-    update_daily_equity_only("2026-11-24", 9750, 0, False, "", path, 10000, 10000,
+    sim_update_daily_equity_only("2026-11-24", 9750, 0, False, "", path, 10000, 10000,
                              date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY)
     proposal = TradeProposal("XAUUSD", "BUY", 2000, 1990, 2020, .01, "intent", "test", 1)
     decision = evaluate_risk_proposal(proposal, 9750, .1, [], [], "RETAIL_HEDGING", 0, 0, 0,
@@ -119,7 +122,7 @@ def test_risk_engine_blocks_account_drawdown_from_persisted_state(tmp_path):
 
 def test_risk_engine_blocks_apex_isolated_drawdown_and_persists_lock(tmp_path):
     path = str(tmp_path / "risk.db"); init_db(path)
-    update_daily_equity_only("2026-11-24", 10000, -200, False, "", path, 10000, 10000,
+    sim_update_daily_equity_only("2026-11-24", 10000, -200, False, "", path, 10000, 10000,
                              date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY)
     proposal = TradeProposal("XAUUSD", "BUY", 2000, 1990, 2020, .01, "intent", "test", 1)
     decision = evaluate_risk_proposal(proposal, 10000, .1, [], [], "RETAIL_HEDGING", 0, 0, 0,
@@ -138,7 +141,7 @@ def test_risk_engine_blocks_apex_isolated_drawdown_and_persists_lock(tmp_path):
 
 def test_stop_based_position_size_accepts_exact_safe_lot_and_rejects_oversize(tmp_path):
     path = str(tmp_path / "risk.db"); init_db(path)
-    update_daily_equity_only("2026-11-24", 10000, 0, False, "", path, 10000, 10000,
+    sim_update_daily_equity_only("2026-11-24", 10000, 0, False, "", path, 10000, 10000,
                              date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY)
     safe = TradeProposal("XAUUSD", "BUY", 2000, 1990, 2020, .05, "safe", "test", 1)
     args = dict(account_equity=10000, current_spread=0.0, apex_positions=[], foreign_positions=[],
@@ -159,7 +162,7 @@ def test_stop_based_position_size_accepts_exact_safe_lot_and_rejects_oversize(tm
 
 def test_executed_trade_counter_enforces_five_trade_daily_limit(tmp_path):
     path = str(tmp_path / "risk.db"); init_db(path)
-    update_daily_equity_only("2026-11-24", 10000, 0, False, "", path, 10000, 10000,
+    sim_update_daily_equity_only("2026-11-24", 10000, 0, False, "", path, 10000, 10000,
                              date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY)
     for i in range(5):
         record_executed_trade("2026-11-24", f"execution-{i}", f"trade-{i}", path)

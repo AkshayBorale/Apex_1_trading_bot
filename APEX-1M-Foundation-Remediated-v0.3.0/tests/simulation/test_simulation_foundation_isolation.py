@@ -9,7 +9,10 @@ from pathlib import Path
 import pytest
 
 import app.config as config
-from app.db import ApexDB, init_db, TEST_ONLY_SYNTHETIC_DATE_AUTHORITY, log_audit_event, update_daily_equity_only
+from app.db import ApexDB, init_db, log_audit_event
+from app.simulation.date_authority import (
+    sim_update_daily_equity_only, TEST_ONLY_SYNTHETIC_DATE_AUTHORITY,
+)
 from app.simulation.engine import TradeSimulationEngine
 from app.simulation.enums import ApprovalOrigin
 from app.simulation.models import CostSchedule
@@ -30,7 +33,7 @@ def foundation_db(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "_get_hmac_key_path", lambda: tmp_path / "audit.key")
     path = str(tmp_path / "foundation.db")
     init_db(path)
-    update_daily_equity_only("2026-01-06", 10000, 0, False, "", path, 10000, 10000,
+    sim_update_daily_equity_only("2026-01-06", 10000, 0, False, "", path, 10000, 10000,
                             date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY)
     with ApexDB(path) as conn:
         log_audit_event(conn, "RISK_APPROVED", "XAUUSD", None, "SUCCESS",
@@ -96,6 +99,10 @@ def test_rejected_and_duplicate_signals_also_leave_the_database_untouched(founda
 def test_simulation_module_has_no_risk_engine_or_database_dependency():
     root = Path(__file__).resolve().parents[2] / "app" / "simulation"
     for path in root.glob("*.py"):
+        if path.name == "date_authority.py":
+            # date_authority.py is the intentional bridge: it imports the shared
+            # core from app.db to expose the isolated sim_update_daily_equity_only.
+            continue
         text = path.read_text(encoding="utf-8")
         assert "risk_engine" not in text, f"{path.name} references the risk engine"
         assert "app.db" not in text and "from ..db" not in text

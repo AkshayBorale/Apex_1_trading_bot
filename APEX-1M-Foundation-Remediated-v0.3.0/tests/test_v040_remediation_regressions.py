@@ -16,7 +16,6 @@ from app.config import (
 )
 from app.db import (
     ApexDB,
-    TEST_ONLY_SYNTHETIC_DATE_AUTHORITY,
     get_daily_risk_state,
     get_unresolved_logical_trades,
     init_db,
@@ -28,8 +27,10 @@ from app.db import (
     release_unsubmitted_reservation,
     reserve_apex_position,
     transition_position_reservation,
-    update_daily_equity_only,
     verify_audit_log,
+)
+from app.simulation.date_authority import (
+    sim_update_daily_equity_only, TEST_ONLY_SYNTHETIC_DATE_AUTHORITY,
 )
 from app.models import ApexPosition, TradeProposal
 from app.risk_engine import evaluate_risk_proposal
@@ -56,7 +57,7 @@ def props(**overrides):
 
 def init_day(path, date=D1, equity=10000.0):
     init_db(str(path))
-    update_daily_equity_only(
+    sim_update_daily_equity_only(
         date, equity, 0, False, "", str(path), equity, equity,
         date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY,
     )
@@ -86,7 +87,7 @@ def test_overnight_close_books_against_the_closing_broker_date(tmp_path):
     path = tmp_path / "overnight.db"
     init_day(path, D1)
     record_executed_trade(D1, "exec-d1", "trade-d1", str(path))
-    update_daily_equity_only(D2, 10000, 0, False, "", str(path), 10000, 10000,
+    sim_update_daily_equity_only(D2, 10000, 0, False, "", str(path), 10000, 10000,
                              date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY)
     result = record_closed_trade_outcome(D2, "close-d2", "trade-d1", -37.5, TS, True, str(path))
     assert result["duplicate"] is False
@@ -108,7 +109,7 @@ def test_overnight_partial_closes_aggregate_across_dates(tmp_path):
     path = tmp_path / "overnight-partial.db"
     init_day(path, D1)
     record_executed_trade(D1, "exec-p", "trade-p", str(path))
-    update_daily_equity_only(D2, 10000, 0, False, "", str(path), 10000, 10000,
+    sim_update_daily_equity_only(D2, 10000, 0, False, "", str(path), 10000, 10000,
                              date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY)
     record_closed_trade_outcome(D2, "p1", "trade-p", -2.0, TS, False, str(path))
     final = record_closed_trade_outcome(D2, "p2", "trade-p", 0.5, TS + 5, True, str(path))
@@ -226,7 +227,7 @@ def test_inflated_apex_day_start_equity_is_rejected_at_rollover(tmp_path):
     path = str(tmp_path / "denominator.db")
     init_day(path, D1)
     with pytest.raises(ValueError, match="cannot exceed account day-start equity"):
-        update_daily_equity_only(
+        sim_update_daily_equity_only(
             D2, 10000, 0, False, "", path, 10000, 1e9,
             date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY,
         )
@@ -238,7 +239,7 @@ def test_inflated_account_day_start_equity_is_rejected_at_rollover(tmp_path):
     path = str(tmp_path / "denominator-account.db")
     init_day(path, D1)
     with pytest.raises(ValueError, match="inconsistent with observed account equity"):
-        update_daily_equity_only(
+        sim_update_daily_equity_only(
             D2, 10000, 0, False, "", path, 1e9, 1e9,
             date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY,
         )
@@ -269,7 +270,7 @@ def test_apex_allocation_cannot_jump_at_rollover(tmp_path):
     path = str(tmp_path / "allocation-jump.db")
     init_day(path, D1)
     with pytest.raises(ValueError, match="beyond the permitted rollover deviation"):
-        update_daily_equity_only(
+        sim_update_daily_equity_only(
             D2, 10000, 0, False, "", path, 10000, 4000,
             date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY,
         )
@@ -279,11 +280,11 @@ def test_apex_allocation_cannot_jump_at_rollover(tmp_path):
 def test_forward_date_cannot_clear_the_lock_without_authority(tmp_path):
     path = str(tmp_path / "forward-date.db")
     init_day(path, D1)
-    update_daily_equity_only(D1, 9700, 0, True, "sticky lock", path)
+    sim_update_daily_equity_only(D1, 9700, 0, True, "sticky lock", path)
     # No trusted date authority: the rollover is rejected and the locked state
     # is left unchanged; calendar position is no longer a substitute for auth.
     with pytest.raises(ValueError, match="no trusted broker-date authority"):
-        update_daily_equity_only("2026-01-07", 10000, 0, False, "", path, 10000, 10000)
+        sim_update_daily_equity_only("2026-01-07", 10000, 0, False, "", path, 10000, 10000)
     with ApexDB(path) as conn:
         state = get_daily_risk_state(conn, D1)
     assert state["locked"] == 1
@@ -295,12 +296,12 @@ def test_weekend_rollover_requires_explicit_authority(tmp_path):
     init_day(path, "2026-01-09")  # Friday
     # Without authority, even a weekend rollover is rejected (fail closed).
     with pytest.raises(ValueError, match="no trusted broker-date authority"):
-        update_daily_equity_only("2026-01-12", 10000, 0, False, "", path, 10000, 10000)
+        sim_update_daily_equity_only("2026-01-12", 10000, 0, False, "", path, 10000, 10000)
     with ApexDB(path) as conn:
         assert get_daily_risk_state(conn, "2026-01-09")["trade_date"] == "2026-01-09"
         assert get_daily_risk_state(conn, "2026-01-12") is None
     # With explicit test-only synthetic authority, the weekend rollover proceeds.
-    update_daily_equity_only(
+    sim_update_daily_equity_only(
         "2026-01-12", 10000, 0, False, "", path, 10000, 10000,
         date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY,
     )
@@ -312,12 +313,12 @@ def test_arbitrary_rollover_authorization_is_rejected_and_lock_persists(tmp_path
     path = str(tmp_path / "authorized-gap.db")
     init_day(path, D1)
     record_executed_trade(D1, "exec-a", "trade-a", path)
-    update_daily_equity_only(D1, 9700, 0, True, "drawdown lock", path)
+    sim_update_daily_equity_only(D1, 9700, 0, True, "drawdown lock", path)
     # Arbitrary caller-supplied strings are not accepted as date authority.
     # Every new-day transition requires an explicit BrokerDateAuthority; without
     # one (B-17 unresolved) the rollover is rejected and the locked state persists.
     with pytest.raises(ValueError, match="no trusted broker-date authority"):
-        update_daily_equity_only("2026-01-08", 9700, 0, False, "", path, 9700, 9700)
+        sim_update_daily_equity_only("2026-01-08", 9700, 0, False, "", path, 9700, 9700)
     with ApexDB(path) as conn:
         state = get_daily_risk_state(conn, D1)
         assert state["locked"] == 1
@@ -332,7 +333,7 @@ def test_absurd_forward_date_is_rejected_without_authorization(tmp_path):
     # With explicit test-only authority, an excessive forward date still fails
     # on the forward-window limit.
     with pytest.raises(ValueError, match="exceeds the permitted rollover window"):
-        update_daily_equity_only(
+        sim_update_daily_equity_only(
             "2026-03-01", 10000, 0, False, "", path, 10000, 10000,
             date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY,
         )
@@ -381,7 +382,7 @@ def test_unresolved_outcome_from_an_earlier_date_blocks_entries(tmp_path):
     init_day(path, D1)
     record_executed_trade(D1, "exec-x", "trade-x", str(path))
     record_closed_trade_outcome(D1, "deal-x", "trade-x", 2.0, TS - 1, False, str(path))
-    update_daily_equity_only(D2, 10000, 0, False, "", str(path), 10000, 10000,
+    sim_update_daily_equity_only(D2, 10000, 0, False, "", str(path), 10000, 10000,
                              date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY)
     decision = evaluate_risk_proposal(proposal(), **valid_args(path, broker_trade_date=D2))
     assert decision.approved is False

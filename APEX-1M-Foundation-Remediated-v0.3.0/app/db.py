@@ -52,13 +52,17 @@ TEST_ONLY_SYNTHETIC_DATE_AUTHORITY = BrokerDateAuthority(
 )
 
 
-def _require_date_authority(authority: BrokerDateAuthority) -> None:
+def _require_date_authority(authority: BrokerDateAuthority, *, allow_synthetic: bool = False) -> None:
     """Require a recognized date authority before any trading-date transition.
 
     Fails closed: no authority, or any origin other than the explicitly
-    test-only synthetic authority, is rejected. B-17 (production broker-date
-    authenticity) remains unresolved, so broker_timestamp authority cannot be
-    verified and is not accepted.
+    test-only synthetic authority (when allow_synthetic=True), is rejected.
+    B-17 (production broker-date authenticity) remains unresolved, so
+    broker_timestamp authority cannot be verified and is not accepted.
+
+    On the production path (allow_synthetic=False), NO authority origin is
+    recognized — synthetic authority included — so production date
+    advancement remains unavailable until B-17 is resolved.
     """
     if authority is None:
         raise ValueError(
@@ -70,11 +74,21 @@ def _require_date_authority(authority: BrokerDateAuthority) -> None:
             "date authority must be a BrokerDateAuthority; caller-controlled "
             "strings and references are not accepted as proof of broker origin"
         )
-    if authority.trust_origin != "test_only_synthetic":
+    if allow_synthetic:
+        if authority.trust_origin != "test_only_synthetic":
+            raise ValueError(
+                f"untrusted simulation date authority origin "
+                f"{authority.trust_origin!r}; only test_only_synthetic is "
+                f"accepted for SHADOW_SIM simulation"
+            )
+    else:
+        # Production path: no origin is recognized until B-17 is resolved.
+        # Synthetic authority is explicitly rejected regardless of field
+        # values, broker identity, reference string, or construction method.
         raise ValueError(
             f"untrusted broker-date authority origin "
             f"{authority.trust_origin!r}; B-17 broker-date authenticity is "
-            f"unresolved"
+            f"unresolved; production date advancement is unavailable"
         )
 
 
@@ -801,19 +815,19 @@ def _archive_daily_state(conn: sqlite3.Connection, row: sqlite3.Row, rollover_to
          authorization.strip() if authorization else ""))
 
 
-def update_daily_equity_only(broker_date: str, current_equity: float, apex_floating_pnl: float,
-                             locked: bool, reason: str, db_path: str = None,
-                             account_day_start_equity: float = None,
-                             apex_day_start_equity: float = None,
-                             date_authority: BrokerDateAuthority = None) -> None:
-    """Update equity/floating/lock fields only; explicit broker-date rollover initializes a new day.
+def _update_daily_equity_only_core(db_path: str, broker_date: str, current_equity: float,
+                                   apex_floating_pnl: float, locked: bool, reason: str,
+                                   account_day_start_equity: float = None,
+                                   apex_day_start_equity: float = None,
+                                   date_authority: BrokerDateAuthority = None,
+                                   *, allow_synthetic: bool) -> None:
+    """Core equity/date update shared by production and simulation paths.
 
-    Any trading-date transition (first initialization or rollover) requires a
-    BrokerDateAuthority. Without verified date authority (B-17 unresolved), the
-    transition is rejected and the prior state is unchanged. The rollover_authorization
-    string is no longer accepted as proof of broker origin.
-    Day-start denominators must stay plausible against observed account equity so a
-    caller cannot inflate the drawdown denominator.
+    The only difference between paths is `allow_synthetic`: the production
+    path (False) rejects every authority origin including synthetic, while
+    the SHADOW_SIM path (True) accepts test_only_synthetic authority.
+    Failed transitions leave persisted state unchanged; all writes are
+    wrapped in a single BEGIN IMMEDIATE transaction.
     """
     broker_date = _validate_broker_date(broker_date)
     values = (current_equity, apex_floating_pnl)
@@ -842,7 +856,7 @@ def update_daily_equity_only(broker_date: str, current_equity: float, apex_float
                 raise ValueError("APEX day-start equity cannot exceed account day-start equity")
             if abs(account_start - float(current_equity)) > float(current_equity) * MAX_DAY_START_EQUITY_DEVIATION_RATIO:
                 raise ValueError("account day-start equity is inconsistent with observed account equity")
-            _require_date_authority(date_authority)
+            _require_date_authority(date_authority, allow_synthetic=allow_synthetic)
             streak = 0
             cooldown = 0.0
             carry_locked = False
@@ -853,7 +867,8 @@ def update_daily_equity_only(broker_date: str, current_equity: float, apex_float
                 if (previous_apex > 0 and abs(apex_start - previous_apex) >
                         previous_apex * MAX_DAY_START_EQUITY_DEVIATION_RATIO):
                     raise ValueError("APEX day-start equity changed beyond the permitted rollover deviation")
-                _archive_daily_state(conn, row, broker_date, date_authority.reference)
+                _archive_daily_state(conn, row, broker_date,
+                                     date_authority.reference if date_authority else "")
                 streak = int(row["loss_streak"])
                 cooldown = float(row["cooldown_until_broker_ts"])
                 carry_locked = bool(row["locked"])
@@ -889,6 +904,28 @@ def update_daily_equity_only(broker_date: str, current_equity: float, apex_float
                  max(0.0, stored_account - float(current_equity)),
                  float(current_equity), float(current_equity), float(current_equity), int(bool(locked)),
                  int(bool(locked)), str(reason or ""), broker_date))
+
+
+def update_daily_equity_only(broker_date: str, current_equity: float, apex_floating_pnl: float,
+                             locked: bool, reason: str, db_path: str = None,
+                             account_day_start_equity: float = None,
+                             apex_day_start_equity: float = None,
+                             date_authority: BrokerDateAuthority = None) -> None:
+    """Production date-transition path.
+
+    Same-day equity updates proceed without date authority (no transition
+    occurs). Any new-day initialization or rollover requires production
+    broker-date authority, which is unavailable until B-17 is resolved.
+    Synthetic authority is explicitly rejected on the production path,
+    regardless of field values, broker identity, reference string, caller
+    identity, or object construction method. Production date advancement
+    remains fail-closed while B-17 is unresolved.
+    """
+    return _update_daily_equity_only_core(
+        db_path or _get_db_path(), broker_date, current_equity, apex_floating_pnl,
+        locked, reason, account_day_start_equity, apex_day_start_equity, date_authority,
+        allow_synthetic=False,
+    )
 
 
 def record_executed_trade(broker_date: str, execution_id: str = None, trade_id: str = None,
