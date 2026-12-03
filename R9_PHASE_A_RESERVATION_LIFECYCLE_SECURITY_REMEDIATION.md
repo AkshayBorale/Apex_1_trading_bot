@@ -1,11 +1,13 @@
-# APEX-1M — R9 Phase A Revision 6: Independent Review Corrections
+# APEX-1M — R9 Phase A Revision 8: Independent Review Corrections
 
 **File:** `R9_PHASE_A_RESERVATION_LIFECYCLE_SECURITY_REMEDIATION.md`
 **Repository:** `AkshayBorale/Apex_1_trading_bot`
 **Branch:** `feature/xm-demo-feasibility-audit`
 **Revision 4 baseline commit:** `ac9c1aa1f68b86d1a3790718769bdc96f037f0d2`
 **Revision 5 predecessor commit:** `24c6bc968e216f4c5ba094157d0120236fb142d9`
-**Revision 6 final commit SHA:** not recorded here. A document cannot reliably contain its own final commit SHA as ordinary committed content — adding it changes the file, which changes the commit hash. The final Revision 6 SHA is recorded in the external handover/release record after this commit is created and pushed (see §18).
+**Revision 6 predecessor commit:** `448f68acbff2caaa4883b8f9f26363c830ce8c71`
+**Revision 7 predecessor commit:** `d4cd889b17bb90f824d0899cbefa371cc71a7a5c`
+**Revision 8 final commit SHA:** not recorded here — a document cannot reliably contain its own final commit SHA as ordinary committed content — adding it changes the file, which changes the commit hash. The final Revision 8 SHA is supplied externally after this commit is pushed to `origin/feature/xm-demo-feasibility-audit` (see §18).
 **Status:** Report-only. No source modified, no tests added/modified, no migrations executed, no broker connection. SHADOW_SIM only, Magic 1001 protected, G1 BLOCKED, Phase 2.3 NOT AUTHORIZED, Phase B NOT AUTHORIZED, DEMO NOT AUTHORIZED.
 
 ---
@@ -20,7 +22,9 @@
 | 4.0 | Superseded | R9 Phase A Revision 4; committed as ac9c1aa1; resolves independent-review findings R9-R3-F01 through R9-R3-F06 of Revision 3; version-qualified blocker IDs; proof-retention schema; corrected state machine; corrected migration design | Principal Software Architect |
 | 5.0 | Superseded | R9 Phase A Revision 5; committed as 24c6bc968e216f4c5ba094157d0120236fb142d9; corrects independent-review findings R9-R4-F01 through R9-R4-F04 of Revision 4; lifecycle transition count corrected to 31 actual state transitions; proof consumption made durably auditable with consumed_at and atomic guarded release; SQLite EXCEPT ALL replaced with compatible equivalence checks; all blocker references version-qualified (R4.1-*, R4.3-*); exact commit provenance recorded for Revision 4 (ac9c1aa1) | Principal Software Architect |
 | 6.0 | Superseded | R9 Phase A Revision 6; corrects independent-review findings R9-R4-F01 through R9-R4-F05 of Revision 5; lifecycle transition count corrected to 31 actual state transitions; proof consumption made durably auditable with consumed_at and atomic guarded release; SQLite EXCEPT ALL replaced with compatible equivalence checks; all blocker references version-qualified (R4.1-*, R4.3-*); exact commit provenance recorded for Revision 4 (ac9c1aa1) and Revision 5 predecessor (24c6bc968e216f4c5ba094157d0120236fb142d9) | Principal Software Architect |
-| 7.0 | This revision | R9 Phase A Revision 7; corrects the independent Revision 6 review findings R9-R4-F01 and R9-R4-F03: transition-table terminal reservation-lifecycle column corrected for all rejected/expired/cancelled entries (§5); v8→v9 and v9→v10 migrations rewritten as complete replacement sequences with explicit column-mapped copy SQL (no `SELECT *`), drop-and-rename to install each schema under `position_reservations`, storage-class-aware (`typeof`) duplicate-aware equivalence in both directions, pre-migration FK/trigger/index/view inspection with fail-closed abort, trigger Case 1 / Case 2 handling, new-field default validation, and commit only after all integrity checks (§7); Revision 6 F02/F04/F05 corrections preserved without regression | Principal Software Architect |
+| 7.0 | Superseded | R9 Phase A Revision 7; corrects the independent Revision 6 review findings R9-R4-F01 and R9-R4-F03: transition-table terminal reservation-lifecycle column corrected for all rejected/expired/cancelled entries (§5); v8→v9 and v9→v10 migrations rewritten as complete replacement sequences with explicit column-mapped copy SQL (no `SELECT *`), drop-and-rename to install each schema under `position_reservations`, storage-class-aware (`typeof`) duplicate-aware equivalence in both directions, pre-migration FK/trigger/index/view inspection with fail-closed abort, trigger Case 1 / Case 2 handling, new-field default validation, and commit only after all integrity checks (§7); Revision 6 F02/F04/F05 corrections preserved without regression | Principal Software Architect |
+
+| 8.0 | This revision | R9 Phase A Revision 8; corrects independent-review findings R7-F01 and R7-F02 of Revision 7: `remaining_exposure` made nullable with `CHECK(remaining_exposure IS NULL OR remaining_exposure >= 0)` — `NULL` means exposure not authoritatively established, numeric zero means affirmatively established zero exposure, positive values represent measured residual exposure, negative values prohibited, `NULL` never authorizes release, and no synthetic broker closure evidence is introduced; v9→v10 migration copy preserves `NULL` for `remaining_exposure` on all existing rows unless an authoritative source establishes a value, with explicit post-copy null validation (§7); R7-F02 corrects opening revision identity metadata to Revision 8 with Revision 7 as predecessor (§1, §18); all Revision 7 F01–F05 accepted corrections preserved without regression (§1). | Principal Software Architect |
 
 ## R9-R4-F01 through R9-R4-F05 Correction Matrix
 
@@ -31,20 +35,22 @@
 | R9-R4-F03 | SQLite migration correctness and completeness | §7 SQLite v8-to-v9-to-v10 Migration Design |
 | R9-R4-F04 | Blocker reference version qualification | §3 §7 §14 and throughout (§5, §6, §8, §10, §12, §16) |
 | R9-R4-F05 | Exact commit provenance | §1 Revision History, §18 Final Authorization and Project Status |
+| R7-F01 | remaining_exposure migration semantics (nullable, CHECK non-negative, NULL means unverified) | §7 SQLite v8-to-v9-to-v10 Migration Design |
+| R7-F02 | Revision identity metadata corrected to Revision 8 | §1 Executive Summary, §18 Final Authorization and Project Status |
 
 ---
 
 ## 1. Executive Summary and Revised Verdict Status
 
-**Verdict:** NOT ACCEPTED → REVISION REQUIRED → REVISED (Revision 7). This document is the revised R9 Phase A report. It remains an architecture and security investigation only. No implementation has been performed. No source code, test, configuration, or dependency has been modified.
+**Verdict:** NOT ACCEPTED → REVISION REQUIRED → REVISED (Revision 8). This document is the revised R9 Phase A report. It remains an architecture and security investigation only. No implementation has been performed. No source code, test, configuration, or dependency has been modified.
 
-Revision 6 was independently reviewed and returned findings R9-R4-F01 and R9-R4-F03 requiring correction; F02, F04, and F05 were accepted in Revision 6 and are preserved in this Revision 7 without regression:
+Revision 7 was independently reviewed and returned findings R7-F01 and R7-F02 requiring correction; F01, F02, F03, F04, and F05 were accepted in Revision 7 and are preserved in this Revision 8 without regression:
 
 - **R9-R4-F01** Lifecycle semantics — terminal-state contradictions corrected: the transition-table "Terminal reservation-lifecycle?" column for all transitions entering `rejected`, `expired`, and `cancelled` is now `No` (broker-order terminality remains `Yes`); `closed` remains the only terminal reservation-lifecycle state; the state-definition table, transition table, Mermaid diagram, exposure semantics, reservation retention/deletion separation, and `open → closed` two-case failure handling remain consistent (§5); 31 actual transitions preserved.
 - **R9-R4-F02** Atomic single-use proof consumption — accepted in Revision 6 and preserved without revision: `evidence_proofs.intent_id REFERENCES order_intents(intent_id)`, no `rolled_back` state, pending/consumed consistency CHECK, complete guarded UPDATE with `consumption_state = 'pending' AND consumed_at IS NULL`, exactly-one affected-row requirements, atomic rollback, `BEGIN IMMEDIATE` serialization, replay rejection (§6).
 - **R9-R4-F03** SQLite migration design — corrected: v8→v9 and v9→v10 rewritten as complete table-replacement sequences with explicit column-mapped copy SQL (no `SELECT *`), drop-and-rename installing each schema under `position_reservations`, storage-class-aware (`typeof`) duplicate-aware equivalence in both directions, pre-migration FK/trigger/index/view inspection with fail-closed abort, trigger Case 1 / Case 2 handling, new-field default validation, and commit only after all integrity checks; no migration executed (§7).
 - **R9-R4-F04** Blocker reference version qualification — accepted in Revision 6 and preserved without revision: all blocker references version-qualified (`R4.1-B1`…`R4.1-B18`, `R4.3-B1`…`R4.3-B26`); no unqualified blocker reference where the version is material (§3, §7, §14).
-- **R9-R4-F05** Exact commit provenance — accepted in Revision 6 and preserved without revision: Revision 4 baseline `ac9c1aa1f68b86d1a3790718769bdc96f037f0d2`, Revision 5 predecessor `24c6bc968e216f4c5ba094157d0120236fb142d9`, Revision 6 predecessor `448f68acbff2caaa4883b8f9f26363c830ce8c71`; no fabricated or self-referential final SHA; Revision 7 SHA supplied externally after push (§1, §18).
+- **R9-R4-F05** Exact commit provenance — accepted in Revision 6 and preserved without revision: Revision 4 baseline `ac9c1aa1f68b86d1a3790718769bdc96f037f0d2`, Revision 5 predecessor `24c6bc968e216f4c5ba094157d0120236fb142d9`, Revision 6 predecessor `448f68acbff2caaa4883b8f9f26363c830ce8c71`; no fabricated or self-referential final SHA; Revision 8 SHA supplied externally after push (§1, §18).
 
 **G1: BLOCKED.** Phase 2.3: NOT AUTHORIZED. Phase B: NOT AUTHORIZED. DEMO: NOT AUTHORIZED. Execution: SHADOW_SIM ONLY.
 
@@ -758,14 +764,14 @@ CREATE TABLE position_reservations_v10 (
     outcome_source TEXT,
     closed_broker_trade_date TEXT,
     closed_broker_ts REAL,
-    remaining_exposure REAL NOT NULL DEFAULT 0,
+    remaining_exposure REAL CHECK(remaining_exposure IS NULL OR remaining_exposure >= 0),
     CHECK(expires_broker_ts > created_broker_ts)
 );
 ```
 
-v10 DDL constraints: `slot` primary key (`CHECK(slot=1)`); `intent_id` NOT NULL UNIQUE; `asset`, `direction`, `request_fingerprint`, `broker_trade_date`, `created_broker_ts`, `expires_broker_ts` NOT NULL; `state` NOT NULL with CHECK covering all 13 states (`reserved`, `submitted`, `submission_unknown`, `partially_filled`, `open`, `rejected`, `expired`, `cancel_requested`, `cancelled`, `partially_closed`, `closed`, `reconciliation_pending`, `reconciliation_failed`); `CHECK(expires_broker_ts > created_broker_ts)`; `closed_broker_trade_date`, `closed_broker_ts`, `remaining_exposure` completion fields (`remaining_exposure` NOT NULL DEFAULT 0; `closed_broker_trade_date`/`closed_broker_ts` nullable); new broker-correlation columns nullable with implicit DEFAULT NULL. Existing `reserved`/`submitted`/`open` records remain valid under the extended CHECK.
+v10 DDL constraints: `slot` primary key (`CHECK(slot=1)`); `intent_id` NOT NULL UNIQUE; `asset`, `direction`, `request_fingerprint`, `broker_trade_date`, `created_broker_ts`, `expires_broker_ts` NOT NULL; `state` NOT NULL with CHECK covering all 13 states (`reserved`, `submitted`, `submission_unknown`, `partially_filled`, `open`, `rejected`, `expired`, `cancel_requested`, `cancelled`, `partially_closed`, `closed`, `reconciliation_pending`, `reconciliation_failed`); `CHECK(expires_broker_ts > created_broker_ts)`; `closed_broker_trade_date`, `closed_broker_ts`, `remaining_exposure` completion fields (`remaining_exposure` nullable, `CHECK(remaining_exposure IS NULL OR remaining_exposure >= 0)`, no default that asserts zero exposure; `closed_broker_trade_date`/`closed_broker_ts` nullable); new broker-correlation columns nullable with implicit DEFAULT NULL. Existing `reserved`/`submitted`/`open` records remain valid under the extended CHECK.
 
-3. Explicit data copy — no `SELECT *`; explicit destination and source column lists; every v9 column preserved; new closure fields are not in the copy list and initialize to their documented defaults (`closed_broker_trade_date` NULL, `closed_broker_ts` NULL, `remaining_exposure` 0 via `NOT NULL DEFAULT 0`); existing rows retain their original lifecycle state; no reservation is marked `closed` during migration and no synthetic broker closure evidence is created:
+3. Explicit data copy — no `SELECT *`; explicit destination and source column lists; every v9 column preserved; new closure fields are not in the copy list and initialize to NULL (`closed_broker_trade_date` NULL, `closed_broker_ts` NULL, `remaining_exposure` NULL — no default asserts zero exposure); existing rows retain their original lifecycle state; no reservation is marked `closed` during migration and no synthetic broker closure evidence is created:
 
 ```sql
 INSERT INTO position_reservations_v10 (
@@ -810,19 +816,20 @@ evidence_proofs constraints: `proof_id` PRIMARY KEY (UNIQUE); `intent_id` NOT NU
 
 5. Row-count verification: `SELECT COUNT(*)` from old and new tables must match `[DESIGN]`.
 6. Data-equivalence verification: storage-class-aware duplicate-aware grouped `EXCEPT` check (§7.A) on all carried-over v9 columns → zero rows in both directions `[DESIGN]` (complete check, not sampled spot checks).
-7. Verify no records omitted or duplicated: equivalence result zero rows plus matching row counts `[DESIGN]`.
-8. Verify dependent foreign-key relationships remain valid: `PRAGMA foreign_key_check` after the copy `[DESIGN]`.
-9. Drop old `position_reservations` `[DESIGN]`.
-10. Rename `position_reservations_v10` → `position_reservations` `[DESIGN]` — this installs the v10 schema under the application's expected table name.
-11. Recreate constraint-implied indexes (created by the v10 table DDL; verified via `PRAGMA index_list` and `sqlite_schema`) `[DESIGN]`.
-12. Recreate triggers per Case 1 / Case 2 (§7 pre-migration inspection; verified via `sqlite_schema`; any mismatch aborts) `[DESIGN]`.
-13. Verify final table definition (`PRAGMA table_info('position_reservations')`, `sqlite_schema`) `[DESIGN]`.
-14. `PRAGMA integrity_check` `[DESIGN]`.
-15. `PRAGMA foreign_key_check` `[DESIGN]`.
-16. Verify index and trigger definitions match expectations `[DESIGN]`.
-17. `PRAGMA user_version = 10` `[DESIGN]` — only after all validation checks pass.
-18. `COMMIT` `[DESIGN]` — only after all mandatory checks pass.
-19. Any failure → roll back the complete migration transaction; the database remains at the pre-migration version `[DESIGN]`.
+7. Post-copy null validation: `SELECT COUNT(*) FROM position_reservations_v10 WHERE remaining_exposure IS NOT NULL` must return 0 — proving every copied row received `NULL` for `remaining_exposure` because no authoritative source was used to establish a value `[DESIGN]`.
+8. Verify no records omitted or duplicated: equivalence result zero rows plus matching row counts `[DESIGN]`.
+9. Verify dependent foreign-key relationships remain valid: `PRAGMA foreign_key_check` after the copy `[DESIGN]`.
+10. Drop old `position_reservations` `[DESIGN]`.
+11. Rename `position_reservations_v10` → `position_reservations` `[DESIGN]` — this installs the v10 schema under the application's expected table name.
+12. Recreate constraint-implied indexes (created by the v10 table DDL; verified via `PRAGMA index_list` and `sqlite_schema`) `[DESIGN]`.
+13. Recreate triggers per Case 1 / Case 2 (§7 pre-migration inspection; verified via `sqlite_schema`; any mismatch aborts) `[DESIGN]`.
+14. Verify final table definition (`PRAGMA table_info('position_reservations')`, `sqlite_schema`) `[DESIGN]`.
+15. `PRAGMA integrity_check` `[DESIGN]`.
+16. `PRAGMA foreign_key_check` `[DESIGN]`.
+17. Verify index and trigger definitions match expectations `[DESIGN]`.
+18. `PRAGMA user_version = 10` `[DESIGN]` — only after all validation checks pass.
+19. `COMMIT` `[DESIGN]` — only after all mandatory checks pass.
+20. Any failure → roll back the complete migration transaction; the database remains at the pre-migration version `[DESIGN]`.
 
 **Postconditions:**
 - Existing `reserved`/`submitted`/`open` records remain valid under extended CHECK `[DESIGN]`.
@@ -833,9 +840,23 @@ evidence_proofs constraints: `proof_id` PRIMARY KEY (UNIQUE); `intent_id` NOT NU
 
 **v9 rebuild:** verify newly introduced broker-correlation fields (`broker_ticket`, `broker_deal`, `broker_position`, `correlation_comment`, `submission_attempted_ts`, `outcome_source`) have the expected initial value NULL for every copied row.
 
-**v10 rebuild:** verify the initial values of `closed_broker_trade_date` (NULL), `closed_broker_ts` (NULL), and `remaining_exposure` (0) for every copied row.
+**v10 rebuild:** verify the initial values of `closed_broker_trade_date` (NULL), `closed_broker_ts` (NULL), and `remaining_exposure` (NULL) for every copied row.
 
 Do not create false closure timestamps. Do not generate synthetic broker evidence. Do not set `closed` for existing records merely because a field is introduced. Do not claim that an existing reservation is safe to release based on migration defaults.
+
+### Exposure field meaning and authority [DESIGN]
+
+The `remaining_exposure` field is a stored exposure measurement, not proof that a broker position exists or does not exist. Its unit and interpretation must be explicitly tied to the broker's authoritative volume representation before implementation.
+
+Deal aggregation, partial fills, partial closes, netting, hedging, and attribution ambiguity remain subject to the existing evidence and reconciliation requirements (§8, §9).
+
+If the canonical unit, attribution, or source cannot be established, the value remains `NULL` and the system fails closed — this dependency is `[BLOCKED]` pending an authoritative broker volume representation.
+
+- A `NULL` value must never authorize reservation release.
+- A value of zero is valid only after the required authoritative reconciliation establishes no remaining exposure.
+- A positive value represents residual exposure and prevents final closure.
+
+Do not invent an XM API, broker volume conversion, signing contract, or broker-origin trust mechanism.
 
 ### Migration safety [DESIGN]
 
@@ -844,7 +865,7 @@ All operations below are proposed and `[DESIGN]`; no migration has been executed
 - **Pre-migration validation:** backup the database file; `PRAGMA integrity_check` and `PRAGMA foreign_key_check` must pass; confirm `PRAGMA user_version` equals the expected starting version (8 for v8→v9, 9 for v9→v10); confirm no active transactions hold the database; confirm `PRAGMA foreign_keys = ON` for the connection; verify no FK references `position_reservations` as parent via `PRAGMA foreign_key_list` on every v8 table `[NOT VERIFIED]`; capture existing `position_reservations` triggers via the `sqlite_schema` query (§7) before any table drop `[NOT VERIFIED]`.
 - **Transaction boundaries:** every migration step for a version bump runs inside a single `BEGIN IMMEDIATE` transaction (existing `_run_migrations()` pattern `[VERIFIED]`, this specific invocation `[DESIGN]`); `PRAGMA user_version` bump and `COMMIT` are part of the same transaction.
 - **Foreign-key enforcement and validation:** foreign keys are `ON` for the connection; `PRAGMA foreign_key_check` runs after the rebuild and before the version bump; any FK violation aborts the migration.
-- **Data-copy procedure:** explicit `INSERT INTO ... SELECT ...` with explicit destination and source column lists (§7 v8→v9 step 3 and v9→v10 step 3); no `SELECT *`; new columns initialize to their documented defaults (`remaining_exposure` defaults to 0 in v10).
+- **Data-copy procedure:** explicit `INSERT INTO ... SELECT ...` with explicit destination and source column lists (§7 v8→v9 step 3 and v9→v10 step 3); no `SELECT *`; new columns initialize to NULL (`remaining_exposure` remains NULL for copied rows; no default asserts zero exposure in v10).
 - **Full row-equivalence verification:** row counts must match; the two-direction storage-class-aware grouped `EXCEPT` check (§7.A) must return zero rows on all carried-over columns — complete check, never sampled spot checks.
 - **Index and trigger recreation:** constraint-implied indexes are created by the table DDL; captured triggers are re-executed (corrected if the old table reference is stale) after the rename (§7 Case 1 / Case 2); post-migration definitions are verified by re-running the `sqlite_schema` queries and requiring exact text match.
 - **Post-migration integrity checks:** `PRAGMA integrity_check`, `PRAGMA foreign_key_check`, `PRAGMA user_version == <new version>`, and `PRAGMA index_list` verification must all pass before `COMMIT`.
@@ -1226,10 +1247,11 @@ Clearly identified blocked items: all of the above. This documentation does not 
 **Exact changed filename:** `R9_PHASE_A_RESERVATION_LIFECYCLE_SECURITY_REMEDIATION.md`
 **Exact branch:** `feature/xm-demo-feasibility-audit`
 **Repository:** `AkshayBorale/Apex_1_trading_bot`
-**Starting commit SHA:** `ac9c1aa1f68b86d1a3790718769bdc96f037f0d2` (Revision 4)
+**Revision 4 baseline commit SHA:** `ac9c1aa1f68b86d1a3790718769bdc96f037f0d2`
 **Revision 5 predecessor commit SHA:** `24c6bc968e216f4c5ba094157d0120236fb142d9`
 **Revision 6 predecessor commit SHA:** `448f68acbff2caaa4883b8f9f26363c830ce8c71`
-**Revision 7 final commit SHA:** not recorded here — a document cannot reliably contain its own final commit SHA as ordinary committed content, because adding it changes the file and therefore changes the commit hash. The final Revision 7 SHA is recorded in the external handover/release record after this commit is created and pushed to `origin/feature/xm-demo-feasibility-audit` (see the Revision 7 handover).
+**Revision 7 predecessor commit SHA:** `d4cd889b17bb90f824d0899cbefa371cc71a7a5c`
+**Revision 8 final commit SHA:** not recorded here — a document cannot reliably contain its own final commit SHA as ordinary committed content, because adding it changes the file and therefore changes the commit hash. The final Revision 8 SHA is supplied externally after this commit is pushed to `origin/feature/xm-demo-feasibility-audit`.
 **Report-only change:** Yes.
 **Source code, tests, configuration, dependencies, infrastructure:** Untouched. No application source code modified, no tests added or modified, no broker or live-execution capability introduced, no database migration executed.
 
