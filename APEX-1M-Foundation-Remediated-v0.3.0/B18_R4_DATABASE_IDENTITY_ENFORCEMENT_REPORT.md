@@ -10,7 +10,7 @@ Implement B-18 R4 remediation based on the independent review of R3.
 **R3 baseline SHA:** `f18560bcd1b4470f1c909ea9cc96352aa9a898de` (verified: local HEAD == remote HEAD == expected SHA)
 **R3 parent SHA:** `93ea9a44722dcf4c786b195b57db9c540499de1d`
 **R4 branch:** `remediation/b18-r4-database-identity-enforcement`
-**R4 commit SHA:** `0f4622b93dc46520fb6a8168a0d0f5638ea0de1c`
+**R4 commit SHA:** `aae0316a052485508236984688d78be12cdc5409`
 **R4 parent SHA:** `f18560bcd1b4470f1c909ea9cc96352aa9a898de`
 
 **Scope:** SHADOW_SIM only. G1 BLOCKED, Phase 2.3 NOT AUTHORIZED, DEMO NOT AUTHORIZED,
