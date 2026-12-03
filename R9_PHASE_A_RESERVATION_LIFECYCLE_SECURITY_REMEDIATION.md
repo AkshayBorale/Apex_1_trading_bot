@@ -19,7 +19,8 @@
 | 3.0 | Superseded | R9 Phase A Revision 3; committed as cdd884e | Principal Software Architect |
 | 4.0 | Superseded | R9 Phase A Revision 4; committed as ac9c1aa1; resolves independent-review findings R9-R3-F01 through R9-R3-F06 of Revision 3; version-qualified blocker IDs; proof-retention schema; corrected state machine; corrected migration design | Principal Software Architect |
 | 5.0 | Superseded | R9 Phase A Revision 5; committed as 24c6bc968e216f4c5ba094157d0120236fb142d9; corrects independent-review findings R9-R4-F01 through R9-R4-F04 of Revision 4; lifecycle transition count corrected to 31 actual state transitions; proof consumption made durably auditable with consumed_at and atomic guarded release; SQLite EXCEPT ALL replaced with compatible equivalence checks; all blocker references version-qualified (R4.1-*, R4.3-*); exact commit provenance recorded for Revision 4 (ac9c1aa1) | Principal Software Architect |
-| 6.0 | This revision | R9 Phase A Revision 6; corrects the independent Revision 5 review findings R9-R4-F01 through R9-R4-F05: lifecycle semantics and exposure classification made consistent (§5); `closed` separated from reservation deletion (§5); terminal-state semantics made unambiguous (§5); `open → closed` failure handling split into closure-establishment failure and guarded-release failure (§5); proof consumption made atomic with complete pending-state guard, database-level consistency constraints, and explicit affected-row checks (§6); impossible persisted `rolled_back` proof state removed (§6); full duplicate-aware SQLite row equivalence without `EXCEPT ALL` (§7); complete v9 and v10 DDL with index and trigger definitions (§7); all blocker references version-qualified (§3, §7, §14 and throughout) (F04); commit provenance corrected: Revision 4 baseline and verified Revision 5 predecessor recorded, Revision 6 SHA recorded externally after push (§1, §18) (F05) | Principal Software Architect |
+| 6.0 | Superseded | R9 Phase A Revision 6; corrects independent-review findings R9-R4-F01 through R9-R4-F05 of Revision 5; lifecycle transition count corrected to 31 actual state transitions; proof consumption made durably auditable with consumed_at and atomic guarded release; SQLite EXCEPT ALL replaced with compatible equivalence checks; all blocker references version-qualified (R4.1-*, R4.3-*); exact commit provenance recorded for Revision 4 (ac9c1aa1) and Revision 5 predecessor (24c6bc968e216f4c5ba094157d0120236fb142d9) | Principal Software Architect |
+| 7.0 | This revision | R9 Phase A Revision 7; corrects the independent Revision 6 review findings R9-R4-F01 and R9-R4-F03: transition-table terminal reservation-lifecycle column corrected for all rejected/expired/cancelled entries (§5); v8→v9 and v9→v10 migrations rewritten as complete replacement sequences with explicit column-mapped copy SQL (no `SELECT *`), drop-and-rename to install each schema under `position_reservations`, storage-class-aware (`typeof`) duplicate-aware equivalence in both directions, pre-migration FK/trigger/index/view inspection with fail-closed abort, trigger Case 1 / Case 2 handling, new-field default validation, and commit only after all integrity checks (§7); Revision 6 F02/F04/F05 corrections preserved without regression | Principal Software Architect |
 
 ## R9-R4-F01 through R9-R4-F05 Correction Matrix
 
@@ -35,15 +36,15 @@
 
 ## 1. Executive Summary and Revised Verdict Status
 
-**Verdict:** NOT ACCEPTED → REVISION REQUIRED → REVISED (Revision 6). This document is the revised R9 Phase A report. It remains an architecture and security investigation only. No implementation has been performed. No source code, test, configuration, or dependency has been modified.
+**Verdict:** NOT ACCEPTED → REVISION REQUIRED → REVISED (Revision 7). This document is the revised R9 Phase A report. It remains an architecture and security investigation only. No implementation has been performed. No source code, test, configuration, or dependency has been modified.
 
-Revision 5 was independently reviewed and returned five findings (R9-R4-F01 through R9-R4-F05). All five are addressed in this Revision 6 report:
+Revision 6 was independently reviewed and returned findings R9-R4-F01 and R9-R4-F03 requiring correction; F02, F04, and F05 were accepted in Revision 6 and are preserved in this Revision 7 without regression:
 
-- **R9-R4-F01** Lifecycle semantics and transition consistency — actual transition count remains 31 state-to-state transitions (excluding the initial `[*]` → `reserved` and final `closed` → `[*]` pseudo-state arrows); exposure semantics now distinguish confirmed no exposure, confirmed exposure, unknown exposure, and pending reconciliation; `submitted → reconciliation_pending` exposure corrected to unknown/possible, never confirmed absence of exposure; `closed` defined as the established lifecycle outcome with reservation retention separate from deletion (a reservation can be `closed` and still held until release); `rejected`, `expired`, and `cancelled` defined as terminal broker-order outcomes of an intent that are intermediate reservation-lifecycle states requiring a later closure transition to `closed` — `closed` is the only terminal reservation-lifecycle state; `open → closed` failure handling split into (1) failure to establish a valid closure outcome, which must not falsely establish `closed`, and (2) failure of the guarded reservation-release transaction, which must not undo an established `closed` outcome or silently delete a reservation (§5).
-- **R9-R4-F02** Atomic single-use proof consumption — foreign-key correction retained: `evidence_proofs.intent_id REFERENCES order_intents(intent_id)`, not `position_reservations`; the impossible persisted `rolled_back` proof state removed (a state written inside a transaction that rolls back cannot survive that rollback); failed-attempt audit evidence, if required, is recorded in a separate transaction after the failed transaction has rolled back; the consumption guard is complete: `consumption_state = 'pending' AND consumed_at IS NULL`, identifying the exact proof and validating the intended release/intent relationship; database-level constraints enforce valid combinations of `consumption_state`, `consumed_at`, and `consumed_by_release_id`; the atomic guarded-release sequence is documented with explicit affected-row checks requiring exactly one row consumed and exactly one reservation deleted, rollback on any guard failure, replay rejection, and `BEGIN IMMEDIATE` serialization of concurrent attempts (§6).
-- **R9-R4-F03** SQLite migration correctness and completeness — invalid `EXCEPT ALL` removed and replaced with a duplicate-aware full-row equivalence method using grouped multiplicity comparison with `EXCEPT` in both directions; complete proposed `CREATE TABLE` definitions for the rebuilt v9 `position_reservations` table and the v10 tables (extended `position_reservations` plus new `evidence_proofs`); complete index and trigger SQL definitions with the migration step that creates each object and `sqlite_schema` verification; migration safety section covering pre-migration validation, transaction boundaries, foreign-key enforcement, data copy, equivalence verification, index and trigger recreation, post-migration integrity checks, rollback behavior, and abort conditions; all future v9/v10 migration operations marked `[DESIGN]`, none executed (§7).
-- **R9-R4-F04** Blocker reference version qualification — all blocker references throughout the document use explicit version-qualified identifiers (`R4.1-B1` through `R4.1-B18`, `R4.3-B1` through `R4.3-B26`); no unqualified blocker reference remains where the version is material (§3, §7, §14, and throughout).
-- **R9-R4-F05** Exact commit provenance — Revision 4 baseline SHA `ac9c1aa1f68b86d1a3790718769bdc96f037f0d2` and verified Revision 5 predecessor SHA `24c6bc968e216f4c5ba094157d0120236fb142d9` recorded; no fabricated or self-referential final SHA (a document cannot record its own final commit SHA as committed content); the Revision 6 provenance sequence uses only verified predecessor commits, and the final Revision 6 SHA is supplied externally in the handover after the commit is pushed (§1, §18).
+- **R9-R4-F01** Lifecycle semantics — terminal-state contradictions corrected: the transition-table "Terminal reservation-lifecycle?" column for all transitions entering `rejected`, `expired`, and `cancelled` is now `No` (broker-order terminality remains `Yes`); `closed` remains the only terminal reservation-lifecycle state; the state-definition table, transition table, Mermaid diagram, exposure semantics, reservation retention/deletion separation, and `open → closed` two-case failure handling remain consistent (§5); 31 actual transitions preserved.
+- **R9-R4-F02** Atomic single-use proof consumption — accepted in Revision 6 and preserved without revision: `evidence_proofs.intent_id REFERENCES order_intents(intent_id)`, no `rolled_back` state, pending/consumed consistency CHECK, complete guarded UPDATE with `consumption_state = 'pending' AND consumed_at IS NULL`, exactly-one affected-row requirements, atomic rollback, `BEGIN IMMEDIATE` serialization, replay rejection (§6).
+- **R9-R4-F03** SQLite migration design — corrected: v8→v9 and v9→v10 rewritten as complete table-replacement sequences with explicit column-mapped copy SQL (no `SELECT *`), drop-and-rename installing each schema under `position_reservations`, storage-class-aware (`typeof`) duplicate-aware equivalence in both directions, pre-migration FK/trigger/index/view inspection with fail-closed abort, trigger Case 1 / Case 2 handling, new-field default validation, and commit only after all integrity checks; no migration executed (§7).
+- **R9-R4-F04** Blocker reference version qualification — accepted in Revision 6 and preserved without revision: all blocker references version-qualified (`R4.1-B1`…`R4.1-B18`, `R4.3-B1`…`R4.3-B26`); no unqualified blocker reference where the version is material (§3, §7, §14).
+- **R9-R4-F05** Exact commit provenance — accepted in Revision 6 and preserved without revision: Revision 4 baseline `ac9c1aa1f68b86d1a3790718769bdc96f037f0d2`, Revision 5 predecessor `24c6bc968e216f4c5ba094157d0120236fb142d9`, Revision 6 predecessor `448f68acbff2caaa4883b8f9f26363c830ce8c71`; no fabricated or self-referential final SHA; Revision 7 SHA supplied externally after push (§1, §18).
 
 **G1: BLOCKED.** Phase 2.3: NOT AUTHORIZED. Phase B: NOT AUTHORIZED. DEMO: NOT AUTHORIZED. Execution: SHADOW_SIM ONLY.
 
@@ -212,24 +213,24 @@ State count: **13 states**. Terminal-state semantics: `rejected`, `expired`, and
 | `submitted` | `submission_unknown` | Dispatch; no terminal outcome yet | Dispatch confirmation | Yes | Unknown | No | No | Retain `submission_unknown` |
 | `submission_unknown` | `partially_filled` | Broker confirms partial fill | Authenticated broker order observation | Yes | Yes | No | No | Retain `submission_unknown` |
 | `submission_unknown` | `open` | Broker confirms full fill | Authenticated broker order/position observation | Yes | Yes | No | No | Retain `submission_unknown` |
-| `submission_unknown` | `rejected` | Verified terminal rejection | Authenticated broker rejection observation | Yes | No (after confirmation) | Yes | Yes | Retain until no exposure confirmed |
-| `submission_unknown` | `expired` | Verified terminal expiry | Authenticated broker expiry observation | Yes | No (after confirmation) | Yes | Yes | Retain until terminal status verified |
+| `submission_unknown` | `rejected` | Verified terminal rejection | Authenticated broker rejection observation | Yes | No (after confirmation) | Yes | No | Retain until no exposure confirmed |
+| `submission_unknown` | `expired` | Verified terminal expiry | Authenticated broker expiry observation | Yes | No (after confirmation) | Yes | No | Retain until terminal status verified |
 | `submission_unknown` | `reconciliation_pending` | Restart; outcome still unknown | None (retained pending evidence) | Yes | Unknown | No | No | Retain |
 | `submission_unknown` | `cancel_requested` | Cancellation requested | Cancellation request event | Yes | Yes | No | No | Retain `submission_unknown` |
 | `submitted` | `partially_filled` | Broker confirms partial fill | Authenticated broker order observation | Yes | Yes | No | No | Retain `submitted` |
 | `submitted` | `open` | Broker confirms full fill | Authenticated broker order/position observation | Yes | Yes | No | No | Retain `submitted` |
-| `submitted` | `rejected` | Verified terminal rejection | Authenticated broker rejection observation | Yes | No (after confirmation) | Yes | Yes | Retain until no exposure confirmed |
-| `submitted` | `expired` | Verified terminal expiry | Authenticated broker expiry observation | Yes | No (after confirmation) | Yes | Yes | Retain until terminal status verified |
+| `submitted` | `rejected` | Verified terminal rejection | Authenticated broker rejection observation | Yes | No (after confirmation) | Yes | No | Retain until no exposure confirmed |
+| `submitted` | `expired` | Verified terminal expiry | Authenticated broker expiry observation | Yes | No (after confirmation) | Yes | No | Retain until terminal status verified |
 | `submitted` | `reconciliation_pending` | Restart; no terminal outcome yet | None (retained pending evidence) | Yes | Unknown (possible; pending reconciliation) | No | No | Retain |
 | `submitted` | `cancel_requested` | Cancellation requested | Cancellation request event | Yes | Yes | No | No | Retain `submitted` |
 | `partially_filled` | `open` | Remainder filled | Authenticated broker order observation | Yes | Yes | No | No | Retain `partially_filled` |
-| `partially_filled` | `cancelled` | Cancellation confirmed; partial fills reconciled | Authenticated broker cancellation + deal observations | Yes | No (after reconciliation) | Yes | Yes | Retain until reconciled |
+| `partially_filled` | `cancelled` | Cancellation confirmed; partial fills reconciled | Authenticated broker cancellation + deal observations | Yes | No (after reconciliation) | Yes | No | Retain until reconciled |
 | `partially_filled` | `cancel_requested` | Cancellation requested | Cancellation request event | Yes | Yes | No | No | Retain `partially_filled` |
 | `open` | `partially_closed` | Partial close booked | Authenticated broker deal observation | Yes | Yes (residual) | No | No | Retain `open` |
 | `open` | `closed` | Position closed; all deals accounted | Authenticated broker position/deal observations; partial-close accounting complete | Yes (pending release) | No | Yes | Yes | Fail closed; retain `open` |
 | `open` | `cancel_requested` | Cancellation requested | Cancellation request event | Yes | Yes | No | No | Retain `open` |
 | `open` | `reconciliation_pending` | Restart; position still open | None (retained pending evidence) | Yes | Yes | No | No | Retain |
-| `cancel_requested` | `cancelled` | Cancellation confirmed | Authenticated broker cancellation observation | Yes | No (after reconciliation) | Yes | Yes | Retain `cancel_requested` if unconfirmed |
+| `cancel_requested` | `cancelled` | Cancellation confirmed | Authenticated broker cancellation observation | Yes | No (after reconciliation) | Yes | No | Retain `cancel_requested` if unconfirmed |
 | `cancel_requested` | `reconciliation_pending` | Restart; cancellation awaiting confirmation | None (retained pending evidence) | Yes | Yes | No | No | Retain |
 | `cancelled` | `closed` | Partial fills reconciled; no remaining exposure | Authenticated broker deal observations | Yes (pending release) | No | Yes | Yes | Retain `cancelled` |
 | `rejected` | `closed` | Confirmed no resulting exposure or outstanding order | Authenticated broker confirmation | Yes (pending release) | No | Yes | Yes | Retain |
@@ -503,95 +504,169 @@ Dependent tables with FK relationships to `position_reservations`: none directly
 
 Existing indexes: none declared on `position_reservations` beyond the implicit PK/unique. Existing triggers: `broker_audit_no_update`, `broker_audit_no_delete` on `broker_audit_log` (v6). Audit-chain preservation: `broker_audit_log` is unchanged by the migration; chain continues.
 
-### Trigger inspection (valid query)
+### Pre-migration schema inspection [DESIGN]
 
-Replace the invalid `PRAGMA trigger_list` instruction with a valid `sqlite_schema` query:
+Before any table replacement, the following must be inspected against the actual live schema. SQLite-compatible catalog queries:
 
+**Foreign keys referencing `position_reservations` (as parent):**
+Execute `PRAGMA foreign_key_list('tablename')` for every v8 table (`daily_risk_state`, `order_intents`, `trades`, `trade_features`, `broker_audit_log`, `processed_deals`, `executed_trades`, `logical_trade_outcomes`) and inspect each result. Any row whose `table` column is `position_reservations` is a dependent foreign key that must be accounted for before the table rebuild. None are known to exist `[NOT VERIFIED]` — this must be confirmed before execution.
+
+**Foreign keys declared by `position_reservations`:**
+`PRAGMA foreign_key_list('position_reservations')` — at v8 this table declares no foreign keys `[NOT VERIFIED]` — must be confirmed before execution.
+
+**Triggers attached to the table:**
 ```sql
 SELECT name, tbl_name, sql FROM sqlite_schema
 WHERE type = 'trigger' AND tbl_name = 'position_reservations';
 ```
+- **Case 1 — No triggers exist:** If the query returns no rows, explicitly record that no table-specific triggers need recreation for that verified schema instance. This condition must be confirmed by executing the query before migration; it must not be assumed.
+- **Case 2 — One or more triggers exist:** Capture the exact original SQL definition (name, tbl_name, sql) before any table drop. Do not blindly replay a statement that references the old table name. For each captured trigger: identify the trigger name, the associated table, and the full SQL definition; determine whether the SQL remains valid after table replacement; provide a corrected replacement definition if necessary; verify the recreated trigger after migration. If a trigger cannot be safely preserved or its definition cannot be established, abort the migration.
 
-This is the correct mechanism to inspect existing triggers on `position_reservations` before a table rebuild. `[DESIGN]` — query not yet executed against the live DB.
+**Indexes attached to the table:**
+`PRAGMA index_list('position_reservations')` — distinguish explicit application-created indexes from SQLite constraint-implied autoindexes (PRIMARY KEY / UNIQUE). Constraint-implied indexes are recreated by the table DDL and do not need separate `CREATE INDEX` statements; do not invent application-created index SQL for SQLite-generated autoindexes.
+
+**Views and other dependent objects:**
+Inspect `sqlite_schema` for any view or other object that references `position_reservations`; if any dependent object exists that is not accounted for, abort the migration.
+
+The migration must not proceed when an unaccounted dependency exists. Unknown dependencies are a fail-closed abort condition.
 
 ### Duplicate-aware full-row equivalence check (SQLite-compatible)
 
-`EXCEPT ALL` is not supported in SQLite and is not used. Equal row counts and matching NULL counts are insufficient to prove equivalent table contents. The proposed method compares grouped full-row signatures with multiplicity in both directions:
+`EXCEPT ALL` is not supported in SQLite and is not used. Equal row counts and matching NULL counts are insufficient to prove equivalent table contents. The proposed method compares grouped full-row signatures with multiplicity in both directions, including storage class (`typeof(column)`) where storage-class preservation matters:
+
+**v8 → v9 carried-over columns** (`slot`, `intent_id`, `asset`, `direction`, `request_fingerprint`, `broker_trade_date`, `created_broker_ts`, `expires_broker_ts`, `state`):
 
 ```sql
--- Full-row signatures with multiplicity from the old table
-SELECT slot, intent_id, asset, direction, request_fingerprint, broker_trade_date,
-       created_broker_ts, expires_broker_ts, state, COUNT(*) AS multiplicity
+-- Signatures from the old table
+SELECT slot, typeof(slot),
+       intent_id, typeof(intent_id),
+       asset, typeof(asset),
+       direction, typeof(direction),
+       request_fingerprint, typeof(request_fingerprint),
+       broker_trade_date, typeof(broker_trade_date),
+       created_broker_ts, typeof(created_broker_ts),
+       expires_broker_ts, typeof(expires_broker_ts),
+       state, typeof(state),
+       COUNT(*) AS multiplicity
 FROM position_reservations
-GROUP BY slot, intent_id, asset, direction, request_fingerprint, broker_trade_date,
-         created_broker_ts, expires_broker_ts, state
+GROUP BY slot, typeof(slot),
+         intent_id, typeof(intent_id),
+         asset, typeof(asset),
+         direction, typeof(direction),
+         request_fingerprint, typeof(request_fingerprint),
+         broker_trade_date, typeof(broker_trade_date),
+         created_broker_ts, typeof(created_broker_ts),
+         expires_broker_ts, typeof(expires_broker_ts),
+         state, typeof(state)
 EXCEPT
--- Full-row signatures with multiplicity from the new table
-SELECT slot, intent_id, asset, direction, request_fingerprint, broker_trade_date,
-       created_broker_ts, expires_broker_ts, state, COUNT(*) AS multiplicity
+-- Signatures from the new table
+SELECT slot, typeof(slot),
+       intent_id, typeof(intent_id),
+       asset, typeof(asset),
+       direction, typeof(direction),
+       request_fingerprint, typeof(request_fingerprint),
+       broker_trade_date, typeof(broker_trade_date),
+       created_broker_ts, typeof(created_broker_ts),
+       expires_broker_ts, typeof(expires_broker_ts),
+       state, typeof(state),
+       COUNT(*) AS multiplicity
 FROM position_reservations_v9
-GROUP BY slot, intent_id, asset, direction, request_fingerprint, broker_trade_date,
-         created_broker_ts, expires_broker_ts, state;
+GROUP BY slot, typeof(slot),
+         intent_id, typeof(intent_id),
+         asset, typeof(asset),
+         direction, typeof(direction),
+         request_fingerprint, typeof(request_fingerprint),
+         broker_trade_date, typeof(broker_trade_date),
+         created_broker_ts, typeof(created_broker_ts),
+         expires_broker_ts, typeof(expires_broker_ts),
+         state, typeof(state);
 
 -- Reverse direction: signatures in the new table not in the old table
-SELECT slot, intent_id, asset, direction, request_fingerprint, broker_trade_date,
-       created_broker_ts, expires_broker_ts, state, COUNT(*) AS multiplicity
+SELECT slot, typeof(slot),
+       intent_id, typeof(intent_id),
+       asset, typeof(asset),
+       direction, typeof(direction),
+       request_fingerprint, typeof(request_fingerprint),
+       broker_trade_date, typeof(broker_trade_date),
+       created_broker_ts, typeof(created_broker_ts),
+       expires_broker_ts, typeof(expires_broker_ts),
+       state, typeof(state),
+       COUNT(*) AS multiplicity
 FROM position_reservations_v9
-GROUP BY slot, intent_id, asset, direction, request_fingerprint, broker_trade_date,
-         created_broker_ts, expires_broker_ts, state
+GROUP BY slot, typeof(slot),
+         intent_id, typeof(intent_id),
+         asset, typeof(asset),
+         direction, typeof(direction),
+         request_fingerprint, typeof(request_fingerprint),
+         broker_trade_date, typeof(broker_trade_date),
+         created_broker_ts, typeof(created_broker_ts),
+         expires_broker_ts, typeof(expires_broker_ts),
+         state, typeof(state)
 EXCEPT
-SELECT slot, intent_id, asset, direction, request_fingerprint, broker_trade_date,
-       created_broker_ts, expires_broker_ts, state, COUNT(*) AS multiplicity
+SELECT slot, typeof(slot),
+       intent_id, typeof(intent_id),
+       asset, typeof(asset),
+       direction, typeof(direction),
+       request_fingerprint, typeof(request_fingerprint),
+       broker_trade_date, typeof(broker_trade_date),
+       created_broker_ts, typeof(created_broker_ts),
+       expires_broker_ts, typeof(expires_broker_ts),
+       state, typeof(state),
+       COUNT(*) AS multiplicity
 FROM position_reservations
-GROUP BY slot, intent_id, asset, direction, request_fingerprint, broker_trade_date,
-         created_broker_ts, expires_broker_ts, state;
+GROUP BY slot, typeof(slot),
+         intent_id, typeof(intent_id),
+         asset, typeof(asset),
+         direction, typeof(direction),
+         request_fingerprint, typeof(request_fingerprint),
+         broker_trade_date, typeof(broker_trade_date),
+         created_broker_ts, typeof(created_broker_ts),
+         expires_broker_ts, typeof(expires_broker_ts),
+         state, typeof(state);
 ```
 
-Both queries must return zero rows. Why this proves equivalence for the declared columns:
+**v9 → v10 carried-over columns** (all v9 columns: the v8 set plus `broker_ticket`, `broker_deal`, `broker_position`, `correlation_comment`, `submission_attempted_ts`, `outcome_source`): same pattern, comparing `position_reservations` (v9) against `position_reservations_v10`, including `typeof(...)` for every carried-over column.
+
+Both directional comparisons must return zero rows. Why this proves equivalence:
 
 - **Missing rows:** a row in the old table produces a signature absent from the new table → caught by the first query.
 - **Additional rows:** a row in the new table produces a signature absent from the old table → caught by the second query.
-- **Duplicate multiplicity differences:** `COUNT(*)` is part of the compared signature, so two copies of a row in one table versus one in the other produce different multiplicities → caught in both directions.
-- **Changed values in any column:** every declared column is part of the grouped signature, so any value change changes the signature → caught.
-- **NULL versus non-NULL differences:** SQLite `GROUP BY` groups NULLs together, so a NULL in one table and a non-NULL value in the other produce different signatures → caught.
-- **Changed keys:** the key columns (`slot`, `intent_id`) are included in the signature → caught.
-- **Type/value differences:** values are compared exactly as stored under the declared column affinity/type rules, so type-relevant differences appear as signature differences → caught.
+- **Duplicate multiplicity differences:** `COUNT(*)` is part of the compared signature → caught in both directions.
+- **Changed values:** every carried-over column and its `typeof` storage class is part of the grouped signature → any value or storage-class change changes the signature → caught.
+- **NULL versus non-NULL:** SQLite `GROUP BY` groups NULLs together → a NULL versus non-NULL produces different signatures → caught.
+- **Changed keys:** key columns (`slot`, `intent_id`) are included → caught.
+- **Storage-class changes:** `typeof(column)` is included for every carried-over column → INTEGER vs REAL differences are detected where storage-class preservation matters.
 
-Row counts (`SELECT COUNT(*)` from both tables) are checked as a quick pre-check only; they are not sufficient by themselves and never replace the two-direction grouped comparison above.
+Limitation: SQLite type affinity may coerce values on insert (e.g., `'5'` stored as TEXT vs `5` stored as INTEGER); the `typeof` comparison detects storage-class differences after insert. Row counts (`SELECT COUNT(*)`) are a quick pre-check only and never replace the two-direction grouped comparison.
 
 ### Indexes and triggers [DESIGN]
 
-No indexes or triggers are defined on `position_reservations` at v8 beyond those implied by constraints; this must be confirmed pre-migration via the sqlite_schema trigger inspection query and `PRAGMA index_list`. Migration-created objects:
+No indexes or triggers are defined on `position_reservations` at v8 beyond those implied by constraints; this must be confirmed pre-migration via the `sqlite_schema` trigger inspection query above and `PRAGMA index_list`. Migration-created objects:
 
 **Indexes (constraint-implied, created by table DDL):**
 - `position_reservations` (`slot` PK via `CHECK(slot=1)` rowid alias, `intent_id` UNIQUE) — created by the v9 step 2 and v10 step 2 `CREATE TABLE` statements; no separate `CREATE INDEX` statement is required. Verified post-migration with `PRAGMA index_list('position_reservations')` and `SELECT name, tbl_name, sql FROM sqlite_schema WHERE type IN ('table','index') AND tbl_name = 'position_reservations';` — the PK/unique origin must match the DDL above.
 - `evidence_proofs` (`proof_id` PRIMARY KEY, `UNIQUE(proof_id)`) — created by the v10 step 4 `CREATE TABLE` statement. Verified post-migration with `PRAGMA index_list('evidence_proofs')`.
 
-**Triggers:**
-- No `position_reservations` triggers are known to exist at v8 `[NOT VERIFIED]`. Pre-migration capture (before any table drop):
-  ```sql
-  SELECT name, tbl_name, sql FROM sqlite_schema
-  WHERE type = 'trigger' AND tbl_name = 'position_reservations';
-  ```
-  If this returns any trigger, its exact `CREATE TRIGGER` statement is captured and re-executed verbatim after the table rename (v9 step 5 / v10 step 5). Post-migration, the same query is re-run and every returned `sql` must match the captured definition exactly; any mismatch aborts the migration.
+**Triggers:** handled by Case 1 / Case 2 in the pre-migration inspection above.
+- If no triggers exist at v8 (confirmed by the `sqlite_schema` query), record that no `position_reservations` triggers need recreation for that verified schema instance.
+- If triggers exist, capture their exact SQL before any table drop, re-create them after the rename (corrected if the old table reference is stale), and verify post-migration that the recreated definitions match. Any mismatch aborts the migration.
 - `broker_audit_no_update` and `broker_audit_no_delete` on `broker_audit_log` (v6) are unaffected by the migration — `broker_audit_log` is not rebuilt — and are verified via the same `sqlite_schema` query with `tbl_name = 'broker_audit_log'`.
 
-**Migration-step ownership:**
-- v9 step 2: creates `position_reservations_v9` with constraint-implied indexes; v9 step 5 recreates any captured `position_reservations` triggers.
-- v10 step 2: creates `position_reservations_v10` with constraint-implied indexes; v10 step 4 creates `evidence_proofs` with constraint-implied indexes; v10 step 5 recreates triggers.
+Do not invent explicit index SQL for SQLite-generated autoindexes; identify constraint-implied indexes as constraint-implied rather than pretending they have separate application-created `CREATE INDEX` statements.
 
 ### v8 → v9 (broker correlation columns) [DESIGN]
 
-Preconditions:
+**Preconditions:**
 1. `PRAGMA user_version == 8` `[VERIFIED]`.
 2. Database backup and integrity check (`PRAGMA integrity_check`, `PRAGMA foreign_key_check`) pass `[DESIGN]`.
 3. No active transactions hold the database `[DESIGN]`.
 4. Foreign keys are `ON` for the connection `[VERIFIED]`.
 5. Verify no FK references `position_reservations` as parent via `PRAGMA foreign_key_list` on all tables `[NOT VERIFIED]`.
+6. Run pre-migration schema inspection (FK dependencies, triggers, indexes, views) per §7 `[DESIGN]`.
 
-Operations:
-1. `BEGIN IMMEDIATE` `[DESIGN]` (existing framework pattern verified, but this specific invocation is proposed).
-2. Create new `position_reservations_v9` with the complete v9 DDL below — all v8 columns retained, plus nullable broker-correlation columns `broker_ticket`, `broker_deal`, `broker_position`, `correlation_comment`, `submission_attempted_ts`, `outcome_source` `[DESIGN]`:
+**Operations:**
+1. `BEGIN IMMEDIATE` `[DESIGN]` (existing `_run_migrations()` pattern verified; this specific invocation proposed).
+2. Create `position_reservations_v9` with the complete v9 DDL — all v8 columns retained, plus nullable broker-correlation columns `[DESIGN]`:
 
 ```sql
 CREATE TABLE position_reservations_v9 (
@@ -614,38 +689,55 @@ CREATE TABLE position_reservations_v9 (
 );
 ```
 
-v9 DDL constraints: `slot` primary key (`CHECK(slot=1)`); `intent_id` NOT NULL UNIQUE; `asset`, `direction`, `request_fingerprint`, `broker_trade_date`, `created_broker_ts`, `expires_broker_ts` NOT NULL; `state` NOT NULL with CHECK limited to `reserved`/`submitted`/`open` (new v10 states added only in the v10 rebuild); `CHECK(expires_broker_ts > created_broker_ts)`; all new v9 broker-correlation columns nullable with implicit DEFAULT NULL.
-3. Copy **all** existing rows from `position_reservations` to `position_reservations_v9`; new columns default NULL `[DESIGN]`.
-4. Row-count verification: `SELECT COUNT(*)` from old and new tables must match `[DESIGN]`.
-5. Data-equivalence check: duplicate-aware equivalence check (above) between old and new tables on all original columns `[DESIGN]` (complete check, not sampled spot checks).
-6. Drop old `position_reservations`; rename `position_reservations_v9` to `position_reservations` `[DESIGN]`.
-7. Recreate indexes on `position_reservations` per §7.D (constraint-implied by the v9 DDL; verified via `PRAGMA index_list` and `sqlite_schema`) `[DESIGN]`.
-8. Recreate triggers on `position_reservations` per §7.D (captured `CREATE TRIGGER` statements re-executed after the rename; verified via `sqlite_schema`) `[DESIGN]`.
-9. Add broker-correlation columns to `order_intents`, `processed_deals`, `logical_trade_outcomes` (nullable) `[DESIGN]` — column existence not verified beyond `processed_deals` v3/v7 additions `[NOT VERIFIED]`.
-10. Validate foreign keys (`PRAGMA foreign_key_check`) `[DESIGN]`.
-11. `PRAGMA user_version = 9` `[DESIGN]`.
-12. `COMMIT` `[DESIGN]`.
+v9 DDL constraints: `slot` primary key (`CHECK(slot=1)`); `intent_id` NOT NULL UNIQUE; `asset`, `direction`, `request_fingerprint`, `broker_trade_date`, `created_broker_ts`, `expires_broker_ts` NOT NULL; `state` NOT NULL CHECK limited to `reserved`/`submitted`/`open` (new v10 states added only in the v10 rebuild); `CHECK(expires_broker_ts > created_broker_ts)`; all new v9 broker-correlation columns nullable with implicit DEFAULT NULL.
 
-Postconditions:
+3. Explicit data copy — no `SELECT *`; explicit destination and source column lists; only original v8 columns mapped from the old table; new broker-correlation columns are not in the copy list and initialize to NULL per their defaults:
+
+```sql
+INSERT INTO position_reservations_v9 (
+    slot, intent_id, asset, direction, request_fingerprint, broker_trade_date,
+    created_broker_ts, expires_broker_ts, state
+)
+SELECT
+    slot, intent_id, asset, direction, request_fingerprint, broker_trade_date,
+    created_broker_ts, expires_broker_ts, state
+FROM position_reservations;
+```
+
+4. Row-count verification: `SELECT COUNT(*)` from old and new tables must match `[DESIGN]`.
+5. Data-equivalence verification: storage-class-aware duplicate-aware grouped `EXCEPT` check (§7.A) on all carried-over v8 columns → zero rows in both directions `[DESIGN]` (complete check, not sampled spot checks).
+6. Verify no records omitted or duplicated: equivalence result zero rows plus matching row counts `[DESIGN]`.
+7. Verify dependent foreign-key relationships remain valid: `PRAGMA foreign_key_check` after the copy `[DESIGN]`.
+8. Drop old `position_reservations` `[DESIGN]`.
+9. Rename `position_reservations_v9` → `position_reservations` `[DESIGN]` — this installs the v9 schema under the application's expected table name.
+10. Recreate constraint-implied indexes (created by the v9 table DDL; verified via `PRAGMA index_list` and `sqlite_schema`) `[DESIGN]`.
+11. Recreate triggers per Case 1 / Case 2 (§7 pre-migration inspection; verified via `sqlite_schema`; any mismatch aborts) `[DESIGN]`.
+12. Verify final table definition (`PRAGMA table_info('position_reservations')`, `sqlite_schema`) `[DESIGN]`.
+13. `PRAGMA integrity_check` `[DESIGN]`.
+14. `PRAGMA foreign_key_check` `[DESIGN]`.
+15. Verify index and trigger definitions match expectations `[DESIGN]`.
+16. `PRAGMA user_version = 9` `[DESIGN]` — only after all validation checks pass.
+17. `COMMIT` `[DESIGN]` — only after all mandatory checks pass.
+18. Any failure → roll back the complete migration transaction; the database remains at the pre-migration version `[DESIGN]`.
+
+**Postconditions:**
 - Existing `reserved`, `submitted`, `open` records preserved with NULL new columns `[DESIGN]`.
 - Existing intent references preserved `[DESIGN]`.
 - Audit events associated with existing reservations preserved (audit table unchanged) `[DESIGN]`.
 - CHECK constraint still only allows `reserved`/`submitted`/`open` in v9; new states added in v10 `[DESIGN]`.
 
-Failure handling:
-- Any failure rolls back DDL and version bump `[DESIGN]` (existing `_run_migrations` rollback pattern, lines 294-297).
-- Interrupted migration recovery: on next startup, `PRAGMA user_version != expected` → fail closed, migration required `[VERIFIED]`.
-- Idempotency: migration checks current version before applying; re-running after success is a no-op `[DESIGN]`.
+Failure handling: any failure (validation mismatch, copy error, equivalence check non-empty, FK violation, integrity check failure, index/trigger definition mismatch, lock acquisition failure) rolls back DDL, data copy, and version bump together `[DESIGN]`. Interrupted-migration recovery: on next startup, `PRAGMA user_version != expected` → fail closed, migration required `[VERIFIED]` (existing pattern). Idempotency: migration checks current version before applying; re-running after success is a no-op `[DESIGN]`.
 
 ### v9 → v10 (new states + evidence_proofs table) [DESIGN]
 
-Preconditions:
+**Preconditions:**
 1. `PRAGMA user_version == 9` `[DESIGN]`.
 2. Backup and integrity checks pass `[DESIGN]`.
+3. Run pre-migration schema inspection (FK dependencies, triggers, indexes, views) per §7 `[DESIGN]`.
 
-Operations:
+**Operations:**
 1. `BEGIN IMMEDIATE` `[DESIGN]`.
-2. Table-rebuild `position_reservations` with the complete v10 DDL below — all v9 columns retained, extended `state` CHECK covering all 13 lifecycle states, plus reservation completion fields `closed_broker_trade_date`, `closed_broker_ts`, `remaining_exposure` `[DESIGN]`:
+2. Create `position_reservations_v10` with the complete v10 DDL — all v9 columns retained, extended `state` CHECK covering all 13 lifecycle states, plus reservation completion fields `closed_broker_trade_date`, `closed_broker_ts`, `remaining_exposure` `[DESIGN]`:
 
 ```sql
 CREATE TABLE position_reservations_v10 (
@@ -671,9 +763,25 @@ CREATE TABLE position_reservations_v10 (
 );
 ```
 
-v10 DDL constraints: `slot` primary key (`CHECK(slot=1)`); `intent_id` NOT NULL UNIQUE; `asset`, `direction`, `request_fingerprint`, `broker_trade_date`, `created_broker_ts`, `expires_broker_ts` NOT NULL; `state` NOT NULL with CHECK covering all 13 states (`reserved`, `submitted`, `submission_unknown`, `partially_filled`, `open`, `rejected`, `expired`, `cancel_requested`, `cancelled`, `partially_closed`, `closed`, `reconciliation_pending`, `reconciliation_failed`); `CHECK(expires_broker_ts > created_broker_ts)`; `closed_broker_trade_date`, `closed_broker_ts`, `remaining_exposure` nullable completion fields (`remaining_exposure` NOT NULL DEFAULT 0); new broker-correlation columns nullable with implicit DEFAULT NULL. Existing `reserved`/`submitted`/`open` records remain valid under the extended CHECK.
+v10 DDL constraints: `slot` primary key (`CHECK(slot=1)`); `intent_id` NOT NULL UNIQUE; `asset`, `direction`, `request_fingerprint`, `broker_trade_date`, `created_broker_ts`, `expires_broker_ts` NOT NULL; `state` NOT NULL with CHECK covering all 13 states (`reserved`, `submitted`, `submission_unknown`, `partially_filled`, `open`, `rejected`, `expired`, `cancel_requested`, `cancelled`, `partially_closed`, `closed`, `reconciliation_pending`, `reconciliation_failed`); `CHECK(expires_broker_ts > created_broker_ts)`; `closed_broker_trade_date`, `closed_broker_ts`, `remaining_exposure` completion fields (`remaining_exposure` NOT NULL DEFAULT 0; `closed_broker_trade_date`/`closed_broker_ts` nullable); new broker-correlation columns nullable with implicit DEFAULT NULL. Existing `reserved`/`submitted`/`open` records remain valid under the extended CHECK.
 
-3. Copy **all** existing rows from `position_reservations` to `position_reservations_v10`; new columns default NULL / `remaining_exposure` defaults to 0; row-count and duplicate-aware full-row equivalence checks (above) on all carried-over columns `[DESIGN]` (complete check, not sampled spot checks).
+3. Explicit data copy — no `SELECT *`; explicit destination and source column lists; every v9 column preserved; new closure fields are not in the copy list and initialize to their documented defaults (`closed_broker_trade_date` NULL, `closed_broker_ts` NULL, `remaining_exposure` 0 via `NOT NULL DEFAULT 0`); existing rows retain their original lifecycle state; no reservation is marked `closed` during migration and no synthetic broker closure evidence is created:
+
+```sql
+INSERT INTO position_reservations_v10 (
+    slot, intent_id, asset, direction, request_fingerprint, broker_trade_date,
+    created_broker_ts, expires_broker_ts, state,
+    broker_ticket, broker_deal, broker_position, correlation_comment,
+    submission_attempted_ts, outcome_source
+)
+SELECT
+    slot, intent_id, asset, direction, request_fingerprint, broker_trade_date,
+    created_broker_ts, expires_broker_ts, state,
+    broker_ticket, broker_deal, broker_position, correlation_comment,
+    submission_attempted_ts, outcome_source
+FROM position_reservations;
+```
+
 4. Add `evidence_proofs` table (referencing `order_intents(intent_id)`, per R9-R4-F02) — complete DDL:
 
 ```sql
@@ -699,32 +807,51 @@ CREATE TABLE evidence_proofs (
 ```
 
 evidence_proofs constraints: `proof_id` PRIMARY KEY (UNIQUE); `intent_id` NOT NULL FK → `order_intents(intent_id)` (durable identity that outlives the reservation, permitting reservation deletion without FK violation); `created_ts` NOT NULL; `broker_ts`, `snapshot_hash`, `verified_at`, `verdict`, `hmac`, `consumed_at`, `consumed_by_release_id` nullable; `consumption_state` NOT NULL DEFAULT 'pending' with CHECK limited to `pending`/`consumed` (no `rolled_back` persisted state); cross-field CHECK requiring `consumed_at` and `consumed_by_release_id` to be both NULL (`pending`) or both non-NULL (`consumed`) `[DESIGN]`.
-5. Recreate indexes, triggers, and foreign keys `[DESIGN]` (definitions and verification in §7.D below).
-6. Validate foreign keys (`PRAGMA foreign_key_check`) `[DESIGN]`.
-7. Row-count and data-equivalence checks `[DESIGN]`.
-8. `PRAGMA user_version = 10` `[DESIGN]`.
-9. `COMMIT` `[DESIGN]`.
 
-Postconditions:
+5. Row-count verification: `SELECT COUNT(*)` from old and new tables must match `[DESIGN]`.
+6. Data-equivalence verification: storage-class-aware duplicate-aware grouped `EXCEPT` check (§7.A) on all carried-over v9 columns → zero rows in both directions `[DESIGN]` (complete check, not sampled spot checks).
+7. Verify no records omitted or duplicated: equivalence result zero rows plus matching row counts `[DESIGN]`.
+8. Verify dependent foreign-key relationships remain valid: `PRAGMA foreign_key_check` after the copy `[DESIGN]`.
+9. Drop old `position_reservations` `[DESIGN]`.
+10. Rename `position_reservations_v10` → `position_reservations` `[DESIGN]` — this installs the v10 schema under the application's expected table name.
+11. Recreate constraint-implied indexes (created by the v10 table DDL; verified via `PRAGMA index_list` and `sqlite_schema`) `[DESIGN]`.
+12. Recreate triggers per Case 1 / Case 2 (§7 pre-migration inspection; verified via `sqlite_schema`; any mismatch aborts) `[DESIGN]`.
+13. Verify final table definition (`PRAGMA table_info('position_reservations')`, `sqlite_schema`) `[DESIGN]`.
+14. `PRAGMA integrity_check` `[DESIGN]`.
+15. `PRAGMA foreign_key_check` `[DESIGN]`.
+16. Verify index and trigger definitions match expectations `[DESIGN]`.
+17. `PRAGMA user_version = 10` `[DESIGN]` — only after all validation checks pass.
+18. `COMMIT` `[DESIGN]` — only after all mandatory checks pass.
+19. Any failure → roll back the complete migration transaction; the database remains at the pre-migration version `[DESIGN]`.
+
+**Postconditions:**
 - Existing `reserved`/`submitted`/`open` records remain valid under extended CHECK `[DESIGN]`.
 - `evidence_proofs` table empty initially `[DESIGN]`.
 - Audit-chain continuity: `broker_audit_log` unchanged; chain continues across migration `[DESIGN]`.
+
+### New-field validation [DESIGN]
+
+**v9 rebuild:** verify newly introduced broker-correlation fields (`broker_ticket`, `broker_deal`, `broker_position`, `correlation_comment`, `submission_attempted_ts`, `outcome_source`) have the expected initial value NULL for every copied row.
+
+**v10 rebuild:** verify the initial values of `closed_broker_trade_date` (NULL), `closed_broker_ts` (NULL), and `remaining_exposure` (0) for every copied row.
+
+Do not create false closure timestamps. Do not generate synthetic broker evidence. Do not set `closed` for existing records merely because a field is introduced. Do not claim that an existing reservation is safe to release based on migration defaults.
 
 ### Migration safety [DESIGN]
 
 All operations below are proposed and `[DESIGN]`; no migration has been executed or validated against any database.
 
-- **Pre-migration validation:** backup the database file; `PRAGMA integrity_check` and `PRAGMA foreign_key_check` must pass; confirm `PRAGMA user_version` equals the expected starting version (8 for v8→v9, 9 for v9→v10); confirm no active transactions hold the database; confirm `PRAGMA foreign_keys = ON` for the connection; verify no FK references `position_reservations` as parent via `PRAGMA foreign_key_list` on every v8 table `[NOT VERIFIED]`; capture existing `position_reservations` triggers via the sqlite_schema query (§7.D) before any table drop `[NOT VERIFIED]`.
+- **Pre-migration validation:** backup the database file; `PRAGMA integrity_check` and `PRAGMA foreign_key_check` must pass; confirm `PRAGMA user_version` equals the expected starting version (8 for v8→v9, 9 for v9→v10); confirm no active transactions hold the database; confirm `PRAGMA foreign_keys = ON` for the connection; verify no FK references `position_reservations` as parent via `PRAGMA foreign_key_list` on every v8 table `[NOT VERIFIED]`; capture existing `position_reservations` triggers via the `sqlite_schema` query (§7) before any table drop `[NOT VERIFIED]`.
 - **Transaction boundaries:** every migration step for a version bump runs inside a single `BEGIN IMMEDIATE` transaction (existing `_run_migrations()` pattern `[VERIFIED]`, this specific invocation `[DESIGN]`); `PRAGMA user_version` bump and `COMMIT` are part of the same transaction.
 - **Foreign-key enforcement and validation:** foreign keys are `ON` for the connection; `PRAGMA foreign_key_check` runs after the rebuild and before the version bump; any FK violation aborts the migration.
-- **Data-copy procedure:** `INSERT INTO <new_table> SELECT * FROM <old_table>` copies all existing rows; new columns default NULL (`remaining_exposure` defaults to 0 in v10).
-- **Full row-equivalence verification:** row counts must match; the two-direction grouped multiplicity `EXCEPT` check (§7.A) must return zero rows on all carried-over columns — complete check, never sampled spot checks.
-- **Index and trigger recreation:** constraint-implied indexes are created by the table DDL; captured triggers are re-executed verbatim after the rename (§7.D); post-migration definitions are verified by re-running the sqlite_schema queries and requiring exact text match.
+- **Data-copy procedure:** explicit `INSERT INTO ... SELECT ...` with explicit destination and source column lists (§7 v8→v9 step 3 and v9→v10 step 3); no `SELECT *`; new columns initialize to their documented defaults (`remaining_exposure` defaults to 0 in v10).
+- **Full row-equivalence verification:** row counts must match; the two-direction storage-class-aware grouped `EXCEPT` check (§7.A) must return zero rows on all carried-over columns — complete check, never sampled spot checks.
+- **Index and trigger recreation:** constraint-implied indexes are created by the table DDL; captured triggers are re-executed (corrected if the old table reference is stale) after the rename (§7 Case 1 / Case 2); post-migration definitions are verified by re-running the `sqlite_schema` queries and requiring exact text match.
 - **Post-migration integrity checks:** `PRAGMA integrity_check`, `PRAGMA foreign_key_check`, `PRAGMA user_version == <new version>`, and `PRAGMA index_list` verification must all pass before `COMMIT`.
 - **Rollback behavior:** any failure (validation mismatch, copy error, equivalence check non-empty, FK violation, integrity check failure, index/trigger definition mismatch, lock acquisition failure) rolls back the complete transaction — DDL, data copy, and version bump — leaving the database at the pre-migration version.
-- **Abort conditions:** the migration aborts (and rolls back) if any precondition fails, any equivalence or integrity check returns a mismatch, `PRAGMA foreign_key_check` reports violations, or any post-migration verification fails.
+- **Abort conditions:** the migration aborts (and rolls back) if any precondition fails, any equivalence or integrity check returns a mismatch, `PRAGMA foreign_key_check` reports violations, any post-migration verification fails, or any dependency/trigger/index cannot be accounted for.
 - **Interrupted-migration recovery:** on next startup, `PRAGMA user_version != expected` → fail closed, migration required `[VERIFIED]` (existing pattern).
-- **Idempotency:** migration checks the current version before applying; re-running after success is a no-op `[DESIGN]`.
+- **Idempotency:** migration checks current version before applying; re-running after success is a no-op `[DESIGN]`.
 - **No execution:** no migration DDL, data copy, or version bump has been executed against any database; all v9/v10 operations remain `[DESIGN]`.
 
 ### Compatibility with existing application versions
@@ -736,7 +863,7 @@ All operations below are proposed and `[DESIGN]`; no migration has been executed
 ### Verified vs proposed distinction
 
 - `[VERIFIED]`: database path `~/apex-1m/state/apex-1m.db`; `SCHEMA_VERSION = 8`; `PRAGMA user_version` sole version; existing `BEGIN IMMEDIATE` per version bump pattern; rollback on failure; `position_reservations` v5 DDL; no `evidence_proofs` table at v8; `order_intents.intent_id` is PRIMARY KEY.
-- `[DESIGN]`: all proposed DDL for v9/v10; `evidence_proofs` table definition; FK referencing `order_intents`; all migration operations beyond version bump; trigger recreation; column additions to dependent tables; duplicate-aware equivalence checks using `NOT EXISTS`/`LEFT JOIN` instead of `EXCEPT ALL`.
+- `[DESIGN]`: all proposed DDL for v9/v10; `evidence_proofs` table definition; FK referencing `order_intents`; all migration operations beyond version bump; trigger recreation; column additions to dependent tables; duplicate-aware storage-class-aware grouped `EXCEPT` equivalence checks (`EXCEPT ALL` unsupported and unused).
 - `[NOT VERIFIED]`: no FK references `position_reservations` as parent; no `position_reservations` triggers at v8; column existence on `order_intents`, `processed_deals`, `logical_trade_outcomes`.
 
 Where exact source definitions are unavailable, they are marked `[NOT VERIFIED]` and the required verification is: inspect `PRAGMA table_info`, `PRAGMA index_list`, `sqlite_schema` triggers, `PRAGMA foreign_key_list` for every v8 table before executing. Do not execute any migration.
@@ -1101,7 +1228,8 @@ Clearly identified blocked items: all of the above. This documentation does not 
 **Repository:** `AkshayBorale/Apex_1_trading_bot`
 **Starting commit SHA:** `ac9c1aa1f68b86d1a3790718769bdc96f037f0d2` (Revision 4)
 **Revision 5 predecessor commit SHA:** `24c6bc968e216f4c5ba094157d0120236fb142d9`
-**Revision 6 final commit SHA:** not recorded here — a document cannot reliably contain its own final commit SHA as ordinary committed content, because adding it changes the file and therefore changes the commit hash. The final Revision 6 SHA is recorded in the external handover/release record after this commit is created and pushed to `origin/feature/xm-demo-feasibility-audit` (see the Revision 6 handover).
+**Revision 6 predecessor commit SHA:** `448f68acbff2caaa4883b8f9f26363c830ce8c71`
+**Revision 7 final commit SHA:** not recorded here — a document cannot reliably contain its own final commit SHA as ordinary committed content, because adding it changes the file and therefore changes the commit hash. The final Revision 7 SHA is recorded in the external handover/release record after this commit is created and pushed to `origin/feature/xm-demo-feasibility-audit` (see the Revision 7 handover).
 **Report-only change:** Yes.
 **Source code, tests, configuration, dependencies, infrastructure:** Untouched. No application source code modified, no tests added or modified, no broker or live-execution capability introduced, no database migration executed.
 
