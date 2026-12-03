@@ -441,12 +441,12 @@ class TestSymbolValidator:
         ("BTCUSD", "BTC", 1), ("ETHUSD", "ETH", 1)])
     def test_broker_metadata_cannot_be_mixed_between_assets(self, asset, base, contract):
         from app.risk_engine import evaluate_risk_proposal
-        from app.db import init_db, update_daily_equity_only
+        from app.db import init_db, TEST_ONLY_SYNTHETIC_DATE_AUTHORITY, update_daily_equity_only
         import tempfile
         with tempfile.TemporaryDirectory() as td:
             path = os.path.join(td, "risk.db")
             init_db(path)
-            update_daily_equity_only("2026-11-24", 10000, 0, False, "", path, 10000, 10000)
+            update_daily_equity_only("2026-11-24", 10000, 0, False, "", path, 10000, 10000, date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY)
             metadata = dict(symbol="BrokerSuffix", base_currency=base, contract_size=contract,
                 tick_size=.01, tick_value=1, point=.01, volume_min=.01, volume_step=.01,
                 volume_max=100, stops_level=0, trade_mode="FULL", currency_profit="USD")
@@ -911,7 +911,7 @@ class TestIntegration:
             )
 
             # Ensure broker date state exists
-            from app.db import update_daily_equity_only
+            from app.db import TEST_ONLY_SYNTHETIC_DATE_AUTHORITY, update_daily_equity_only
             update_daily_equity_only(
                 broker_date="2026-11-24",
                 current_equity=10000.0,
@@ -920,8 +920,7 @@ class TestIntegration:
                 reason="",
                 db_path=db,
                 account_day_start_equity=10000.0,
-                apex_day_start_equity=10000.0
-            )
+                apex_day_start_equity=10000.0, date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY)
 
             decision = evaluate_risk_proposal(
                 proposal=proposal,
@@ -1190,7 +1189,7 @@ class TestMandatoryCoverage:
         """Fix C: Drawdown enforced on BOTH account-wide equity AND APEX-isolated net PnL."""
         from app.risk_engine import evaluate_risk_proposal
         from app.models import TradeProposal, ApexPosition
-        from app.db import update_daily_equity_only
+        from app.db import TEST_ONLY_SYNTHETIC_DATE_AUTHORITY, update_daily_equity_only
         import time
 
         # Initialize daily state
@@ -1202,8 +1201,7 @@ class TestMandatoryCoverage:
             reason="",
             db_path=db,
             account_day_start_equity=10000.0,
-            apex_day_start_equity=10000.0
-        )
+            apex_day_start_equity=10000.0, date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY)
 
         # Create proposal
         proposal = TradeProposal(
@@ -1270,7 +1268,7 @@ class TestMandatoryCoverage:
         """Fix C: APEX-isolated DD enforced even if account equity is fine."""
         from app.risk_engine import evaluate_risk_proposal
         from app.models import TradeProposal
-        from app.db import update_daily_equity_only
+        from app.db import TEST_ONLY_SYNTHETIC_DATE_AUTHORITY, update_daily_equity_only
         import time
 
         # Initialize daily state
@@ -1282,8 +1280,7 @@ class TestMandatoryCoverage:
             reason="",
             db_path=db,
             account_day_start_equity=10000.0,
-            apex_day_start_equity=10000.0
-        )
+            apex_day_start_equity=10000.0, date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY)
 
         proposal = TradeProposal(
             asset="XAUUSD",
@@ -1345,7 +1342,7 @@ class TestMandatoryCoverage:
 
     def test_fix_c_drawdown_lock_persists_no_auto_unlock(self, db):
         """Fix C: Drawdown lock persists across restarts and never auto-unlocks."""
-        from app.db import ApexDB, get_daily_risk_state, update_daily_equity_only
+        from app.db import ApexDB, get_daily_risk_state, TEST_ONLY_SYNTHETIC_DATE_AUTHORITY, update_daily_equity_only
         import time
 
         # Set up locked state
@@ -1357,8 +1354,7 @@ class TestMandatoryCoverage:
             reason="P0: account-wide daily drawdown lock >= 2.0%",
             db_path=db,
             account_day_start_equity=10000.0,
-            apex_day_start_equity=10000.0,
-        )
+            apex_day_start_equity=10000.0, date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY)
 
         # Verify locked
         with ApexDB(db) as conn:
@@ -1529,7 +1525,7 @@ class TestMandatoryCoverage:
         """Fix G: On hedging accounts, max 1 APEX position across all instruments."""
         from app.risk_engine import evaluate_risk_proposal
         from app.models import TradeProposal, ApexPosition
-        from app.db import update_daily_equity_only
+        from app.db import TEST_ONLY_SYNTHETIC_DATE_AUTHORITY, update_daily_equity_only
         import time
 
         # Initialize daily state
@@ -1541,8 +1537,7 @@ class TestMandatoryCoverage:
             reason="",
             db_path=db,
             account_day_start_equity=10000.0,
-            apex_day_start_equity=10000.0
-        )
+            apex_day_start_equity=10000.0, date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY)
 
         proposal = TradeProposal(
             asset="XAUUSD",
@@ -1619,7 +1614,7 @@ class TestMandatoryCoverage:
         """Fix G: On RETAIL_NETTING, reject if foreign position exists on target symbol."""
         from app.risk_engine import evaluate_risk_proposal
         from app.models import TradeProposal, ForeignPosition
-        from app.db import update_daily_equity_only
+        from app.db import TEST_ONLY_SYNTHETIC_DATE_AUTHORITY, update_daily_equity_only
         import time
 
         # Initialize daily state
@@ -1631,8 +1626,7 @@ class TestMandatoryCoverage:
             reason="",
             db_path=db,
             account_day_start_equity=10000.0,
-            apex_day_start_equity=10000.0
-        )
+            apex_day_start_equity=10000.0, date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY)
 
         proposal = TradeProposal(
             asset="XAUUSD",

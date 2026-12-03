@@ -6,7 +6,8 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 
 from app.config import ExecutionMode, get_execution_mode
-from app.db import (ApexDB, init_db, update_daily_risk_state, update_daily_equity_only,
+from app.db import (ApexDB, init_db, TEST_ONLY_SYNTHETIC_DATE_AUTHORITY,
+                    update_daily_risk_state, update_daily_equity_only,
                     record_executed_trade, record_closed_trade_outcome, get_daily_risk_state,
                     release_unsubmitted_reservation, reserve_apex_position,
                     transition_position_reservation, log_audit_event, verify_audit_log,
@@ -32,7 +33,10 @@ def props(**overrides):
 
 def init_day(path, date="2026-11-24"):
     init_db(str(path))
-    update_daily_equity_only(date, 10000, 0, False, "", str(path), 10000, 10000)
+    update_daily_equity_only(
+        date, 10000, 0, False, "", str(path), 10000, 10000,
+        date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY,
+    )
 
 
 def valid_args(path, **overrides):
@@ -127,7 +131,8 @@ def test_broker_date_rollover_resets_daily_counters_only_on_explicit_date(tmp_pa
     init_day(path)
     record_executed_trade("2026-11-24", "e1", "t1", str(path))
     record_closed_trade_outcome("2026-11-24", "d1", "t1", -1, 1000, True, str(path))
-    update_daily_equity_only("2026-11-25", 9900, 0, False, "", str(path), 9900, 9900)
+    update_daily_equity_only("2026-11-25", 9900, 0, False, "", str(path), 9900, 9900,
+                             date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY)
     with ApexDB(str(path)) as conn:
         state = get_daily_risk_state(conn, "2026-11-25")
     assert state["trades_today"] == 0
@@ -143,7 +148,8 @@ def test_loss_streak_and_cooldown_survive_broker_day_rollover(tmp_path):
         result = record_closed_trade_outcome("2026-11-24", f"d{i}", f"t{i}", -1,
                                              2000 + i, True, str(path))
     until = result["state"]["cooldown_until_broker_ts"]
-    update_daily_equity_only("2026-11-25", 10000, 0, False, "", str(path), 10000, 10000)
+    update_daily_equity_only("2026-11-25", 10000, 0, False, "", str(path), 10000, 10000,
+                             date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY)
     with ApexDB(str(path)) as conn:
         state = get_daily_risk_state(conn, "2026-11-25")
     assert state["loss_streak"] == 3
@@ -163,7 +169,10 @@ def test_broker_date_rollback_and_malformed_date_fail_without_resetting_lock(tmp
         before = dict(conn.execute("SELECT * FROM daily_risk_state WHERE id=1").fetchone())
     for bad_date in ("2026-11-23", "2026-11-24x", True, None):
         with pytest.raises(ValueError):
-            update_daily_equity_only(bad_date, 10000, 0, False, "", str(path), 10000, 10000)
+            update_daily_equity_only(
+                bad_date, 10000, 0, False, "", str(path), 10000, 10000,
+                date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY,
+            )
     with ApexDB(str(path)) as conn:
         after = dict(conn.execute("SELECT * FROM daily_risk_state WHERE id=1").fetchone())
     assert after == before
@@ -310,7 +319,8 @@ def test_orphan_close_deals_are_rejected_and_overnight_closes_book_on_close_date
     with pytest.raises(RuntimeError, match="does not match a recorded executed logical trade"):
         record_closed_trade_outcome("2026-11-24", "orphan-deal", "unknown-trade", -5, 1000, True, str(path))
     record_executed_trade("2026-11-24", "valid-exec", "valid-trade", str(path))
-    update_daily_equity_only("2026-11-25", 10000, 0, False, "", str(path), 10000, 10000)
+    update_daily_equity_only("2026-11-25", 10000, 0, False, "", str(path), 10000, 10000,
+                             date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY)
     # A position opened on the prior broker date is still closable on the current one;
     # the realized loss is booked to the closing (current) broker date only.
     closed = record_closed_trade_outcome("2026-11-25", "overnight-close", "valid-trade", -5, 1000, True, str(path))
@@ -499,7 +509,8 @@ def test_sqlite_numeric_input_boundaries_reject_bool(tmp_path):
         values[field] = True
         with pytest.raises(ValueError):
             update_daily_equity_only("2026-11-25", 10000, 0, False, "", str(path),
-                values["account_day_start_equity"], values["apex_day_start_equity"])
+                values["account_day_start_equity"], values["apex_day_start_equity"],
+                date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY)
     with ApexDB(str(path)) as conn:
         for field in ("volume", "sl", "tp", "entry_price"):
             values = dict(volume=.01, sl=1990, tp=2020, entry_price=2000)

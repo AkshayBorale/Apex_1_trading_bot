@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 import app.config as config
-from app.db import ApexDB, init_db, log_audit_event, update_daily_equity_only
+from app.db import ApexDB, init_db, TEST_ONLY_SYNTHETIC_DATE_AUTHORITY, log_audit_event, update_daily_equity_only
 from app.simulation.engine import TradeSimulationEngine
 from app.simulation.enums import ApprovalOrigin
 from app.simulation.models import CostSchedule
@@ -30,7 +30,8 @@ def foundation_db(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "_get_hmac_key_path", lambda: tmp_path / "audit.key")
     path = str(tmp_path / "foundation.db")
     init_db(path)
-    update_daily_equity_only("2026-01-06", 10000, 0, False, "", path, 10000, 10000)
+    update_daily_equity_only("2026-01-06", 10000, 0, False, "", path, 10000, 10000,
+                            date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY)
     with ApexDB(path) as conn:
         log_audit_event(conn, "RISK_APPROVED", "XAUUSD", None, "SUCCESS",
                         "pre-existing operational row", intent_id="SIG_OPERATIONAL")

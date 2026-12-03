@@ -14,6 +14,7 @@ from .config import (sign_payload, verify_hmac, _canonical_payload,
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional, List, Dict, Any, ContextManager, Iterable
+from dataclasses import dataclass
 
 
 def _finite_number(value: Any) -> bool:
@@ -23,6 +24,58 @@ def _finite_number(value: Any) -> bool:
         return math.isfinite(value)
     except (TypeError, ValueError, OverflowError):
         return False
+
+
+@dataclass(frozen=True)
+class BrokerDateAuthority:
+    """Typed authority for a broker trading-date transition.
+
+    trust_origin identifies where the authority comes from:
+    - "test_only_synthetic": explicit SHADOW_SIM research-only synthetic authority.
+      Never accepted as proof of broker origin; production paths never supply it.
+    - "broker_timestamp": authenticated broker timestamp (B-17). Not yet available;
+      any supplied broker_timestamp authority fails closed until B-17 is resolved.
+    """
+    trust_origin: str
+    broker_id: str
+    server_id: str
+    account_id: str
+    reference: str
+
+
+TEST_ONLY_SYNTHETIC_DATE_AUTHORITY = BrokerDateAuthority(
+    trust_origin="test_only_synthetic",
+    broker_id="TEST",
+    server_id="TEST",
+    account_id="TEST",
+    reference="synthetic-test-authority",
+)
+
+
+def _require_date_authority(authority: BrokerDateAuthority) -> None:
+    """Require a recognized date authority before any trading-date transition.
+
+    Fails closed: no authority, or any origin other than the explicitly
+    test-only synthetic authority, is rejected. B-17 (production broker-date
+    authenticity) remains unresolved, so broker_timestamp authority cannot be
+    verified and is not accepted.
+    """
+    if authority is None:
+        raise ValueError(
+            "no trusted broker-date authority for date transition; "
+            "B-17 broker-date authenticity is unresolved"
+        )
+    if not isinstance(authority, BrokerDateAuthority):
+        raise ValueError(
+            "date authority must be a BrokerDateAuthority; caller-controlled "
+            "strings and references are not accepted as proof of broker origin"
+        )
+    if authority.trust_origin != "test_only_synthetic":
+        raise ValueError(
+            f"untrusted broker-date authority origin "
+            f"{authority.trust_origin!r}; B-17 broker-date authenticity is "
+            f"unresolved"
+        )
 
 
 # ── DB Path & WAL Setup ────────────────────────────────────────────────────
@@ -717,15 +770,14 @@ def get_daily_risk_state(conn: sqlite3.Connection, broker_trade_date: str):
     return dict(row) if row else None
 
 def _validate_rollover_gap(current_date: str, broker_date: str, authorization: Optional[str]) -> None:
-    """A forward rollover may skip weekend days only; any weekday gap needs explicit authorization."""
-    from datetime import date, timedelta
-    # rollover_authorization is caller-controlled and is never proof of broker origin.
-    # It is recorded for audit only and never bypasses gap validation. Because this
-    # repository does not establish a trusted broker-date authority (B-17 unresolved),
-    # a weekday gap cannot be validated and fails closed.
-    if authorization is not None:
-        if not isinstance(authorization, str) or len(authorization) > 200:
-            raise ValueError("rollover_authorization must be a string of at most 200 characters")
+    """Forward rollover validation.
+
+    Calendar-gap heuristics (weekend allowed, weekday-gap rejected) are removed:
+    they were a substitute for authentication, not authentication itself. Date
+    authority is established upstream by _require_date_authority; this function
+    only enforces forward progression and the forward-window limit.
+    """
+    from datetime import date
     current = date.fromisoformat(current_date)
     target = date.fromisoformat(broker_date)
     gap = (target - current).days
@@ -733,10 +785,6 @@ def _validate_rollover_gap(current_date: str, broker_date: str, authorization: O
         raise ValueError("broker_trade_date rollover must advance the broker calendar date")
     if gap > MAX_FORWARD_DATE_SKIP_DAYS:
         raise ValueError("broker_trade_date advance exceeds the permitted rollover window")
-    for offset in range(1, gap):
-        if (current + timedelta(days=offset)).weekday() < 5:
-            raise ValueError("broker_trade_date advance skips a trading weekday; "
-                             "trusted broker-date authority required (B-17 unresolved)")
 
 
 def _archive_daily_state(conn: sqlite3.Connection, row: sqlite3.Row, rollover_to: str,
@@ -757,11 +805,13 @@ def update_daily_equity_only(broker_date: str, current_equity: float, apex_float
                              locked: bool, reason: str, db_path: str = None,
                              account_day_start_equity: float = None,
                              apex_day_start_equity: float = None,
-                             rollover_authorization: str = None) -> None:
+                             date_authority: BrokerDateAuthority = None) -> None:
     """Update equity/floating/lock fields only; explicit broker-date rollover initializes a new day.
 
-    A rollover may skip weekend days only. Any weekday gap requires an explicit
-    rollover_authorization reference, and every rollover archives the outgoing day.
+    Any trading-date transition (first initialization or rollover) requires a
+    BrokerDateAuthority. Without verified date authority (B-17 unresolved), the
+    transition is rejected and the prior state is unchanged. The rollover_authorization
+    string is no longer accepted as proof of broker origin.
     Day-start denominators must stay plausible against observed account equity so a
     caller cannot inflate the drawdown denominator.
     """
@@ -792,17 +842,18 @@ def update_daily_equity_only(broker_date: str, current_equity: float, apex_float
                 raise ValueError("APEX day-start equity cannot exceed account day-start equity")
             if abs(account_start - float(current_equity)) > float(current_equity) * MAX_DAY_START_EQUITY_DEVIATION_RATIO:
                 raise ValueError("account day-start equity is inconsistent with observed account equity")
+            _require_date_authority(date_authority)
             streak = 0
             cooldown = 0.0
             carry_locked = False
             carry_lock_reason = ""
             if row is not None and current_date not in (None, "UNINITIALIZED"):
-                _validate_rollover_gap(current_date, broker_date, rollover_authorization)
+                _validate_rollover_gap(current_date, broker_date, None)
                 previous_apex = float(row["apex_day_start_equity"])
                 if (previous_apex > 0 and abs(apex_start - previous_apex) >
                         previous_apex * MAX_DAY_START_EQUITY_DEVIATION_RATIO):
                     raise ValueError("APEX day-start equity changed beyond the permitted rollover deviation")
-                _archive_daily_state(conn, row, broker_date, rollover_authorization)
+                _archive_daily_state(conn, row, broker_date, date_authority.reference)
                 streak = int(row["loss_streak"])
                 cooldown = float(row["cooldown_until_broker_ts"])
                 carry_locked = bool(row["locked"])
