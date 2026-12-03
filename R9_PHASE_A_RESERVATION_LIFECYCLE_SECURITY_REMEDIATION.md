@@ -1,4 +1,4 @@
-# APEX-1M — R9 Phase A Revision 8: Independent Review Corrections
+# APEX-1M — R9 Phase A Revision 9: NULL Exposure Semantics Correction
 
 **File:** `R9_PHASE_A_RESERVATION_LIFECYCLE_SECURITY_REMEDIATION.md`
 **Repository:** `AkshayBorale/Apex_1_trading_bot`
@@ -7,7 +7,7 @@
 **Revision 5 predecessor commit:** `24c6bc968e216f4c5ba094157d0120236fb142d9`
 **Revision 6 predecessor commit:** `448f68acbff2caaa4883b8f9f26363c830ce8c71`
 **Revision 7 predecessor commit:** `d4cd889b17bb90f824d0899cbefa371cc71a7a5c`
-**Revision 8 final commit SHA:** not recorded here — a document cannot reliably contain its own final commit SHA as ordinary committed content — adding it changes the file, which changes the commit hash. The final Revision 8 SHA is supplied externally after this commit is pushed to `origin/feature/xm-demo-feasibility-audit` (see §18).
+**Revision 8 final commit SHA:** `d525ff3e906864250655afa9d4612684e960917c` — Revision 8 is the immediate predecessor of Revision 9; its final commit SHA is recorded here as verified provenance (see §18).
 **Status:** Report-only. No source modified, no tests added/modified, no migrations executed, no broker connection. SHADOW_SIM only, Magic 1001 protected, G1 BLOCKED, Phase 2.3 NOT AUTHORIZED, Phase B NOT AUTHORIZED, DEMO NOT AUTHORIZED.
 
 ---
@@ -24,7 +24,8 @@
 | 6.0 | Superseded | R9 Phase A Revision 6; corrects independent-review findings R9-R4-F01 through R9-R4-F05 of Revision 5; lifecycle transition count corrected to 31 actual state transitions; proof consumption made durably auditable with consumed_at and atomic guarded release; SQLite EXCEPT ALL replaced with compatible equivalence checks; all blocker references version-qualified (R4.1-*, R4.3-*); exact commit provenance recorded for Revision 4 (ac9c1aa1) and Revision 5 predecessor (24c6bc968e216f4c5ba094157d0120236fb142d9) | Principal Software Architect |
 | 7.0 | Superseded | R9 Phase A Revision 7; corrects the independent Revision 6 review findings R9-R4-F01 and R9-R4-F03: transition-table terminal reservation-lifecycle column corrected for all rejected/expired/cancelled entries (§5); v8→v9 and v9→v10 migrations rewritten as complete replacement sequences with explicit column-mapped copy SQL (no `SELECT *`), drop-and-rename to install each schema under `position_reservations`, storage-class-aware (`typeof`) duplicate-aware equivalence in both directions, pre-migration FK/trigger/index/view inspection with fail-closed abort, trigger Case 1 / Case 2 handling, new-field default validation, and commit only after all integrity checks (§7); Revision 6 F02/F04/F05 corrections preserved without regression | Principal Software Architect |
 
-| 8.0 | This revision | R9 Phase A Revision 8; corrects independent-review findings R7-F01 and R7-F02 of Revision 7: `remaining_exposure` made nullable with `CHECK(remaining_exposure IS NULL OR remaining_exposure >= 0)` — `NULL` means exposure not authoritatively established, numeric zero means affirmatively established zero exposure, positive values represent measured residual exposure, negative values prohibited, `NULL` never authorizes release, and no synthetic broker closure evidence is introduced; v9→v10 migration copy preserves `NULL` for `remaining_exposure` on all existing rows unless an authoritative source establishes a value, with explicit post-copy null validation (§7); R7-F02 corrects opening revision identity metadata to Revision 8 with Revision 7 as predecessor (§1, §18); all Revision 7 F01–F05 accepted corrections preserved without regression (§1). | Principal Software Architect |
+|| 8.0 | Superseded | R9 Phase A Revision 8; committed as d525ff3e906864250655afa9d4612684e960917c; corrects independent-review findings R7-F01 and R7-F02 of Revision 7: `remaining_exposure` made nullable with `CHECK(remaining_exposure IS NULL OR remaining_exposure >= 0)` — `NULL` means exposure not authoritatively established, numeric zero means affirmatively established zero exposure, positive values represent measured residual exposure, negative values prohibited, `NULL` never authorizes release, and no synthetic broker closure evidence is introduced; v9→v10 migration copy preserves `NULL` for `remaining_exposure` on all existing rows unless an authoritative source establishes a value, with explicit post-copy null validation (§7); R7-F02 corrects opening revision identity metadata to Revision 8 with Revision 7 as predecessor (§1, §18); all Revision 7 F01–F05 accepted corrections preserved without revision (§1). | Principal Software Architect ||
+|| 9.0 | This revision | R9 Phase A Revision 9; corrects independent-review finding R8-F01 of Revision 8: NULL exposure semantics completed in §7 — NULL must never be coerced to zero (`COALESCE(..., 0)`, `IFNULL(..., 0)`, `NVL(..., 0)`, and equivalent fallback expressions or application-level substitutions prohibited), NULL comparison results never resolve to successful zero-exposure decisions, risk calculations fail closed when `remaining_exposure` is NULL, NULL never authorizes transition to `closed`, reservation release, or deletion, and numeric zero may be established only by a successful authoritative reconciliation satisfying complete order, position, and deal observations, partial-fill and partial-close accounting, netting/hedging attribution, freshness and anti-replay checks, and broker-origin trust and evidence requirements; all Revision 8 accepted corrections preserved without revision (§1, §7, §18). | Principal Software Architect ||
 
 ## R9-R4-F01 through R9-R4-F05 Correction Matrix
 
@@ -36,15 +37,18 @@
 | R9-R4-F04 | Blocker reference version qualification | §3 §7 §14 and throughout (§5, §6, §8, §10, §12, §16) |
 | R9-R4-F05 | Exact commit provenance | §1 Revision History, §18 Final Authorization and Project Status |
 | R7-F01 | remaining_exposure migration semantics (nullable, CHECK non-negative, NULL means unverified) | §7 SQLite v8-to-v9-to-v10 Migration Design |
-| R7-F02 | Revision identity metadata corrected to Revision 8 | §1 Executive Summary, §18 Final Authorization and Project Status |
+|| R7-F02 | Revision identity metadata corrected to Revision 8 | §1 Executive Summary, §18 Final Authorization and Project Status ||
+|| R8-F01 | NULL exposure semantics incomplete | §7 Exposure field meaning and authority — mandatory semantics A–E: no NULL-to-zero coercion (COALESCE/IFNULL/NVL and equivalents prohibited), NULL comparison semantics, fail-closed risk calculation, closure/release semantics, authoritative zero establishment ||
 
 ---
 
 ## 1. Executive Summary and Revised Verdict Status
 
-**Verdict:** NOT ACCEPTED → REVISION REQUIRED → REVISED (Revision 8). This document is the revised R9 Phase A report. It remains an architecture and security investigation only. No implementation has been performed. No source code, test, configuration, or dependency has been modified.
+**Verdict:** NOT ACCEPTED → REVISION REQUIRED → REVISED (Revision 8) → REVISED (Revision 9). This document is the revised R9 Phase A report (Revision 9). It remains an architecture and security investigation only. No implementation has been performed. No source code, test, configuration, or dependency has been modified.
 
-Revision 7 was independently reviewed and returned findings R7-F01 and R7-F02 requiring correction; F01, F02, F03, F04, and F05 were accepted in Revision 7 and are preserved in this Revision 8 without regression:
+Revision 7 was independently reviewed and returned findings R7-F01 and R7-F02 requiring correction; F01, F02, F03, F04, and F05 were accepted in Revision 7 and are preserved in this Revision 9 without revision, along with all accepted Revision 8 corrections. The remaining independent-review finding from Revision 8, R8-F01 (NULL exposure semantics incomplete), is corrected in §7:
+
+- **R8-F01** NULL exposure semantics — §7 now explicitly prohibits coercing NULL `remaining_exposure` to zero (no `COALESCE(remaining_exposure, 0)`, `IFNULL(remaining_exposure, 0)`, `NVL(remaining_exposure, 0)`, or equivalent fallback expressions or application-level substitutions), defines NULL comparison semantics (NULL = unknown exposure, never resolvable to a successful zero-exposure decision), mandates fail-closed risk calculation when `remaining_exposure` is NULL, prohibits NULL from authorizing transition to `closed`, reservation release, or deletion, and establishes that numeric zero may be established only by a successful authoritative reconciliation meeting all existing evidence requirements (complete order, position, and deal observations; partial-fill and partial-close accounting; netting/hedging attribution; freshness and anti-replay checks; broker-origin trust and evidence).
 
 - **R9-R4-F01** Lifecycle semantics — terminal-state contradictions corrected: the transition-table "Terminal reservation-lifecycle?" column for all transitions entering `rejected`, `expired`, and `cancelled` is now `No` (broker-order terminality remains `Yes`); `closed` remains the only terminal reservation-lifecycle state; the state-definition table, transition table, Mermaid diagram, exposure semantics, reservation retention/deletion separation, and `open → closed` two-case failure handling remain consistent (§5); 31 actual transitions preserved.
 - **R9-R4-F02** Atomic single-use proof consumption — accepted in Revision 6 and preserved without revision: `evidence_proofs.intent_id REFERENCES order_intents(intent_id)`, no `rolled_back` state, pending/consumed consistency CHECK, complete guarded UPDATE with `consumption_state = 'pending' AND consumed_at IS NULL`, exactly-one affected-row requirements, atomic rollback, `BEGIN IMMEDIATE` serialization, replay rejection (§6).
@@ -848,13 +852,56 @@ Do not create false closure timestamps. Do not generate synthetic broker evidenc
 
 The `remaining_exposure` field is a stored exposure measurement, not proof that a broker position exists or does not exist. Its unit and interpretation must be explicitly tied to the broker's authoritative volume representation before implementation.
 
+**Field value definitions:**
+- `NULL` — exposure not authoritatively established. The exposure state is unknown; no reconciliation has confirmed presence or absence of exposure.
+- Numeric zero — authoritative reconciliation has established that no remaining exposure exists. Zero is an established fact, never a default.
+- Positive value — measured residual exposure remaining after reconciled fills, partial closes, and netting/hedging attribution.
+- Negative values — prohibited by the `CHECK(remaining_exposure IS NULL OR remaining_exposure >= 0)` constraint (v10 DDL, §7).
+- The field is a stored measurement, not proof of broker-side finality.
+- Canonical unit, attribution, and authoritative source remain blocked until established.
+
+**A. NULL must never be coerced to zero.**
+The following are prohibited. These examples are illustrative, not an exhaustive list:
+- `COALESCE(remaining_exposure, 0)`, `IFNULL(remaining_exposure, 0)`, `NVL(remaining_exposure, 0)`, or any equivalent SQL fallback expression.
+- Application-level substitutions that replace NULL with 0 before comparison, calculation, serialization, or deserialization.
+- Default values, casts, compatibility adapters, or type conversions that convert NULL into numeric zero.
+- Any comparison or branch that interprets NULL as affirmative evidence of zero exposure.
+
+**B. Comparison semantics when `remaining_exposure` is NULL.**
+- The exposure amount is unknown.
+- Comparisons requiring a known numeric exposure must not resolve to zero.
+- A NULL comparison result must not be converted into a successful zero-exposure decision.
+- Unknown exposure must remain distinguishable from confirmed zero exposure throughout the lifecycle; any branch that cannot distinguish NULL from zero is prohibited.
+
+**C. Risk calculation semantics when `remaining_exposure` is NULL.**
+- Any risk calculation that requires an authoritative remaining-exposure value must fail closed.
+- Do not calculate risk as though NULL were zero.
+- Do not reduce reserved risk or available capacity based on an unknown exposure value.
+- Do not permit new exposure merely because the stored field is NULL.
+- Preserve the reservation and block any decision that requires a known exposure value.
+- Do not invent a substitute volume, conversion factor, broker API, or inferred measurement to replace the missing value.
+
+**D. Closure and release semantics when `remaining_exposure` is NULL.**
+- NULL never authorizes transition to `closed`.
+- NULL never authorizes reservation release or deletion.
+- NULL never proves that a broker position is absent.
+- Numeric zero is acceptable only after the required authoritative reconciliation (see E).
+- Positive residual exposure prevents final closure.
+- Missing, incomplete, stale, contradictory, or unattributable evidence remains fail-closed.
+
+**E. Authoritative zero establishment.**
+Only a successful authoritative reconciliation may establish numeric zero for `remaining_exposure`. That reconciliation must satisfy all existing requirements:
+- Complete order observations.
+- Complete position observations.
+- Complete deal observations.
+- Partial-fill and partial-close accounting.
+- Netting/hedging attribution.
+- Freshness and anti-replay checks.
+- Broker-origin trust and evidence requirements.
+
+No existing evidence requirement is weakened or replaced. If the authoritative source, unit, attribution, or trust root remains unavailable, the value remains `NULL` and the capability remains `[BLOCKED]`.
+
 Deal aggregation, partial fills, partial closes, netting, hedging, and attribution ambiguity remain subject to the existing evidence and reconciliation requirements (§8, §9).
-
-If the canonical unit, attribution, or source cannot be established, the value remains `NULL` and the system fails closed — this dependency is `[BLOCKED]` pending an authoritative broker volume representation.
-
-- A `NULL` value must never authorize reservation release.
-- A value of zero is valid only after the required authoritative reconciliation establishes no remaining exposure.
-- A positive value represents residual exposure and prevents final closure.
 
 Do not invent an XM API, broker volume conversion, signing contract, or broker-origin trust mechanism.
 
@@ -1251,7 +1298,8 @@ Clearly identified blocked items: all of the above. This documentation does not 
 **Revision 5 predecessor commit SHA:** `24c6bc968e216f4c5ba094157d0120236fb142d9`
 **Revision 6 predecessor commit SHA:** `448f68acbff2caaa4883b8f9f26363c830ce8c71`
 **Revision 7 predecessor commit SHA:** `d4cd889b17bb90f824d0899cbefa371cc71a7a5c`
-**Revision 8 final commit SHA:** not recorded here — a document cannot reliably contain its own final commit SHA as ordinary committed content, because adding it changes the file and therefore changes the commit hash. The final Revision 8 SHA is supplied externally after this commit is pushed to `origin/feature/xm-demo-feasibility-audit`.
+**Revision 8 final commit SHA:** `d525ff3e906864250655afa9d4612684e960917c`
+**Revision 9 final commit SHA:** not recorded here — a document cannot reliably contain its own final commit SHA as ordinary committed content, because adding it changes the file and therefore changes the commit hash. The final Revision 9 SHA is supplied externally after this commit is pushed to `origin/feature/xm-demo-feasibility-audit`.
 **Report-only change:** Yes.
 **Source code, tests, configuration, dependencies, infrastructure:** Untouched. No application source code modified, no tests added or modified, no broker or live-execution capability introduced, no database migration executed.
 
