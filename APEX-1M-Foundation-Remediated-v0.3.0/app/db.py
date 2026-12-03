@@ -719,22 +719,24 @@ def get_daily_risk_state(conn: sqlite3.Connection, broker_trade_date: str):
 def _validate_rollover_gap(current_date: str, broker_date: str, authorization: Optional[str]) -> None:
     """A forward rollover may skip weekend days only; any weekday gap needs explicit authorization."""
     from datetime import date, timedelta
+    # rollover_authorization is caller-controlled and is never proof of broker origin.
+    # It is recorded for audit only and never bypasses gap validation. Because this
+    # repository does not establish a trusted broker-date authority (B-17 unresolved),
+    # a weekday gap cannot be validated and fails closed.
     if authorization is not None:
-        if not isinstance(authorization, str) or not authorization.strip() or len(authorization) > 200:
-            raise ValueError("rollover_authorization must be a non-empty string of at most 200 characters")
+        if not isinstance(authorization, str) or len(authorization) > 200:
+            raise ValueError("rollover_authorization must be a string of at most 200 characters")
     current = date.fromisoformat(current_date)
     target = date.fromisoformat(broker_date)
     gap = (target - current).days
     if gap <= 0:
         raise ValueError("broker_trade_date rollover must advance the broker calendar date")
-    if authorization:
-        return
     if gap > MAX_FORWARD_DATE_SKIP_DAYS:
         raise ValueError("broker_trade_date advance exceeds the permitted rollover window")
     for offset in range(1, gap):
         if (current + timedelta(days=offset)).weekday() < 5:
             raise ValueError("broker_trade_date advance skips a trading weekday; "
-                             "explicit rollover_authorization required")
+                             "trusted broker-date authority required (B-17 unresolved)")
 
 
 def _archive_daily_state(conn: sqlite3.Connection, row: sqlite3.Row, rollover_to: str,
@@ -792,6 +794,8 @@ def update_daily_equity_only(broker_date: str, current_equity: float, apex_float
                 raise ValueError("account day-start equity is inconsistent with observed account equity")
             streak = 0
             cooldown = 0.0
+            carry_locked = False
+            carry_lock_reason = ""
             if row is not None and current_date not in (None, "UNINITIALIZED"):
                 _validate_rollover_gap(current_date, broker_date, rollover_authorization)
                 previous_apex = float(row["apex_day_start_equity"])
@@ -801,6 +805,15 @@ def update_daily_equity_only(broker_date: str, current_equity: float, apex_float
                 _archive_daily_state(conn, row, broker_date, rollover_authorization)
                 streak = int(row["loss_streak"])
                 cooldown = float(row["cooldown_until_broker_ts"])
+                carry_locked = bool(row["locked"])
+                carry_lock_reason = str(row["lock_reason"] or "")
+            # A caller-controlled date transition must not clear an active lock. A lock
+            # live on the outgoing day persists across the rollover; an unverified date
+            # transition never initializes an unlocked daily state while a lock is live.
+            # Loss streak and cooldown are carried forward per existing policy and are
+            # not reset merely because the date changes.
+            new_locked = carry_locked or bool(locked)
+            new_lock_reason = carry_lock_reason if carry_locked else str(reason or "")
             conn.execute("DELETE FROM daily_risk_state WHERE id=1")
             conn.execute("""INSERT INTO daily_risk_state
                 (id,trade_date,equity_at_day_start,drawn_today,total_dd_today,max_equity_today,min_equity_today,
@@ -810,7 +823,7 @@ def update_daily_equity_only(broker_date: str, current_equity: float, apex_float
                 VALUES (1,?,?,0,0,?,?,0,?,?,0,?,?,0,?,?,?,?,0)""",
                 (broker_date, account_start, float(current_equity), float(current_equity),
                  streak, streak, account_start, apex_start, float(apex_floating_pnl), cooldown,
-                 int(bool(locked)), str(reason or "")))
+                 int(new_locked), new_lock_reason))
         else:
             stored_account = float(row["account_day_start_equity"])
             stored_apex = float(row["apex_day_start_equity"])

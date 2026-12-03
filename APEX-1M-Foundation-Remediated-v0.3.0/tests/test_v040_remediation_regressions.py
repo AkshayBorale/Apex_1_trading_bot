@@ -281,24 +281,23 @@ def test_weekend_rollover_is_allowed_without_authorization(tmp_path):
         assert get_daily_risk_state(conn, "2026-01-12")["trades_today"] == 0
 
 
-def test_authorized_gap_rollover_is_recorded_and_archives_the_outgoing_day(tmp_path):
+def test_arbitrary_rollover_authorization_is_rejected_and_lock_persists(tmp_path):
     path = str(tmp_path / "authorized-gap.db")
     init_day(path, D1)
     record_executed_trade(D1, "exec-a", "trade-a", path)
     update_daily_equity_only(D1, 9700, 0, True, "drawdown lock", path)
-    with pytest.raises(ValueError, match="rollover_authorization"):
-        update_daily_equity_only("2026-01-08", 9700, 0, False, "", path, 9700, 9700, "   ")
-    update_daily_equity_only("2026-01-08", 9700, 0, False, "", path, 9700, 9700,
-                             "outage-recovery-2026-01-08")
+    # Any caller-supplied authorization string (non-empty, empty, whitespace, forged)
+    # is not proof of broker origin. A weekday-gap rollover fails closed and the
+    # locked outgoing state is left unchanged; no partial state is created.
+    for auth in ("   ", "outage-recovery-2026-01-08", "", "forged-reference-123"):
+        with pytest.raises(ValueError, match="skips a trading weekday"):
+            update_daily_equity_only("2026-01-08", 9700, 0, False, "", path, 9700, 9700, auth)
     with ApexDB(path) as conn:
-        row = conn.execute("SELECT * FROM daily_risk_state_history WHERE trade_date=?", (D1,)).fetchone()
-        state = get_daily_risk_state(conn, "2026-01-08")
-    assert row is not None
-    assert row["rollover_to"] == "2026-01-08"
-    assert row["rollover_authorization"] == "outage-recovery-2026-01-08"
-    assert '"locked": 1' in row["state_json"]
-    assert '"trades_today": 1' in row["state_json"]
-    assert state["locked"] == 0 and state["trades_today"] == 0
+        state = get_daily_risk_state(conn, D1)
+        assert state["locked"] == 1
+        assert state["lock_reason"] == "drawdown lock"
+        assert state["trades_today"] == 1
+        assert conn.execute("SELECT COUNT(*) FROM daily_risk_state_history").fetchone()[0] == 0
 
 
 def test_absurd_forward_date_is_rejected_without_authorization(tmp_path):

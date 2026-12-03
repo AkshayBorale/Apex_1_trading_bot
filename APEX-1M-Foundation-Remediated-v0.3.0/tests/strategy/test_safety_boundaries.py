@@ -31,7 +31,7 @@ FORBIDDEN_TOKENS = (
 PROTECTED_HASHES = {
     "app/config.py": "8929545b5a856dac8b3c87e0bb7c4627a9036d6daace75ffc1dbc1f112c944db",
     "app/models.py": "c52d062805c0acafea68aa659bafc114a1c6801fc7f17b307be06405d8f5c9d2",
-    "app/db.py": "dd736483106f3efbd511a4e89bf26927dea39f163be4aa42e2cbf3fbd3d6bd7c",
+    "app/db.py": "394077651e2939b4c1bba3412b544d916a0bf98a816cd4be39720bf528140ff0",
     "app/risk_engine.py": "990d240df07f0e84743d391f4f7437ceaac735639a323dde5e135b67ebf3b550",
     "app/symbol_validator.py": "2b04d70f384fe1be6dfc81360b3f06260aabc8219282f59300084a78f0d71089",
     "app/market_data/__init__.py": "5fd5c81a44318bd5101efebee2cfacccf2a7984abfdcdf598bdcea312c242f05",
