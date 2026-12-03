@@ -27,11 +27,14 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
+import app.config as config
+import app.database_identity as di
 from app.db import (
     ApexDB,
     DB_ROLE_PRODUCTION,
     DB_ROLE_SHADOW_SIM,
     BrokerDateAuthority,
+    _record_integrity,
     init_db,
     update_daily_equity_only,
 )
@@ -43,6 +46,15 @@ from app.simulation.date_authority import (
 D1 = "2026-01-05"   # Monday
 TUE = "2026-01-06"  # Tuesday
 EQUITY = 10000.0
+
+
+@pytest.fixture(autouse=True)
+def isolate_identity(monkeypatch, tmp_path):
+    """Keep identity manifest, rollback state, and HMAC key out of the real
+    ~/.config/apex-1m custody material so tests are hermetic."""
+    monkeypatch.setattr(di, "_get_manifest_path", lambda: tmp_path / "manifest.json")
+    monkeypatch.setattr(di, "_get_state_path", lambda: tmp_path / "state.json")
+    monkeypatch.setattr(config, "_get_hmac_key_path", lambda: tmp_path / "audit_hmac.key")
 
 
 def _forged_authority() -> BrokerDateAuthority:
@@ -77,6 +89,8 @@ def _seed_prod_day(path, date=D1, equity=EQUITY, locked=False, reason=""):
                WHERE id=1""",
             (date, equity, equity, equity, equity, equity, int(locked), reason),
         )
+        # Re-establish the content-integrity baseline after the direct SQL seed.
+        _record_integrity(conn)
         conn.commit()
 
 

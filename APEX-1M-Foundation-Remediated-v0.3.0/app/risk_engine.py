@@ -100,7 +100,8 @@ def _evaluate_risk_proposal_impl(
                 # Production risk evaluation must validate PRODUCTION identity
                 # before any risk-state read (Finding A closure).
                 validate_database_identity(conn, db_path, expected_role=DB_ROLE_PRODUCTION)
-                early_state = get_daily_risk_state(conn, broker_trade_date)
+                early_state = get_daily_risk_state(conn, broker_trade_date,
+                                                   expected_role=DB_ROLE_PRODUCTION)
             if early_state is not None:
                 if int(early_state["locked"]):
                     return reject("P0: persistent daily drawdown lock active: " + str(early_state["lock_reason"]))
@@ -216,8 +217,10 @@ def _evaluate_risk_proposal_impl(
             # Production risk evaluation must validate PRODUCTION identity
             # before any risk-state read (Finding A closure).
             validate_database_identity(conn, db_path, expected_role=DB_ROLE_PRODUCTION)
-            state = get_daily_risk_state(conn, broker_trade_date)
-            unresolved_outcomes = get_unresolved_logical_trades(conn)
+            state = get_daily_risk_state(conn, broker_trade_date,
+                                         expected_role=DB_ROLE_PRODUCTION)
+            unresolved_outcomes = get_unresolved_logical_trades(conn,
+                                                                expected_role=DB_ROLE_PRODUCTION)
     except Exception as exc:
         return reject(f"P0: unable to read persisted broker-date risk state: {type(exc).__name__}: {exc}")
     if state is None:
@@ -396,11 +399,13 @@ def evaluate_risk_proposal(*args, **kwargs) -> RiskDecision:
                     validate_database_identity(conn, db_path, expected_role=DB_ROLE_PRODUCTION)
                     log_audit_event(conn, "RISK_APPROVED" if decision.approved else "RISK_REJECTED",
                                     proposal.asset, None, "SUCCESS" if decision.approved else "REJECTED",
-                                    decision.reason, intent_id=proposal.intent_id)
+                                    decision.reason, intent_id=proposal.intent_id,
+                                    expected_role=DB_ROLE_PRODUCTION)
             except Exception:
                 if decision.approved:
                     from .db import release_unsubmitted_reservation
-                    release_unsubmitted_reservation(proposal.intent_id, db_path)
+                    release_unsubmitted_reservation(proposal.intent_id, db_path,
+                                                    expected_role=DB_ROLE_PRODUCTION)
                     return RiskDecision(False, "P0: audit persistence failed; approval revoked",
                         0.0, decision.daily_drawn_percent, decision.concurrent_positions,
                         decision.trades_today, decision.loss_streak, False, False, False,

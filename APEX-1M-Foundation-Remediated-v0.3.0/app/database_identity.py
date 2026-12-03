@@ -268,11 +268,33 @@ def _read_state() -> Dict[str, Any]:
         return {}
     if not isinstance(state, dict):
         raise DatabaseIdentityError("identity rollback state is malformed")
+    if not _verify_state_signature(state):
+        raise DatabaseIdentityError(
+            "identity rollback state signature is invalid; refusing to trust rollback state")
     return state
 
 
+def _state_payload(state: Dict[str, Any]) -> Dict[str, Any]:
+    """Canonical rollback-state payload signed for authentication (excludes sig)."""
+    return {
+        "version": 1,
+        "entries": state.get("entries", {}),
+    }
+
+
+def _verify_state_signature(state: Dict[str, Any]) -> bool:
+    if not isinstance(state.get("sig"), str):
+        return False
+    try:
+        return verify_hmac(_state_payload(state), state["sig"])
+    except (TypeError, ValueError, RuntimeError):
+        return False
+
+
 def _write_state(state: Dict[str, Any]) -> None:
-    _atomic_write_json(_get_state_path(), state)
+    payload = dict(state)
+    payload["sig"] = sign_payload(_state_payload(state))
+    _atomic_write_json(_get_state_path(), payload)
 
 
 def _canonical_path(db_path: str) -> str:
@@ -291,6 +313,21 @@ def _file_identity(db_path: str) -> Optional[Dict[str, Any]]:
 def _application_id(conn: sqlite3.Connection) -> int:
     row = conn.execute("PRAGMA application_id").fetchone()
     return int(row[0]) if row else 0
+
+
+def _bound_file(conn: sqlite3.Connection) -> str:
+    """Return the canonical real path of the file the connection is bound to.
+
+    SQLite's ``PRAGMA database_list`` reports the file each opened connection
+    is actually reading, so this binds validation to the live connection's
+    backing file rather than to a caller-supplied path that could be swapped
+    between connection open and validation.
+    """
+    row = conn.execute("PRAGMA database_list").fetchone()
+    if not row or not row[2]:
+        raise DatabaseIdentityError(
+            "connection is not bound to a regular database file; refusing to validate identity")
+    return os.path.realpath(row[2])
 
 
 def _set_application_id(conn: sqlite3.Connection, value: int) -> None:
@@ -342,29 +379,52 @@ def _verify_entry_signature(entry: Dict[str, Any]) -> bool:
         return False
 
 
-def _check_rollback(canonical_path: str, sequence: int) -> None:
-    """Reject a manifest sequence that has gone backward for this database."""
-    state = _read_state()
-    last = state.get(canonical_path)
-    if last is not None:
-        try:
-            last = int(last)
-        except (TypeError, ValueError):
-            last = None
-        if last is not None and int(sequence) < last:
-            raise DatabaseIdentityError(
-                f"identity manifest rolled back for {canonical_path}; refusing to trust"
-            )
+def _state_key(canonical_path: str, identity: Optional[Dict[str, Any]]) -> str:
+    """Key the rollback state by the actual file identity (device:inode).
+
+    Hardlinks share an inode and therefore share one high-water state; keying
+    by canonical path alone would let a hardlink alias appear to have no
+    recorded high-water state and spuriously fail closed.
+    """
+    if identity is not None:
+        return f"{identity['dev']}:{identity['ino']}"
+    return canonical_path
 
 
-def _record_sequence(canonical_path: str, sequence: int) -> None:
+def _check_rollback(canonical_path: str, sequence: int,
+                    identity: Optional[Dict[str, Any]] = None) -> None:
+    """Reject a manifest sequence that has gone backward for this database.
+
+    Also fails closed when the rollback high-water state is missing for an
+    enrolled database: a deleted or never-initialized state file must not
+    silently reset the trust boundary (R6-05).
+    """
     state = _read_state()
+    last = state.get(_state_key(canonical_path, identity))
+    if last is None:
+        raise DatabaseIdentityError(
+            f"rollback high-water state missing for {canonical_path}; "
+            "refusing to trust database without authenticated high-water state")
     try:
-        last = int(state.get(canonical_path, 0) or 0)
+        last = int(last)
+    except (TypeError, ValueError):
+        last = None
+    if last is not None and int(sequence) < last:
+        raise DatabaseIdentityError(
+            f"identity manifest rolled back for {canonical_path}; refusing to trust"
+        )
+
+
+def _record_sequence(canonical_path: str, sequence: int,
+                     identity: Optional[Dict[str, Any]] = None) -> None:
+    state = _read_state()
+    key = _state_key(canonical_path, identity)
+    try:
+        last = int(state.get(key, 0) or 0)
     except (TypeError, ValueError):
         last = 0
     if int(sequence) > last:
-        state[canonical_path] = int(sequence)
+        state[key] = int(sequence)
         _write_state(state)
 
 
@@ -438,7 +498,7 @@ def enroll_database(conn: sqlite3.Connection, db_path: str, role: str) -> str:
     manifest["entries"][canonical_path] = entry
     manifest["sequence"] = int(manifest.get("sequence", 0)) + 1
     _write_manifest(manifest)
-    _record_sequence(canonical_path, sequence)
+    _record_sequence(canonical_path, sequence, identity)
 
     # Internal cross-check row: matches the manifest, never contradicts it.
     _classify_internal(conn, role)
@@ -457,7 +517,8 @@ def _classify_internal(conn: sqlite3.Connection, role: str) -> None:
         conn.execute(
             """INSERT INTO database_identity
                (id, role, role_source, initialized_at, classifier)
-               VALUES (1, ?, 'explicit', ?, 'trusted_identity')""",
+               VALUES (1, ?, 'explicit', ?, 'trusted_identity')
+               ON CONFLICT(id) DO NOTHING""",
             (role, now),
         )
     else:
@@ -476,20 +537,37 @@ def validate_database_identity(
     conn: sqlite3.Connection,
     db_path: str,
     *,
-    expected_role: Optional[str] = None,
+    expected_role: str,
 ) -> str:
     """Central identity boundary. Fail closed on any ambiguity.
 
-    Validates the externally signed manifest entry for the database,
-    cross-checks the in-database fingerprint and internal role row, and
-    (when ``expected_role`` is given) requires exactly that role.
+    ``expected_role`` is a required keyword argument: an omitted role never
+    means "accept either role." Validates the externally signed manifest entry
+    for the database, cross-checks the in-database fingerprint and internal
+    role row, and requires exactly ``expected_role``.
+
+    The connection is bound to the file it actually opened
+    (``PRAGMA database_list``); the caller-supplied ``db_path`` must refer to
+    that same file, so a connection opened on one database cannot be reused to
+    validate a different one.
 
     Returns the validated role. Raises ``DatabaseIdentityError`` on any
     missing, malformed, duplicated, conflicting, altered, or unverifiable
     identity information.
     """
+    if expected_role not in CLASSIFIED_DB_ROLES:
+        raise DatabaseIdentityError(
+            f"expected_role must be one of {sorted(CLASSIFIED_DB_ROLES)}, got {expected_role!r}")
+
+    # The file this connection is actually bound to, per SQLite itself.
+    bound_file = _bound_file(conn)
     canonical_path = _canonical_path(db_path)
-    identity = _file_identity(canonical_path)
+    if canonical_path != bound_file:
+        raise DatabaseIdentityError(
+            f"connection is bound to {bound_file!r}, not the requested {canonical_path!r}; "
+            "refusing to validate a mismatched database")
+
+    identity = _file_identity(bound_file)
 
     manifest = _read_manifest()
     entry = _find_entry(manifest, canonical_path, identity)
@@ -504,7 +582,7 @@ def validate_database_identity(
             "identity manifest entry signature is invalid; refusing to trust database"
         )
 
-    _check_rollback(canonical_path, entry.get("sequence", 0))
+    _check_rollback(canonical_path, entry.get("sequence", 0), identity)
 
     # Fingerprint binds the identity to the actual database file, not its name.
     current_app_id = _application_id(conn)
@@ -532,12 +610,11 @@ def validate_database_identity(
             "tampering detected"
         )
 
-    if expected_role is not None and role != expected_role:
+    if role != expected_role:
         raise DatabaseIdentityError(
-            f"database role mismatch: expected {expected_role}, database is {role}"
-        )
+            f"database role mismatch: expected {expected_role}, database is {role}")
 
-    _record_sequence(canonical_path, int(entry.get("sequence", 0)))
+    _record_sequence(canonical_path, int(entry.get("sequence", 0)), identity)
     return role
 
 

@@ -44,6 +44,7 @@ from app.database_identity import (
 )
 from app.db import (
     ApexDB,
+    _record_integrity,
     init_db,
     record_closed_trade_outcome,
     record_executed_trade,
@@ -119,6 +120,8 @@ def _seed_day(path, role, date=D1, equity=EQUITY):
                    WHERE id=1""",
                 (date, equity, equity, equity, equity, equity),
             )
+            # Re-establish the content-integrity baseline after the direct SQL seed.
+            _record_integrity(conn)
             conn.commit()
     else:
         sim_update_daily_equity_only(

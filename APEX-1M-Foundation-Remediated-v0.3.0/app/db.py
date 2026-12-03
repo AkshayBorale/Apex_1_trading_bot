@@ -9,6 +9,8 @@ import os
 import json
 import math
 import numbers
+import hashlib
+import hmac
 from .config import (sign_payload, verify_hmac, _canonical_payload,
                      MAX_FORWARD_DATE_SKIP_DAYS, MAX_DAY_START_EQUITY_DEVIATION_RATIO)
 from datetime import datetime, timezone
@@ -106,6 +108,7 @@ from .database_identity import (  # noqa: E402
     DatabaseIdentityError,
     enroll_database,
     validate_database_identity,
+    _bound_file,
 )
 
 # ── DB Path & WAL Setup ────────────────────────────────────────────────────
@@ -408,10 +411,12 @@ def init_db(db_path: str = None, conn: sqlite3.Connection = None, role: str = No
             _run_migrations(new_conn)
             if role is not None:
                 enroll_database(new_conn, db_path, role)
+                _record_integrity(new_conn)
     else:
         _run_migrations(conn)
         if role is not None:
             enroll_database(conn, db_path, role)
+            _record_integrity(conn)
 
 
 def _database_role_row(conn: sqlite3.Connection):
@@ -452,7 +457,9 @@ def _validate_database_role(conn: sqlite3.Connection, *, expected_role: str = No
 def reconcile_on_restart(db_path: str = None, conn: sqlite3.Connection = None, broker_trade_date: str = None,
                          broker_ts: float = None,
                          broker_confirmed_absent_intents: Optional[Iterable[str]] = None,
-                         reconciliation_reference: str = None) -> Dict[str, Any]:
+                         reconciliation_reference: str = None,
+                         *,
+                         expected_role: str) -> Dict[str, Any]:
     """
     Restart reconciliation: reconstruct state from DB on daemon restart.
     Returns reconstructed risk state and pending intents.
@@ -480,6 +487,13 @@ def reconcile_on_restart(db_path: str = None, conn: sqlite3.Connection = None, b
         cursor = conn.cursor()
         close_after = True
 
+    # Validate identity before any protected read, reservation release, or
+    # state reconstruction (R6-02 Finding #5). Bound to the live connection's
+    # backing file so an existing connection cannot bypass the boundary.
+    effective_path = db_path if db_path is not None else _bound_file(conn)
+    validate_database_identity(conn, effective_path, expected_role=expected_role)
+    _verify_integrity(conn)
+
     released_reservations: List[str] = []
     try:
         _require_current_schema(conn)
@@ -493,6 +507,7 @@ def reconcile_on_restart(db_path: str = None, conn: sqlite3.Connection = None, b
                          (float(broker_ts),))
             if owns_cleanup_transaction:
                 conn.execute("COMMIT")
+            _record_integrity(conn)
         if broker_confirmed_absent_intents is not None:
             if (not isinstance(reconciliation_reference, str) or not reconciliation_reference.strip()
                     or len(reconciliation_reference) > 200):
@@ -512,11 +527,13 @@ def reconcile_on_restart(db_path: str = None, conn: sqlite3.Connection = None, b
                 log_audit_event(conn, "RESERVATION_RECONCILED", claim["asset"], None, "SUCCESS",
                                 detail="broker-confirmed absent (%s): %s" % (claim["state"],
                                                                              reconciliation_reference.strip()),
-                                intent_id=intent_id)
+                                intent_id=intent_id,
+                                expected_role=expected_role)
                 conn.execute("DELETE FROM position_reservations WHERE intent_id=?", (intent_id,))
                 released_reservations.append(intent_id)
             if owns_release_transaction:
                 conn.execute("COMMIT")
+            _record_integrity(conn)
         # Broker trade date is the only valid day key; caller must supply it.
         # Restart recovery never compares against local or UTC wall-clock dates.
         cursor.execute(
@@ -578,7 +595,7 @@ def reconcile_on_restart(db_path: str = None, conn: sqlite3.Connection = None, b
             "reservation_requires_broker_reconciliation": bool(
                 position_reservation and position_reservation["state"] in {"submitted", "open"}),
             "released_reservations": list(released_reservations),
-            "unresolved_logical_trades": get_unresolved_logical_trades(conn),
+            "unresolved_logical_trades": get_unresolved_logical_trades(conn, expected_role=expected_role),
             "loss_streak": loss_streak,
             "max_loss_streak": max_loss_streak,
             "trades_today": trades_today,
@@ -610,8 +627,15 @@ def intent_exists(conn: sqlite3.Connection, intent_id: str) -> bool:
     return cursor.fetchone()[0] > 0
 
 
-def insert_intent(conn: sqlite3.Connection, intent_id: str, asset: str, direction: str, volume: float, sl: float, tp: float, entry_price: float, intent_data: dict) -> bool:
-    """Atomic idempotent insert. False means primary-key duplicate."""
+def insert_intent(conn: sqlite3.Connection, intent_id: str, asset: str, direction: str, volume: float, sl: float, tp: float, entry_price: float, intent_data: dict, *,
+                  expected_role: str) -> bool:
+    """Atomic idempotent insert. False means primary-key duplicate.
+
+    Enforces database identity and content integrity before touching the
+    intent ledger; the baseline is updated atomically with the insert.
+    """
+    _validate_connection_role(conn, expected_role=expected_role)
+    _verify_integrity(conn)
     _require_current_schema(conn)
     if (not all(isinstance(v, str) and v.strip() for v in (intent_id, asset))
             or direction not in {"BUY", "SELL"} or not isinstance(intent_data, dict)):
@@ -625,6 +649,7 @@ def insert_intent(conn: sqlite3.Connection, intent_id: str, asset: str, directio
           (intent_id,asset,direction,volume,sl,tp,entry_price,intent_data,status,created_ts)
           VALUES(?,?,?,?,?,?,?,?,'pending',?)""",
           (intent_id,asset,direction,volume,sl,tp,entry_price,json.dumps(intent_data,sort_keys=True),now))
+        _record_integrity(conn)
         conn.execute("COMMIT")
         return True
     except sqlite3.IntegrityError:
@@ -647,12 +672,15 @@ def log_audit_event(
     sl_distance: Optional[float] = None,
     tick_broker_ts: Optional[float] = None,
     intent_id: Optional[str] = None,
+    *,
+    expected_role: str,
 ) -> str:
     """
     Log an audit event to broker_audit_log with HMAC-SHA256 immutability verification.
     Uses canonical JSON serialization from config.py for HMAC.
     Returns the event's HMAC-SHA256 signature.
     """
+    _validate_connection_role(conn, expected_role=expected_role)
     _require_current_schema(conn)
     if (not isinstance(event_type, str) or not event_type.strip()
             or not isinstance(result, str) or not result.strip()
@@ -784,6 +812,115 @@ def _require_current_schema(conn: sqlite3.Connection) -> None:
         raise RuntimeError(f"database schema version {version} requires migration to {SCHEMA_VERSION}")
 
 
+# ── Database-content integrity (B-18 R6 Finding R6-04) ───────────────────────
+# Protected tables whose contents are covered by the integrity baseline. The
+# append-only broker_audit_log is intentionally excluded: it carries its own
+# HMAC chain (verify_audit_log). trade_features is ML batch output, not risk
+# state. Inclusion here means every public mutation updates the baseline
+# atomically and every public read verifies it before trusting state.
+INTEGRITY_SCOPE = "apex-1m-risk-state"
+INTEGRITY_TABLES = (
+    "daily_risk_state",
+    "position_reservations",
+    "executed_trades",
+    "processed_deals",
+    "logical_trade_outcomes",
+    "order_intents",
+)
+_INTEGRITY_ORDER_BY = {
+    "daily_risk_state": "id",
+    "position_reservations": "slot",
+    "executed_trades": "execution_id",
+    "processed_deals": "deal_id",
+    "logical_trade_outcomes": "trade_id",
+    "order_intents": "intent_id",
+}
+
+
+def _ensure_integrity_table(conn: sqlite3.Connection) -> None:
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS state_integrity (
+            scope TEXT PRIMARY KEY,
+            canonical_hash TEXT NOT NULL,
+            sequence INTEGER NOT NULL DEFAULT 0,
+            updated_at REAL NOT NULL
+        )""")
+
+
+def _compute_integrity_hash(conn: sqlite3.Connection) -> str:
+    """Deterministic hash over all protected tables (canonical ordering)."""
+    _ensure_integrity_table(conn)
+    parts = []
+    for table in INTEGRITY_TABLES:
+        order_by = _INTEGRITY_ORDER_BY[table]
+        columns = [row[1] for row in conn.execute(f"PRAGMA table_info({table})")]
+        column_list = ", ".join(columns)
+        rows = conn.execute(
+            f"SELECT {column_list} FROM {table} ORDER BY {order_by}").fetchall()
+        parts.append(json.dumps(
+            {"table": table, "columns": columns,
+             "rows": [list(row) for row in rows]},
+            sort_keys=True, separators=(",", ":"), allow_nan=False))
+    payload = "|".join(parts).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
+
+
+def _verify_integrity(conn: sqlite3.Connection) -> None:
+    """Verify protected state matches the recorded integrity baseline.
+
+    Establishes the baseline on first use (a legitimately enrolled database)
+    and fails closed on any direct in-place modification, deletion,
+    reordering, or restoration of protected records.
+    """
+    _ensure_integrity_table(conn)
+    row = conn.execute(
+        "SELECT canonical_hash FROM state_integrity WHERE scope=?",
+        (INTEGRITY_SCOPE,)).fetchone()
+    current = _compute_integrity_hash(conn)
+    now = datetime.now(timezone.utc).timestamp()
+    if row is None:
+        conn.execute(
+            """INSERT INTO state_integrity(scope, canonical_hash, sequence, updated_at)
+               VALUES(?, ?, 0, ?)
+               ON CONFLICT(scope) DO NOTHING""",
+            (INTEGRITY_SCOPE, current, now))
+        return
+    if not hmac.compare_digest(str(row[0]), current):
+        raise DatabaseIdentityError(
+            "database content integrity check failed; protected state has been "
+            "modified, deleted, reordered, or restored outside the application APIs")
+
+
+def _record_integrity(conn: sqlite3.Connection) -> None:
+    """Record the post-mutation integrity baseline inside the open transaction.
+
+    Called by every public mutation after state changes, so legitimate updates
+    remain atomic (baseline and state change in one transaction) and idempotent
+    (re-applying the same change yields the same hash).
+    """
+    _ensure_integrity_table(conn)
+    current = _compute_integrity_hash(conn)
+    now = datetime.now(timezone.utc).timestamp()
+    conn.execute(
+        """INSERT INTO state_integrity(scope, canonical_hash, sequence, updated_at)
+           VALUES(?, ?, 0, ?)
+           ON CONFLICT(scope) DO UPDATE SET
+             canonical_hash=excluded.canonical_hash,
+             sequence=state_integrity.sequence + 1,
+             updated_at=excluded.updated_at""",
+        (INTEGRITY_SCOPE, current, now))
+
+
+def _validate_connection_role(conn: sqlite3.Connection, *, expected_role: str) -> str:
+    """Validate the identity of the file a connection is actually bound to.
+
+    Connection-based APIs cannot be bypassed by handing in an existing
+    SQLite connection: validation is bound to the live connection's backing
+    file via PRAGMA database_list.
+    """
+    return validate_database_identity(conn, _bound_file(conn), expected_role=expected_role)
+
+
 def _ensure_daily_columns(conn: sqlite3.Connection) -> None:
     existing = {r[1] for r in conn.execute("PRAGMA table_info(daily_risk_state)")}
     additions = {
@@ -844,9 +981,12 @@ def _ensure_processed_deal_columns(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE TABLE IF NOT EXISTS logical_trade_outcomes (trade_id TEXT PRIMARY KEY, broker_trade_date TEXT NOT NULL, accumulated_net_pnl REAL NOT NULL DEFAULT 0, completed INTEGER NOT NULL DEFAULT 0)")
 
 
-def get_daily_risk_state(conn: sqlite3.Connection, broker_trade_date: str):
+def get_daily_risk_state(conn: sqlite3.Connection, broker_trade_date: str, *,
+                         expected_role: str) -> Optional[Dict[str, Any]]:
     broker_trade_date = _validate_broker_date(broker_trade_date)
     _require_current_schema(conn)
+    _validate_connection_role(conn, expected_role=expected_role)
+    _verify_integrity(conn)
     row = conn.execute("SELECT * FROM daily_risk_state WHERE id=1 AND trade_date=?", (broker_trade_date,)).fetchone()
     return dict(row) if row else None
 
@@ -916,7 +1056,8 @@ def _update_daily_equity_only_core(db_path: str, broker_date: str, current_equit
         # caller-supplied db_path from crossing the production/simulation line.
         # The authoritative identity is the externally signed manifest
         # (app.database_identity); the in-database row is only a cross-check.
-        validate_database_identity(conn, db_path, expected_role=expected_role)
+        _validate_connection_role(conn, expected_role=expected_role)
+        _verify_integrity(conn)
         row = conn.execute("SELECT * FROM daily_risk_state WHERE id=1").fetchone()
         current_date = row["trade_date"] if row else None
         if current_date not in (None, "UNINITIALIZED"):
@@ -981,6 +1122,7 @@ def _update_daily_equity_only_core(db_path: str, broker_date: str, current_equit
                  max(0.0, stored_account - float(current_equity)),
                  float(current_equity), float(current_equity), float(current_equity), int(bool(locked)),
                  int(bool(locked)), str(reason or ""), broker_date))
+        _record_integrity(conn)
 
 
 def update_daily_equity_only(broker_date: str, current_equity: float, apex_floating_pnl: float,
@@ -1007,7 +1149,7 @@ def update_daily_equity_only(broker_date: str, current_equity: float, apex_float
 
 
 def record_executed_trade(broker_date: str, execution_id: str = None, trade_id: str = None,
-                          db_path: str = None, *, expected_role: str = None) -> int:
+                          db_path: str = None, *, expected_role: str) -> int:
     """Count one logical trade once while recording every distinct confirmed fill ID."""
     broker_date = _validate_broker_date(broker_date)
     if not isinstance(execution_id, str) or not execution_id.strip() or not isinstance(trade_id, str) or not trade_id.strip():
@@ -1015,7 +1157,8 @@ def record_executed_trade(broker_date: str, execution_id: str = None, trade_id: 
     with ApexDB(db_path) as conn:
         _require_current_schema(conn)
         conn.execute("BEGIN IMMEDIATE")
-        validate_database_identity(conn, db_path, expected_role=expected_role)
+        _validate_connection_role(conn, expected_role=expected_role)
+        _verify_integrity(conn)
         state = conn.execute("SELECT trades_today FROM daily_risk_state WHERE id=1 AND trade_date=?", (broker_date,)).fetchone()
         if state is None:
             raise RuntimeError("Daily state missing for broker date")
@@ -1033,7 +1176,9 @@ def record_executed_trade(broker_date: str, execution_id: str = None, trade_id: 
         conn.execute("INSERT INTO executed_trades(execution_id,trade_id,broker_trade_date) VALUES(?,?,?)",
                      (execution_id, trade_id, broker_date))
         if is_new_logical_trade:
-            conn.execute("UPDATE daily_risk_state SET trades_today=trades_today+1 WHERE id=1 AND trade_date=?", (broker_date,))
+            conn.execute("UPDATE daily_risk_state SET trades_today=trades_today+1 WHERE id=1 AND trade_date=?",
+                     (broker_date,))
+        _record_integrity(conn)
         return int(conn.execute("SELECT trades_today FROM daily_risk_state WHERE id=1").fetchone()[0])
 
 
@@ -1043,7 +1188,7 @@ def record_closed_trade_outcome(broker_date: str, deal_id: str, trade_id: str, n
                                 *, gross_pnl: float = None, commission_pnl: float = None,
                                 swap_pnl: float = None, fees_pnl: float = None,
                                 slippage_pnl: float = None, currency: str = None,
-                                pnl_unit: str = None, expected_role: str = None) -> dict:
+                                pnl_unit: str = None, expected_role: str) -> dict:
     """Idempotently aggregate unique closing deals. net_pnl must already be net of
     commission, swap, fees, and realized slippage exactly once in this signed net amount.
     This function never adds costs again. The logical trade must already exist in the
@@ -1076,8 +1221,10 @@ def record_closed_trade_outcome(broker_date: str, deal_id: str, trade_id: str, n
     with ApexDB(db_path) as conn:
         _require_current_schema(conn)
         conn.execute("BEGIN IMMEDIATE")
-        validate_database_identity(conn, db_path, expected_role=expected_role)
-        state = conn.execute("SELECT * FROM daily_risk_state WHERE id=1 AND trade_date=?", (broker_date,)).fetchone()
+        _validate_connection_role(conn, expected_role=expected_role)
+        _verify_integrity(conn)
+        state = conn.execute("SELECT * FROM daily_risk_state WHERE id=1 AND trade_date=?",
+                             (broker_date,)).fetchone()
         if state is None:
             raise RuntimeError("Daily state missing for broker date; initialize day-start equity first")
         logical_trade = conn.execute("SELECT broker_trade_date FROM executed_trades WHERE trade_id=? LIMIT 1",
@@ -1141,12 +1288,13 @@ def record_closed_trade_outcome(broker_date: str, deal_id: str, trade_id: str, n
             conn.execute("UPDATE daily_risk_state SET loss_streak=?,max_loss_streak=?,cooldown_until_broker_ts=? WHERE id=1 AND trade_date=?",
                          (streak, max_streak, cooldown, broker_date))
         updated = conn.execute("SELECT * FROM daily_risk_state WHERE id=1 AND trade_date=?", (broker_date,)).fetchone()
+        _record_integrity(conn)
         return {"duplicate": False, "state": dict(updated)}
 
 
 def reserve_apex_position(intent_id: str, asset: str, direction: str, request_fingerprint: str,
                           broker_date: str, broker_ts: float, expires_broker_ts: float,
-                          db_path: str = None, *, expected_role: str = None) -> bool:
+                          db_path: str = None, *, expected_role: str) -> bool:
     """Atomically claim the sole slot; only an unsubmitted claim can expire."""
     broker_date = _validate_broker_date(broker_date)
     if (not all(isinstance(v, str) and v.strip() for v in (intent_id, asset, request_fingerprint))
@@ -1157,7 +1305,8 @@ def reserve_apex_position(intent_id: str, asset: str, direction: str, request_fi
     with ApexDB(db_path) as conn:
         _require_current_schema(conn)
         conn.execute("BEGIN IMMEDIATE")
-        validate_database_identity(conn, db_path, expected_role=expected_role)
+        _validate_connection_role(conn, expected_role=expected_role)
+        _verify_integrity(conn)
         conn.execute("DELETE FROM position_reservations WHERE slot=1 AND state='reserved' AND expires_broker_ts<=?",
                      (float(broker_ts),))
         row = conn.execute("SELECT * FROM position_reservations WHERE slot=1").fetchone()
@@ -1171,39 +1320,45 @@ def reserve_apex_position(intent_id: str, asset: str, direction: str, request_fi
             VALUES(1,?,?,?,?,?,?,?,'reserved')""",
             (intent_id, asset, direction, request_fingerprint, broker_date,
              float(broker_ts), float(expires_broker_ts)))
+        _record_integrity(conn)
         return True
 
 
 def transition_position_reservation(intent_id: str, new_state: str, db_path: str = None,
-                                    *, expected_role: str = None) -> None:
+                                    *, expected_role: str) -> None:
     """Monotonic claim transition. Submitted/open claims need reconciliation to release."""
     if not isinstance(intent_id, str) or not intent_id.strip() or new_state not in {"submitted", "open"}:
         raise ValueError("invalid reservation transition")
     with ApexDB(db_path) as conn:
         _require_current_schema(conn)
         conn.execute("BEGIN IMMEDIATE")
-        validate_database_identity(conn, db_path, expected_role=expected_role)
+        _validate_connection_role(conn, expected_role=expected_role)
+        _verify_integrity(conn)
         row = conn.execute("SELECT state FROM position_reservations WHERE intent_id=?", (intent_id,)).fetchone()
         allowed = {"reserved": {"submitted"}, "submitted": {"open"}}
         if row is None or new_state not in allowed.get(row["state"], set()):
             raise RuntimeError("invalid or non-monotonic position reservation transition")
         conn.execute("UPDATE position_reservations SET state=? WHERE intent_id=?", (new_state, intent_id))
+        _record_integrity(conn)
 
 
 def release_unsubmitted_reservation(intent_id: str, db_path: str = None,
-                                    *, expected_role: str = None) -> bool:
+                                    *, expected_role: str) -> bool:
     """Release only an unsubmitted claim; a timeout after dispatch cannot free the slot."""
     with ApexDB(db_path) as conn:
         _require_current_schema(conn)
         conn.execute("BEGIN IMMEDIATE")
-        validate_database_identity(conn, db_path, expected_role=expected_role)
-        cur = conn.execute("DELETE FROM position_reservations WHERE intent_id=? AND state='reserved'", (intent_id,))
+        _validate_connection_role(conn, expected_role=expected_role)
+        _verify_integrity(conn)
+        cur = conn.execute("DELETE FROM position_reservations WHERE intent_id=? AND state='reserved'",
+                           (intent_id,))
+        _record_integrity(conn)
         return cur.rowcount == 1
 
 
 def release_reservation_after_reconciliation(intent_id: str, reconciliation_reference: str,
                                              broker_ts: float, db_path: str = None,
-                                             *, expected_role: str = None) -> bool:
+                                             *, expected_role: str) -> bool:
     """Release a dispatched (submitted/open) claim only on explicit trusted broker evidence.
 
     A timeout must never free a dispatched claim. This is the supported liveness path for
@@ -1222,7 +1377,8 @@ def release_reservation_after_reconciliation(intent_id: str, reconciliation_refe
     with ApexDB(db_path) as conn:
         _require_current_schema(conn)
         conn.execute("BEGIN IMMEDIATE")
-        validate_database_identity(conn, db_path, expected_role=expected_role)
+        _validate_connection_role(conn, expected_role=expected_role)
+        _verify_integrity(conn)
         row = conn.execute("SELECT * FROM position_reservations WHERE intent_id=?", (intent_id,)).fetchone()
         if row is None:
             return False
@@ -1231,14 +1387,23 @@ def release_reservation_after_reconciliation(intent_id: str, reconciliation_refe
                                "use release_unsubmitted_reservation for an unsubmitted claim")
         log_audit_event(conn, "RESERVATION_RECONCILED", row["asset"], None, "SUCCESS",
                         detail="broker-confirmed absent (%s): %s" % (row["state"], reconciliation_reference.strip()),
-                        tick_broker_ts=float(broker_ts), intent_id=intent_id)
+                        tick_broker_ts=float(broker_ts), intent_id=intent_id,
+                        expected_role=expected_role)
         conn.execute("DELETE FROM position_reservations WHERE intent_id=?", (intent_id,))
+        _record_integrity(conn)
         return True
 
 
-def get_unresolved_logical_trades(conn: sqlite3.Connection) -> List[Dict[str, Any]]:
-    """Logical trades with partial closing deals that are not yet marked complete."""
+def get_unresolved_logical_trades(conn: sqlite3.Connection, *,
+                                  expected_role: str) -> List[Dict[str, Any]]:
+    """Logical trades with partial closing deals that are not yet marked complete.
+
+    Enforces database identity and verifies content integrity before returning
+    state.
+    """
+    _validate_connection_role(conn, expected_role=expected_role)
     _require_current_schema(conn)
+    _verify_integrity(conn)
     rows = conn.execute("""SELECT trade_id,broker_trade_date,opened_broker_trade_date,opened_broker_ts,
                                  accumulated_net_pnl,last_deal_broker_ts,completed
                           FROM logical_trade_outcomes WHERE completed=0 ORDER BY trade_id""").fetchall()

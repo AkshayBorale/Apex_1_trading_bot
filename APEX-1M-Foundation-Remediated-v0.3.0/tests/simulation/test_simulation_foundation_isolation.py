@@ -31,13 +31,17 @@ TABLES = ("broker_audit_log", "position_reservations", "order_intents",
 @pytest.fixture()
 def foundation_db(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "_get_hmac_key_path", lambda: tmp_path / "audit.key")
+    import app.database_identity as di
+    monkeypatch.setattr(di, "_get_manifest_path", lambda: tmp_path / "database_identity_manifest.json")
+    monkeypatch.setattr(di, "_get_state_path", lambda: tmp_path / "database_identity_state.json")
     path = str(tmp_path / "foundation.db")
     init_db(path, role=DB_ROLE_SHADOW_SIM)
     sim_update_daily_equity_only("2026-01-06", 10000, 0, False, "", path, 10000, 10000,
-                            date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY)
+                                 date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY)
     with ApexDB(path) as conn:
         log_audit_event(conn, "RISK_APPROVED", "XAUUSD", None, "SUCCESS",
-                        "pre-existing operational row", intent_id="SIG_OPERATIONAL")
+                        "pre-existing operational row", intent_id="SIG_OPERATIONAL",
+                        expected_role=DB_ROLE_SHADOW_SIM)
     return path
 
 
