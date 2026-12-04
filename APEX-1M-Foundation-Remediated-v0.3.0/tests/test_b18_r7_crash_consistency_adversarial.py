@@ -780,6 +780,39 @@ def test_recovery_after_incomplete_publication_requires_authorization_and_hash(
     assert _high_water(path) == entry_after["integrity_sequence"]
 
 
+def test_recovery_cannot_proceed_while_high_water_state_is_unreadable(
+        isolated_identity, tmp_path):
+    """A torn high-water file blocks both reads and the documented recovery path.
+
+    Recovery re-reads the signed high-water state to choose the next sequence, so
+    an unreadable state file fails closed before any baseline can be published,
+    even with a pre-authorized reference and the exact hash. No code path in the
+    module can rebuild that artefact silently: the operator must restore an
+    authentic state file first. This is the operational limit of recovering from
+    the interrupted states above.
+    """
+    path = tmp_path / "prod.db"
+    _seed(path, recovery_references=["ops-torn-state"])
+    entry_before = _manifest_entry(path)
+    state_bytes = _state_path().read_bytes()
+    _sabotage_state_truncated(tmp_path)
+    expected_hash = _db_integrity_hash(path)
+
+    with pytest.raises(DatabaseIdentityError):
+        _read(path)
+    with pytest.raises(DatabaseIdentityError):
+        ci.reestablish_integrity_baseline(
+            _connect(path), str(path), DB_ROLE_PRODUCTION, "ops-torn-state",
+            expected_hash=expected_hash)
+
+    assert _manifest_entry(path) == entry_before, \
+        "recovery must not publish a baseline it could not anchor to high-water"
+
+    _state_path().write_bytes(state_bytes)
+    os.chmod(_state_path(), 0o600)
+    assert _read(path) is not None
+
+
 def test_republication_after_commit_crash_restores_verified_reads(
         isolated_identity, tmp_path):
     """Republishing the committed state is the in-band recovery for scenario 1."""
