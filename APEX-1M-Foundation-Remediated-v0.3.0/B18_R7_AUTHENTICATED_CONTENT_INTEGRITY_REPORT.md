@@ -15,9 +15,9 @@ f841915 (origin/remediation/b18-r5-trusted-database-identity) B-18 R5: trusted d
 
 ## 4. Final Commits
 - **Implementation commit SHA:** `82c916d17f55d821e86c636277cc79c1fd03000a` — fills predecessor-continuity gap in `publish_integrity_baseline`, adds `_advance_integrity_baseline` for authorized mutation APIs, switches all post-mutation publication callers to it, removes recovery-reference provisioning, makes recovery fail closed.
-- **Report commit SHA:** `ff674fa1f4d7d38b8342ad75bbc23da521ec9169` — this report.
+- **Report commit SHA:** `0d56cec6aa8096b86f487b1882800b1bae149838` — this report.
 - **Commit URL:** https://github.com/AkshayBorale/Apex_1_trading_bot/commit/82c916d17f55d821e86c636277cc79c1fd03000a
-- **Report URL:** https://github.com/AkshayBorale/Apex_1_trading_bot/commit/ff674fa1f4d7d38b8342ad75bbc23da521ec9169
+- **Report URL:** https://github.com/AkshayBorale/Apex_1_trading_bot/commit/0d56cec6aa8096b86f487b1882800b1bae149838
 - **Push:** pushed to `origin/remediation/b18-r7-authenticated-content-integrity`; remote HEAD verified equal to local HEAD.
 
 ## 5. Complete Changed-File List
