@@ -27,6 +27,8 @@ def isolate_audit_key(monkeypatch, tmp_path):
     import app.database_identity as di
     monkeypatch.setattr(di, "_get_manifest_path", lambda: tmp_path / "manifest.json")
     monkeypatch.setattr(di, "_get_state_path", lambda: tmp_path / "state.json")
+    import app.content_integrity as ci
+    monkeypatch.setattr(ci, "_get_integrity_manifest_path", lambda: tmp_path / "content_integrity_manifest.json")
     return tmp_path
 
 

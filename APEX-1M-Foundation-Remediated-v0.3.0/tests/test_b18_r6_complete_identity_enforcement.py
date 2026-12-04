@@ -75,6 +75,8 @@ def isolated_identity(monkeypatch, tmp_path):
     monkeypatch.setattr(di, "_CONFIG_DIR", config_dir)
     monkeypatch.setattr(di, "_get_manifest_path", lambda: tmp_path / "manifest.json")
     monkeypatch.setattr(di, "_get_state_path", lambda: tmp_path / "state.json")
+    import app.content_integrity as ci
+    monkeypatch.setattr(ci, "_get_integrity_manifest_path", lambda: tmp_path / "content_integrity_manifest.json")
     monkeypatch.setattr(config, "_get_hmac_key_path", lambda: tmp_path / "hmac.key")
     return tmp_path
 
@@ -547,12 +549,19 @@ def test_deletion_of_protected_records_detected(isolated_identity, tmp_path):
 
 
 def test_corrupted_integrity_metadata_detected(isolated_identity, tmp_path):
+    # R7: the authoritative baseline now lives in the external signed manifest.
+    # Tampering with that record (without re-signing) must be detected fail-closed.
+    import json as _json
+    import app.content_integrity as ci
     path = str(tmp_path / "prod.db")
     _seed_day(path, DB_ROLE_PRODUCTION)
-    with ApexDB(path) as conn:
-        conn.execute("UPDATE state_integrity SET canonical_hash='tampered' "
-                     "WHERE scope='apex-1m-risk-state'")
-        conn.commit()
+    manifest_path = ci._get_integrity_manifest_path()
+    with open(manifest_path) as fh:
+        manifest = _json.load(fh)
+    for key in manifest["entries"]:
+        manifest["entries"][key]["canonical_hash"] = "tampered"
+    with open(manifest_path, "w") as fh:
+        _json.dump(manifest, fh)
     with pytest.raises(DatabaseIdentityError):
         get_daily_risk_state(sqlite3.connect(path), D1, expected_role=DB_ROLE_PRODUCTION)
 

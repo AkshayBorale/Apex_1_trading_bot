@@ -23,7 +23,7 @@ SIMULATION = ROOT / "app" / "simulation"
 PROTECTED_HASHES = {
     "app/config.py": "8929545b5a856dac8b3c87e0bb7c4627a9036d6daace75ffc1dbc1f112c944db",
     "app/models.py": "c52d062805c0acafea68aa659bafc114a1c6801fc7f17b307be06405d8f5c9d2",
-    "app/db.py": "539257780bbd9aa0429c1dad2de35a0ee8d0a7854f1392547f3895184d010aad",
+    "app/db.py": "60300c7f2459e306cdc7585c38daf9f96a0eae8e2330330e1c95b961575b8ce6",
     "app/risk_engine.py": "3aa5e1fc3b85ed43cf4dd1e721d8e0e814707f5aca369b3b84bf5aa9121e47fb",
     "app/symbol_validator.py": "2b04d70f384fe1be6dfc81360b3f06260aabc8219282f59300084a78f0d71089",
     "app/market_data/__init__.py": "5fd5c81a44318bd5101efebee2cfacccf2a7984abfdcdf598bdcea312c242f05",

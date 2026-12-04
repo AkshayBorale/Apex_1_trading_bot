@@ -34,6 +34,8 @@ def foundation_db(tmp_path, monkeypatch):
     import app.database_identity as di
     monkeypatch.setattr(di, "_get_manifest_path", lambda: tmp_path / "database_identity_manifest.json")
     monkeypatch.setattr(di, "_get_state_path", lambda: tmp_path / "database_identity_state.json")
+    import app.content_integrity as ci
+    monkeypatch.setattr(ci, "_get_integrity_manifest_path", lambda: tmp_path / "content_integrity_manifest.json")
     path = str(tmp_path / "foundation.db")
     init_db(path, role=DB_ROLE_SHADOW_SIM)
     sim_update_daily_equity_only("2026-01-06", 10000, 0, False, "", path, 10000, 10000,

@@ -89,6 +89,8 @@ def isolated_hmac_key(monkeypatch, tmp_path):
     monkeypatch.setattr(config, "_get_hmac_key_path", lambda: key_path)
     monkeypatch.setattr(di, "_get_manifest_path", lambda: tmp_path / "database_identity_manifest.json")
     monkeypatch.setattr(di, "_get_state_path", lambda: tmp_path / "database_identity_state.json")
+    import app.content_integrity as ci
+    monkeypatch.setattr(ci, "_get_integrity_manifest_path", lambda: tmp_path / "content_integrity_manifest.json")
 
 
 @pytest.fixture

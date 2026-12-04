@@ -54,6 +54,8 @@ def isolate_identity(monkeypatch, tmp_path):
     ~/.config/apex-1m custody material so tests are hermetic."""
     monkeypatch.setattr(di, "_get_manifest_path", lambda: tmp_path / "manifest.json")
     monkeypatch.setattr(di, "_get_state_path", lambda: tmp_path / "state.json")
+    import app.content_integrity as ci
+    monkeypatch.setattr(ci, "_get_integrity_manifest_path", lambda: tmp_path / "content_integrity_manifest.json")
     monkeypatch.setattr(config, "_get_hmac_key_path", lambda: tmp_path / "audit_hmac.key")
 
 
