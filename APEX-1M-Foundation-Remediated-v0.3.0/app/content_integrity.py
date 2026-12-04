@@ -391,8 +391,18 @@ def publish_integrity_baseline(db_path: str, role: str, new_hash: str) -> None:
     with ApexDB(db_path) as conn:
         identity = _file_identity(canonical_path)
 
-        if new_hash is None:
-            new_hash = compute_integrity_hash(conn)
+        # Predecessor-continuity verification: the hash to publish must be
+        # grounded in the actual current database state observed on this
+        # connection. Never trust a caller-supplied hash outright — an
+        # out-of-band modification could otherwise be blessed as the
+        # authenticated baseline. If the caller supplied a hash, verify it
+        # matches the live database state; otherwise compute it directly.
+        actual_hash = compute_integrity_hash(conn)
+        if new_hash is not None and not hmac.compare_digest(str(new_hash), actual_hash):
+            raise DatabaseIdentityError(
+                "supplied hash does not match current database content-integrity "
+                "hash; refusing to publish unverified hash")
+        new_hash = actual_hash
 
         manifest = _read_integrity_manifest()
         entry = _find_entry(manifest, canonical_path, identity)
@@ -405,6 +415,88 @@ def publish_integrity_baseline(db_path: str, role: str, new_hash: str) -> None:
                 "existing content-integrity manifest entry is unsigned/tampered")
 
         # Verify identity still matches (fingerprint, dev:ino) before publishing.
+        current_app_id = _application_id(conn)
+        if str(current_app_id) != str(entry.get("fingerprint", "")):
+            raise DatabaseIdentityError(
+                "content-integrity fingerprint mismatch; file was replaced or tampered")
+        if identity is not None:
+            if entry.get("dev") != identity["dev"] or entry.get("ino") != identity["ino"]:
+                raise DatabaseIdentityError(
+                    "content-integrity file identity (device/inode) mismatch; "
+                    "file was replaced")
+
+        # Predecessor continuity: publication is only legitimate when the
+        # database is exactly at the authenticated predecessor baseline, i.e. no
+        # out-of-band modification has occurred since the last trusted baseline.
+        # A caller who tampers via direct SQL and then computes the current hash
+        # cannot bless that tamper as a successor, because the tampered state no
+        # longer matches the predecessor baseline.
+        if not hmac.compare_digest(str(actual_hash), str(entry.get("canonical_hash", ""))):
+            raise DatabaseIdentityError(
+                "content-integrity predecessor continuity failed: current database "
+                "state does not match the authenticated predecessor baseline; "
+                "refusing to publish unverified successor")
+
+        new_sequence = int(entry.get("integrity_sequence", 0)) + 1
+        now = datetime.now(timezone.utc).timestamp()
+
+        new_entry = {
+            "path": canonical_path,
+            "role": role,
+            "fingerprint": str(current_app_id),
+            "dev": identity["dev"] if identity else None,
+            "ino": identity["ino"] if identity else None,
+            "integrity_sequence": new_sequence,
+            "canonical_hash": new_hash,
+            "registered_at": entry.get("registered_at", now),
+            "updated_at": now,
+        }
+        new_entry["sig"] = sign_payload(_manifest_payload(new_entry))
+        manifest["entries"][canonical_path] = new_entry
+        manifest["sequence"] = int(manifest.get("sequence", 0)) + 1
+        _write_integrity_manifest(manifest)
+        _record_integrity_sequence(canonical_path, new_sequence, identity)
+
+
+def _advance_integrity_baseline(db_path: str, role: str, new_hash: str) -> None:
+    """Publish a new authenticated baseline as the authorized successor of the
+    current predecessor.
+
+    Used by the application mutation APIs immediately after a verified,
+    committed mutation (e.g. ``record_executed_trade``). Unlike the public
+    ``publish_integrity_baseline``, this path is allowed to advance the
+    authenticated state from the predecessor hash to a new post-mutation hash:
+    the caller is an authorized mutation API that established the predecessor
+    baseline via ``verify_integrity_baseline`` before mutating.
+
+    It still verifies caller truthfulness (``new_hash`` matches the live
+    database state), a valid signed predecessor entry, and identity binding,
+    then advances the integrity sequence. It deliberately does NOT require the
+    current state to equal the predecessor baseline — that is the mutation
+    API's responsibility to establish before mutating.
+    """
+    canonical_path = _canonical_path(db_path)
+    from .db import ApexDB  # lazy import: app.db imports this module at top level
+    with ApexDB(db_path) as conn:
+        identity = _file_identity(canonical_path)
+
+        actual_hash = compute_integrity_hash(conn)
+        if new_hash is not None and not hmac.compare_digest(str(new_hash), actual_hash):
+            raise DatabaseIdentityError(
+                "supplied hash does not match current database content-integrity "
+                "hash; refusing to publish unverified hash")
+        new_hash = actual_hash
+
+        manifest = _read_integrity_manifest()
+        entry = _find_entry(manifest, canonical_path, identity)
+        if entry is None:
+            raise DatabaseIdentityError(
+                "no content-integrity baseline exists for this database; "
+                "establish one during enrollment before publishing updates")
+        if not _verify_entry_signature(entry):
+            raise DatabaseIdentityError(
+                "existing content-integrity manifest entry is unsigned/tampered")
+
         current_app_id = _application_id(conn)
         if str(current_app_id) != str(entry.get("fingerprint", "")):
             raise DatabaseIdentityError(

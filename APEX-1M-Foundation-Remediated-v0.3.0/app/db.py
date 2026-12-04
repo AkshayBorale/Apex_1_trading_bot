@@ -115,6 +115,7 @@ from .database_identity import (  # noqa: E402
 from .content_integrity import (  # noqa: E402
     verify_integrity_baseline,
     publish_integrity_baseline,
+    _advance_integrity_baseline,
     compute_integrity_hash,
     reestablish_integrity_baseline,
     INTEGRITY_SCOPE,
@@ -392,8 +393,7 @@ def _run_migrations(conn: sqlite3.Connection) -> None:
         raise
 
 
-def init_db(db_path: str = None, conn: sqlite3.Connection = None, role: str = None,
-             recovery_references: Optional[List[str]] = None) -> None:
+def init_db(db_path: str = None, conn: sqlite3.Connection = None, role: str = None) -> None:
     """Initialize the database with all required tables.
 
     Accepts either a db_path string or an existing sqlite3.Connection (as db_path or conn).
@@ -405,10 +405,11 @@ def init_db(db_path: str = None, conn: sqlite3.Connection = None, role: str = No
     database keeps whatever role it already has (unclassified databases fail
     closed at every state-mutating boundary).
 
-    Optional `recovery_references` is a list of pre-authorized recovery
-    strings for controlled integrity recovery (reestablish_integrity_baseline).
-    These are stored in the signed identity manifest and cannot be modified
-    without invalidating the signature.
+    Recovery-reference provisioning is intentionally NOT supported here:
+    recovery references cannot be provisioned by an ordinary init_db caller,
+    and there is no independent operator-approval mechanism. With no
+    pre-authorized recovery reference, controlled recovery fails closed and
+    requires offline/manual restoration.
     """
     # Handle case where a Connection is passed as db_path (first positional arg)
     if isinstance(db_path, sqlite3.Connection):
@@ -429,12 +430,12 @@ def init_db(db_path: str = None, conn: sqlite3.Connection = None, role: str = No
                 # first-time enrollment, atomically creates the initial
                 # integrity baseline. Re-enrollment is idempotent and never
                 # touches an existing baseline.
-                enroll_database(new_conn, db_path, role, recovery_references)
+                enroll_database(new_conn, db_path, role)
     else:
         _run_migrations(conn)
         if role is not None:
             effective_path = db_path if db_path is not None else _bound_file(conn)
-            enroll_database(conn, effective_path, role, recovery_references)
+            enroll_database(conn, effective_path, role)
 
 
 def _database_role_row(conn: sqlite3.Connection):
@@ -525,7 +526,7 @@ def reconcile_on_restart(db_path: str = None, conn: sqlite3.Connection = None, b
             if owns_cleanup_transaction:
                 conn.execute("COMMIT")
             # Publish externally after commit (separate persistence resource).
-            publish_integrity_baseline(effective_path, role, compute_integrity_hash(conn))
+            _advance_integrity_baseline(effective_path, role, compute_integrity_hash(conn))
         if broker_confirmed_absent_intents is not None:
             if (not isinstance(reconciliation_reference, str) or not reconciliation_reference.strip()
                     or len(reconciliation_reference) > 200):
@@ -552,7 +553,7 @@ def reconcile_on_restart(db_path: str = None, conn: sqlite3.Connection = None, b
             if owns_release_transaction:
                 conn.execute("COMMIT")
             # Publish externally after commit (separate persistence resource).
-            publish_integrity_baseline(effective_path, role, compute_integrity_hash(conn))
+            _advance_integrity_baseline(effective_path, role, compute_integrity_hash(conn))
         # Broker trade date is the only valid day key; caller must supply it.
         # Restart recovery never compares against local or UTC wall-clock dates.
         cursor.execute(
@@ -671,7 +672,7 @@ def insert_intent(conn: sqlite3.Connection, intent_id: str, asset: str, directio
         new_hash = compute_integrity_hash(conn)
         conn.execute("COMMIT")
         # Publish the authenticated baseline externally after the DB commit.
-        publish_integrity_baseline(_bound_file(conn), role, new_hash)
+        _advance_integrity_baseline(_bound_file(conn), role, new_hash)
         return True
     except sqlite3.IntegrityError:
         if conn.in_transaction: conn.execute("ROLLBACK")
@@ -870,7 +871,11 @@ def _record_integrity(conn: sqlite3.Connection) -> None:
             "recording an integrity baseline")
     validate_database_identity(conn, db_path, expected_role=role)
     new_hash = compute_integrity_hash(conn)
-    publish_integrity_baseline(db_path, role, new_hash)
+    # Commit before publishing so publish_integrity_baseline's separate
+    # connection can observe the committed state and verify predecessor
+    # continuity against the actual database contents.
+    conn.commit()
+    _advance_integrity_baseline(db_path, role, new_hash)
 
 
 def _validate_connection_role(conn: sqlite3.Connection, *, expected_role: str) -> str:
@@ -1104,7 +1109,7 @@ def _update_daily_equity_only_core(db_path: str, broker_date: str, current_equit
     # resources and cannot be committed atomically. If publication fails,
     # subsequent reads fail closed until controlled recovery.
     if new_hash is not None:
-        publish_integrity_baseline(db_path, role, new_hash)
+        _advance_integrity_baseline(db_path, role, new_hash)
 
 def update_daily_equity_only(broker_date: str, current_equity: float, apex_floating_pnl: float,
                              locked: bool, reason: str, db_path: str = None,
@@ -1165,7 +1170,7 @@ def record_executed_trade(broker_date: str, execution_id: str = None, trade_id: 
             new_hash = compute_integrity_hash(conn)
             result = int(conn.execute("SELECT trades_today FROM daily_risk_state WHERE id=1").fetchone()[0])
     if new_hash is not None:
-        publish_integrity_baseline(db_path, role, new_hash)
+        _advance_integrity_baseline(db_path, role, new_hash)
     return result
 
 
@@ -1282,7 +1287,7 @@ def record_closed_trade_outcome(broker_date: str, deal_id: str, trade_id: str, n
         new_hash = compute_integrity_hash(conn)
         result = {"duplicate": False, "state": _row_to_dict(cursor, updated)}
     if new_hash is not None:
-        publish_integrity_baseline(db_path, role, new_hash)
+        _advance_integrity_baseline(db_path, role, new_hash)
     return result
 
 
@@ -1320,7 +1325,7 @@ def reserve_apex_position(intent_id: str, asset: str, direction: str, request_fi
             new_hash = compute_integrity_hash(conn)
             result = True
     if new_hash is not None:
-        publish_integrity_baseline(db_path, role, new_hash)
+        _advance_integrity_baseline(db_path, role, new_hash)
     return result
 
 
@@ -1342,7 +1347,7 @@ def transition_position_reservation(intent_id: str, new_state: str, db_path: str
         conn.execute("UPDATE position_reservations SET state=? WHERE intent_id=?", (new_state, intent_id))
         new_hash = compute_integrity_hash(conn)
     if new_hash is not None:
-        publish_integrity_baseline(db_path, role, new_hash)
+        _advance_integrity_baseline(db_path, role, new_hash)
 
 
 def release_unsubmitted_reservation(intent_id: str, db_path: str = None,
@@ -1360,7 +1365,7 @@ def release_unsubmitted_reservation(intent_id: str, db_path: str = None,
         new_hash = compute_integrity_hash(conn)
         result = cur.rowcount == 1
     if new_hash is not None:
-        publish_integrity_baseline(db_path, role, new_hash)
+        _advance_integrity_baseline(db_path, role, new_hash)
     return result
 
 
@@ -1404,7 +1409,7 @@ def release_reservation_after_reconciliation(intent_id: str, reconciliation_refe
             new_hash = compute_integrity_hash(conn)
             result = True
     if new_hash is not None:
-        publish_integrity_baseline(db_path, role, new_hash)
+        _advance_integrity_baseline(db_path, role, new_hash)
     return result
 
 

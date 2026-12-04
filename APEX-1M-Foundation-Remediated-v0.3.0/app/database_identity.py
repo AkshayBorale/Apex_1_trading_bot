@@ -431,8 +431,7 @@ def _record_sequence(canonical_path: str, sequence: int,
         _write_state(state)
 
 
-def enroll_database(conn: sqlite3.Connection, db_path: str, role: str,
-                     recovery_references: Optional[List[str]] = None) -> str:
+def enroll_database(conn: sqlite3.Connection, db_path: str, role: str) -> str:
     """Enroll (or re-validate) a database's role in the external manifest.
 
     The manifest is authoritative: a database cannot establish its own
@@ -440,10 +439,12 @@ def enroll_database(conn: sqlite3.Connection, db_path: str, role: str,
     is never silently relabeled; a conflicting role or a replaced database
     file is rejected.
 
-    Optional `recovery_references` is a list of pre-authorized recovery
-    strings that can be used with reestablish_integrity_baseline to recover
-    a missing integrity baseline. These are stored in the signed manifest
-    and cannot be modified without invalidating the signature.
+    Recovery-reference provisioning is intentionally NOT supported here:
+    recovery references cannot be provisioned by an ordinary enrollment
+    caller, and there is no independent operator-approval mechanism to make
+    such provisioning trustworthy. With no pre-authorized recovery reference,
+    controlled recovery (``reestablish_integrity_baseline``) fails closed and
+    requires offline/manual restoration.
 
     Returns the canonical database path.
     """
@@ -502,18 +503,6 @@ def enroll_database(conn: sqlite3.Connection, db_path: str, role: str,
         "sequence": sequence,
         "registered_at": datetime.now(timezone.utc).timestamp(),
     }
-    if recovery_references:
-        # Validate recovery references: non-empty strings, reasonable length
-        validated_refs = []
-        for ref in recovery_references:
-            if not isinstance(ref, str) or not ref.strip():
-                raise DatabaseIdentityError("recovery_reference must be a non-empty string")
-            if len(ref) > 200:
-                raise DatabaseIdentityError("recovery_reference exceeds maximum length of 200 characters")
-            validated_refs.append(ref.strip())
-        if validated_refs:
-            entry["recovery_references"] = validated_refs
-
     entry["sig"] = sign_payload(_manifest_payload(entry))
     manifest["entries"][canonical_path] = entry
     manifest["sequence"] = int(manifest.get("sequence", 0)) + 1
