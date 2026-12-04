@@ -415,8 +415,7 @@ def _check_rollback(canonical_path: str, sequence: int,
         last = None
     if last is not None and int(sequence) < last:
         raise DatabaseIdentityError(
-            f"identity manifest rolled back for {canonical_path}; refusing to trust"
-        )
+            f"identity manifest rolled back for {canonical_path}; refusing to trust")
 
 
 def _record_sequence(canonical_path: str, sequence: int,
@@ -440,12 +439,12 @@ def enroll_database(conn: sqlite3.Connection, db_path: str, role: str,
     trusted identity by claiming a role in a table. An existing registration
     is never silently relabeled; a conflicting role or a replaced database
     file is rejected.
-    
+
     Optional `recovery_references` is a list of pre-authorized recovery
     strings that can be used with reestablish_integrity_baseline to recover
     a missing integrity baseline. These are stored in the signed manifest
     and cannot be modified without invalidating the signature.
-    
+
     Returns the canonical database path.
     """
     if role not in CLASSIFIED_DB_ROLES:
@@ -475,15 +474,13 @@ def enroll_database(conn: sqlite3.Connection, db_path: str, role: str,
         existing_fingerprint = str(entry.get("fingerprint", ""))
         if existing_fingerprint != fingerprint:
             raise DatabaseIdentityError(
-                "database file was replaced or tampered; identity fingerprint mismatch"
-            )
+                "database file was replaced or tampered; identity fingerprint mismatch")
         existing_role = entry.get("role")
         if existing_role not in CLASSIFIED_DB_ROLES:
             raise DatabaseIdentityError("existing manifest role is malformed")
         if existing_role != role:
             raise DatabaseIdentityError(
-                f"database already classified as {existing_role}; refusing to relabel to {role}"
-            )
+                f"database already classified as {existing_role}; refusing to relabel to {role}")
         # Idempotent re-enrollment: keep the existing entry (including any recovery_references).
         return canonical_path
 
@@ -523,6 +520,14 @@ def enroll_database(conn: sqlite3.Connection, db_path: str, role: str,
     _write_manifest(manifest)
     _record_sequence(canonical_path, sequence, identity)
 
+    # Establish the initial integrity baseline atomically with first-time
+    # enrollment. A baseline always exists immediately after enrollment;
+    # re-enrollment (handled by the early return above) never touches it.
+    from .content_integrity import _create_initial_baseline  # lazy: avoid circular import
+    _create_initial_baseline(
+        conn, canonical_path, role, fingerprint, identity, sequence
+    )
+
     # Internal cross-check row: matches the manifest, never contradicts it.
     _classify_internal(conn, role)
     return canonical_path
@@ -548,12 +553,10 @@ def _classify_internal(conn: sqlite3.Connection, role: str) -> None:
         existing = row[0]
         if existing not in CLASSIFIED_DB_ROLES:
             raise DatabaseIdentityError(
-                f"database role is malformed ({existing!r}); refusing to relabel"
-            )
+                f"database role is malformed ({existing!r}); refusing to relabel")
         if existing != role:
             raise DatabaseIdentityError(
-                f"database already classified as {existing}; refusing to relabel to {role}"
-            )
+                f"database already classified as {existing}; refusing to relabel to {role}")
 
 
 def validate_database_identity(
@@ -580,7 +583,8 @@ def validate_database_identity(
     """
     if expected_role not in CLASSIFIED_DB_ROLES:
         raise DatabaseIdentityError(
-            f"expected_role must be one of {sorted(CLASSIFIED_DB_ROLES)}, got {expected_role!r}")
+            f"expected_role must be one of {sorted(CLASSIFIED_DB_ROLES)}, got {expected_role!r}"
+        )
 
     # The file this connection is actually bound to, per SQLite itself.
     bound_file = _bound_file(conn)
@@ -588,7 +592,8 @@ def validate_database_identity(
     if canonical_path != bound_file:
         raise DatabaseIdentityError(
             f"connection is bound to {bound_file!r}, not the requested {canonical_path!r}; "
-            "refusing to validate a mismatched database")
+            "refusing to validate a mismatched database"
+        )
 
     identity = _file_identity(bound_file)
 
@@ -635,101 +640,11 @@ def validate_database_identity(
 
     if role != expected_role:
         raise DatabaseIdentityError(
-            f"database role mismatch: expected {expected_role}, database is {role}")
+            f"database role mismatch: expected {expected_role}, database is {role}"
+        )
 
     _record_sequence(canonical_path, int(entry.get("sequence", 0)), identity)
     return role
-
-
-def authorize_recovery_reference(
-    conn: sqlite3.Connection,
-    db_path: str,
-    recovery_reference: str,
-    *,
-    expected_role: str,
-) -> None:
-    """Authorize an additional recovery reference for an enrolled database.
-
-    This function adds a new authorized recovery reference to the identity
-    manifest entry for the database. The manifest is re-signed, so the new
-    reference becomes part of the tamper-evident record.
-
-    Requires full identity validation (role, fingerprint, dev:inode, signature)
-    before adding the reference. The connection must be bound to the enrolled
-    database file.
-
-    This is the only way to add new recovery references after initial enrollment.
-    """
-    if expected_role not in CLASSIFIED_DB_ROLES:
-        raise DatabaseIdentityError(
-            f"expected_role must be one of {sorted(CLASSIFIED_DB_ROLES)}, got {expected_role!r}")
-
-    if not isinstance(recovery_reference, str) or not recovery_reference.strip():
-        raise DatabaseIdentityError("recovery_reference must be a non-empty string")
-    if len(recovery_reference) > 200:
-        raise DatabaseIdentityError("recovery_reference exceeds maximum length of 200 characters")
-    recovery_reference = recovery_reference.strip()
-
-    # Full identity validation (same as validate_database_identity)
-    bound_file = _bound_file(conn)
-    canonical_path = _canonical_path(db_path)
-    if canonical_path != bound_file:
-        raise DatabaseIdentityError(
-            f"connection is bound to {bound_file!r}, not the requested {canonical_path!r}; "
-            "refusing to validate a mismatched database")
-
-    identity = _file_identity(bound_file)
-
-    manifest = _read_manifest()
-    entry = _find_entry(manifest, canonical_path, identity)
-    if entry is None:
-        raise DatabaseIdentityError(
-            "database is unclassified; cannot authorize recovery reference")
-
-    if not _verify_entry_signature(entry):
-        raise DatabaseIdentityError(
-            "identity manifest entry signature is invalid; refusing to trust database")
-
-    _check_rollback(canonical_path, entry.get("sequence", 0), identity)
-
-    current_app_id = _application_id(conn)
-    if str(current_app_id) != str(entry.get("fingerprint", "")):
-        raise DatabaseIdentityError(
-            "database fingerprint mismatch; file was replaced, copied, or tampered")
-
-    if identity is not None:
-        if entry.get("dev") != identity["dev"] or entry.get("ino") != identity["ino"]:
-            raise DatabaseIdentityError(
-                "database file identity (device/inode) mismatch; file was replaced")
-
-    role = entry.get("role")
-    if role not in CLASSIFIED_DB_ROLES:
-        raise DatabaseIdentityError(f"manifest database role is malformed: {role!r}")
-
-    if role != expected_role:
-        raise DatabaseIdentityError(
-            f"database role mismatch: expected {expected_role}, database is {role}")
-
-    internal_role = _read_internal_role(conn)
-    if internal_role is not None and internal_role != role:
-        raise DatabaseIdentityError(
-            "database internal role conflicts with the signed identity manifest; "
-            "tampering detected")
-
-    # Add the new recovery reference
-    existing_refs = entry.get("recovery_references", [])
-    if not isinstance(existing_refs, list):
-        existing_refs = []
-    if recovery_reference not in existing_refs:
-        existing_refs.append(recovery_reference)
-        entry["recovery_references"] = existing_refs
-        # Re-sign the entry with the updated recovery_references
-        entry["sig"] = sign_payload(_manifest_payload(entry))
-        manifest["entries"][canonical_path] = entry
-        manifest["sequence"] = int(manifest.get("sequence", 0)) + 1
-        _write_manifest(manifest)
-
-    _record_sequence(canonical_path, int(entry.get("sequence", 0)), identity)
 
 
 __all__ = [
@@ -740,7 +655,6 @@ __all__ = [
     "DATABASE_IDENTITY_SQL",
     "enroll_database",
     "validate_database_identity",
-    "authorize_recovery_reference",
     "_get_manifest_path",
     "_get_state_path",
 ]

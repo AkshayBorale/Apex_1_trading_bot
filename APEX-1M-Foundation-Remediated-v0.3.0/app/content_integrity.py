@@ -235,23 +235,49 @@ def _find_entry(manifest: Dict[str, Any], canonical_path: str,
     return None
 
 
+def _create_initial_baseline(conn: sqlite3.Connection, canonical_path: str,
+                             role: str, fingerprint: str,
+                             identity: Optional[Dict[str, Any]],
+                             integrity_sequence: int) -> None:
+    """Create the initial signed integrity baseline during first-time enrollment.
+
+    Called only by database_identity.enroll_database on first-time enrollment,
+    so a baseline always exists immediately after a database is enrolled.
+    Re-enrollment never reaches this function. The baseline is bound to the
+    database identity (role, fingerprint, dev:ino) and published externally.
+    """
+    current_hash = compute_integrity_hash(conn)
+    now = datetime.now(timezone.utc).timestamp()
+
+    entry = {
+        "path": canonical_path,
+        "role": role,
+        "fingerprint": fingerprint,
+        "dev": identity["dev"] if identity else None,
+        "ino": identity["ino"] if identity else None,
+        "integrity_sequence": integrity_sequence,
+        "canonical_hash": current_hash,
+        "registered_at": now,
+        "updated_at": now,
+    }
+    entry["sig"] = sign_payload(_manifest_payload(entry))
+    manifest = _read_integrity_manifest()
+    manifest["entries"][canonical_path] = entry
+    manifest["sequence"] = int(manifest.get("sequence", 0)) + 1
+    _write_integrity_manifest(manifest)
+    _record_integrity_sequence(canonical_path, integrity_sequence, identity)
+
+
 def establish_integrity_baseline(conn: sqlite3.Connection, db_path: str,
-                                  role: str,
-                                  *,
-                                  _first_time: bool = False) -> str:
-    """Establish the initial authenticated integrity baseline for a database.
+                                 role: str) -> str:
+    """Verify the authenticated integrity baseline for a database.
 
-    Called during enrollment (init_db with a role). Computes the hash over
-    the current protected state, binds it to the database identity and role,
-    signs it, and publishes it externally. Never silently re-establishes a
-    baseline for an already-enrolled database. If the database is already
-    enrolled but the integrity baseline is missing, fails closed — recovery
-    requires reestablish_integrity_baseline with an authorized recovery reference.
-    Returns the canonical database path.
-
-    ``_first_time`` is set by init_db only during genuine first-time
-    enrollment (when enroll_database just created the identity entry). It is
-    never set on re-enrollment of an already-classified database.
+    First-time baseline creation is performed atomically by
+    database_identity.enroll_database during enrollment; this function never
+    silently creates a new baseline. If a baseline already exists it is
+    verified and returned unchanged. If no baseline exists (an enrolled
+    database whose baseline is missing), it fails closed — recovery requires
+    reestablish_integrity_baseline with an authorized recovery reference.
     """
     if role not in CLASSIFIED_DB_ROLES:
         raise DatabaseIdentityError(f"unknown database role {role!r}")
@@ -261,51 +287,22 @@ def establish_integrity_baseline(conn: sqlite3.Connection, db_path: str,
     manifest = _read_integrity_manifest()
     entry = _find_entry(manifest, canonical_path, identity)
     if entry is not None:
-        # Baseline already exists for this database; do not overwrite.
+        # Baseline already exists for this database; verify and return without
+        # overwriting. Never silently recreate over potentially tampered data.
         if not _verify_entry_signature(entry):
             raise DatabaseIdentityError(
                 "existing integrity manifest entry is unsigned/tampered")
         return canonical_path
 
-    # No integrity baseline exists. Check if database is already enrolled.
-    id_manifest = _read_manifest()
-    id_entry = _find_entry(id_manifest, canonical_path, identity)
-    if id_entry is not None:
-        # Database is enrolled but integrity baseline is missing.
-        if not _first_time:
-            # Re-enrollment of an already-classified database: fail closed.
-            # Recovery requires explicit reestablish_integrity_baseline with
-            # an authorized recovery reference — never silent recreation by init_db.
-            raise DatabaseIdentityError(
-                f"content-integrity baseline missing for enrolled database {canonical_path}; "
-                "refusing to silently re-establish; use reestablish_integrity_baseline "
-                "with an authorized recovery reference")
-        # _first_time=True: this is genuine first-time enrollment
-        # (enroll_database just created the identity entry). Allow baseline creation.
-
-    # First-time baseline establishment for a newly enrolled database.
-    current_hash = compute_integrity_hash(conn)
-    now = datetime.now(timezone.utc).timestamp()
-
-    integrity_sequence = int(id_entry.get("sequence", 0)) if id_entry else 0
-
-    entry = {
-        "path": canonical_path,
-        "role": role,
-        "fingerprint": str(_application_id(conn)),
-        "dev": identity["dev"] if identity else None,
-        "ino": identity["ino"] if identity else None,
-        "integrity_sequence": integrity_sequence,
-        "canonical_hash": current_hash,
-        "registered_at": now,
-        "updated_at": now,
-    }
-    entry["sig"] = sign_payload(_manifest_payload(entry))
-    manifest["entries"][canonical_path] = entry
-    manifest["sequence"] = int(manifest.get("sequence", 0)) + 1
-    _write_integrity_manifest(manifest)
-    _record_integrity_sequence(canonical_path, integrity_sequence, identity)
-    return canonical_path
+    # No baseline exists. Fail closed: never silently create a baseline over
+    # potentially tampered data. First-time creation is performed by
+    # enroll_database during enrollment; recovery requires
+    # reestablish_integrity_baseline with an authorized recovery reference.
+    raise DatabaseIdentityError(
+        f"content-integrity baseline missing for {canonical_path}; "
+        "refusing to silently create one; use enroll_database (first-time "
+        "enrollment) or reestablish_integrity_baseline (authorized recovery)"
+    )
 
 
 def verify_integrity_baseline(conn: sqlite3.Connection, db_path: str,

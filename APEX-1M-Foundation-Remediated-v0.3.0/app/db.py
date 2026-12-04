@@ -115,7 +115,6 @@ from .database_identity import (  # noqa: E402
 from .content_integrity import (  # noqa: E402
     verify_integrity_baseline,
     publish_integrity_baseline,
-    establish_integrity_baseline,
     compute_integrity_hash,
     reestablish_integrity_baseline,
     INTEGRITY_SCOPE,
@@ -426,33 +425,16 @@ def init_db(db_path: str = None, conn: sqlite3.Connection = None, role: str = No
         with ApexDB(db_path) as new_conn:
             _run_migrations(new_conn)
             if role is not None:
-                # Determine if this is first-time enrollment or re-enrollment
-                # BEFORE enroll_database runs (enroll_database is idempotent and
-                # would hide whether the database was already enrolled).
-                canonical_path = _canonical_path(db_path)
-                identity = _file_identity(canonical_path)
-                id_manifest = _read_manifest()
-                already_enrolled = _find_entry(id_manifest, canonical_path, identity) is not None
+                # enroll_database establishes the signed identity entry and, on
+                # first-time enrollment, atomically creates the initial
+                # integrity baseline. Re-enrollment is idempotent and never
+                # touches an existing baseline.
                 enroll_database(new_conn, db_path, role, recovery_references)
-                # Only establish the integrity baseline on first-time enrollment.
-                # On re-enrollment, a missing baseline requires explicit
-                # reestablish_integrity_baseline — never silent recreation.
-                if not already_enrolled:
-                    establish_integrity_baseline(new_conn, db_path, role,
-                                                 _first_time=True)
     else:
         _run_migrations(conn)
         if role is not None:
-            # Determine if this is first-time enrollment or re-enrollment
             effective_path = db_path if db_path is not None else _bound_file(conn)
-            canonical_path = _canonical_path(effective_path)
-            identity = _file_identity(canonical_path)
-            id_manifest = _read_manifest()
-            already_enrolled = _find_entry(id_manifest, canonical_path, identity) is not None
-            enroll_database(conn, db_path, role, recovery_references)
-            if not already_enrolled:
-                establish_integrity_baseline(conn, db_path, role,
-                                             _first_time=True)
+            enroll_database(conn, effective_path, role, recovery_references)
 
 
 def _database_role_row(conn: sqlite3.Connection):

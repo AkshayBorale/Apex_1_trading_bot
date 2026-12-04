@@ -95,9 +95,17 @@ def _props(base="XAU"):
     )
 
 
-def _seed_day(path, role, date=D1, equity=EQUITY):
-    """Classify `path` with `role` and seed day-start risk state."""
-    init_db(path, role=role)
+def _seed_day(path, role, date=D1, equity=EQUITY,
+              recovery_references=None):
+    """Classify `path` with `role` and seed day-start risk state.
+
+    init_db -> enroll_database creates the signed identity entry and, on
+    first-time enrollment, atomically establishes the initial integrity
+    baseline. Optional `recovery_references` are pre-authorized at enrollment
+    and can only be used with reestablish_integrity_baseline (controlled
+    recovery); they cannot be added after enrollment by an ordinary caller.
+    """
+    init_db(path, role=role, recovery_references=recovery_references)
     if role == DB_ROLE_PRODUCTION:
         with ApexDB(path) as conn:
             conn.execute(
@@ -681,7 +689,10 @@ def test_restart_and_recovery_continue_to_work(isolated_identity, tmp_path):
 
 def test_controlled_recovery_reestablishes_baseline(isolated_identity, tmp_path):
     path = str(tmp_path / "prod.db")
-    _seed_day(path, DB_ROLE_PRODUCTION)
+    # Pre-authorize the recovery reference at enrollment (the only supported
+    # route; it cannot be added after enrollment by an ordinary caller).
+    _seed_day(path, DB_ROLE_PRODUCTION,
+              recovery_references=["recovery-after-manifest-loss"])
     before = _full_snapshot(path)
     # Delete the external baseline, then perform controlled recovery which
     # re-establishes it from current DB state with an audit reference.
@@ -695,10 +706,6 @@ def test_controlled_recovery_reestablishes_baseline(isolated_identity, tmp_path)
     with pytest.raises(DatabaseIdentityError, match="baseline missing"):
         get_daily_risk_state(sqlite3.connect(path), D1,
                              expected_role=DB_ROLE_PRODUCTION)
-    # Authorize the recovery reference first (required by new security model).
-    with ApexDB(path) as conn:
-        di.authorize_recovery_reference(conn, path, "recovery-after-manifest-loss",
-                                        expected_role=DB_ROLE_PRODUCTION)
     # Controlled recovery re-establishes the baseline from verified state.
     # The caller must supply the expected hash computed from verified state.
     with ApexDB(path) as conn:
@@ -802,7 +809,8 @@ def test_reestablish_without_expected_hash_fails(isolated_identity, tmp_path):
     """reestablish_integrity_baseline() requires expected_hash — calling it
     without the keyword argument must fail."""
     path = str(tmp_path / "prod.db")
-    _seed_day(path, DB_ROLE_PRODUCTION)
+    # Pre-authorize the recovery reference at enrollment (only supported route).
+    _seed_day(path, DB_ROLE_PRODUCTION, recovery_references=["recovery-ref"])
 
     # Delete the baseline
     manifest = ci._read_integrity_manifest()
@@ -810,11 +818,6 @@ def test_reestablish_without_expected_hash_fails(isolated_identity, tmp_path):
     manifest.get("entries", {}).pop(cp, None)
     with open(ci._get_integrity_manifest_path(), "w") as fh:
         json.dump(manifest, fh)
-
-    # Authorize the recovery reference
-    with ApexDB(path) as conn:
-        di.authorize_recovery_reference(conn, path, "recovery-ref",
-                                        expected_role=DB_ROLE_PRODUCTION)
 
     # Calling without expected_hash must fail (missing required keyword arg)
     with ApexDB(path) as conn:
@@ -828,7 +831,8 @@ def test_reestablish_with_wrong_expected_hash_fails_closed(isolated_identity, tm
     recovery reference but a WRONG expected_hash must fail closed — it must not
     bless tampered state."""
     path = str(tmp_path / "prod.db")
-    _seed_day(path, DB_ROLE_PRODUCTION)
+    # Pre-authorize the recovery reference at enrollment (only supported route).
+    _seed_day(path, DB_ROLE_PRODUCTION, recovery_references=["recovery-ref"])
 
     # Capture the correct hash BEFORE tampering (this is what a legitimate
     # caller would compute from independently verified state).
@@ -846,11 +850,6 @@ def test_reestablish_with_wrong_expected_hash_fails_closed(isolated_identity, tm
     manifest.get("entries", {}).pop(cp, None)
     with open(ci._get_integrity_manifest_path(), "w") as fh:
         json.dump(manifest, fh)
-
-    # Authorize the recovery reference
-    with ApexDB(path) as conn:
-        di.authorize_recovery_reference(conn, path, "recovery-ref",
-                                        expected_role=DB_ROLE_PRODUCTION)
 
     # Controlled recovery with the CORRECT hash (from before tampering) must
     # fail because the current database state (tampered) doesn't match.
@@ -870,7 +869,8 @@ def test_reestablish_with_correct_expected_hash_succeeds(isolated_identity, tmp_
     """reestablish_integrity_baseline() with a valid pre-authorized recovery
     reference and a matching expected_hash must succeed when state is intact."""
     path = str(tmp_path / "prod.db")
-    _seed_day(path, DB_ROLE_PRODUCTION)
+    # Pre-authorize the recovery reference at enrollment (only supported route).
+    _seed_day(path, DB_ROLE_PRODUCTION, recovery_references=["recovery-ref"])
 
     # Delete the baseline (no tampering — state is intact)
     manifest = ci._read_integrity_manifest()
@@ -878,11 +878,6 @@ def test_reestablish_with_correct_expected_hash_succeeds(isolated_identity, tmp_
     manifest.get("entries", {}).pop(cp, None)
     with open(ci._get_integrity_manifest_path(), "w") as fh:
         json.dump(manifest, fh)
-
-    # Authorize the recovery reference
-    with ApexDB(path) as conn:
-        di.authorize_recovery_reference(conn, path, "recovery-ref",
-                                        expected_role=DB_ROLE_PRODUCTION)
 
     # Compute the expected hash from the current (intact) state
     with ApexDB(path) as conn:
@@ -909,7 +904,8 @@ def test_crash_between_db_commit_and_publication_then_recovery(isolated_identity
     """Crash consistency: DB commit happens, external publication does not.
     Reads fail closed until controlled recovery with correct expected_hash."""
     path = str(tmp_path / "prod.db")
-    _seed_day(path, DB_ROLE_PRODUCTION)
+    # Pre-authorize the recovery reference at enrollment (only supported route).
+    _seed_day(path, DB_ROLE_PRODUCTION, recovery_references=["crash-recovery"])
 
     # Record a trade to advance state and baseline
     record_executed_trade(D1, "exec1", "trade1", path,
@@ -928,11 +924,6 @@ def test_crash_between_db_commit_and_publication_then_recovery(isolated_identity
     with pytest.raises(DatabaseIdentityError):
         get_daily_risk_state(sqlite3.connect(path), D1,
                              expected_role=DB_ROLE_PRODUCTION)
-
-    # Authorize recovery reference
-    with ApexDB(path) as conn:
-        di.authorize_recovery_reference(conn, path, "crash-recovery",
-                                        expected_role=DB_ROLE_PRODUCTION)
 
     # Controlled recovery with the post-commit hash should succeed
     with ApexDB(path) as conn:
@@ -973,3 +964,152 @@ def test_toctou_file_replacement_after_connection_open(isolated_identity, tmp_pa
         ci.verify_integrity_baseline(conn, path, expected_role=DB_ROLE_PRODUCTION)
 
     conn.close()
+
+
+# ── Issue 1: authorize_recovery_reference removed ──
+
+
+def test_authorize_recovery_reference_is_removed(isolated_identity, tmp_path):
+    """Issue 1: authorize_recovery_reference() is removed — an ordinary
+    production caller cannot authorize its own recovery reference or add a
+    reference after enrollment. Recovery references are pre-authorized only at
+    enrollment (init_db recovery_references) and stored in the signed manifest."""
+    path = str(tmp_path / "prod.db")
+    _seed_day(path, DB_ROLE_PRODUCTION)
+    assert not hasattr(di, "authorize_recovery_reference")
+    assert "authorize_recovery_reference" not in di.__all__
+
+
+def test_tampered_db_cannot_authorize_or_reestablish(isolated_identity, tmp_path):
+    """Issue 2: after direct SQL tampering and deletion of the external
+    integrity baseline, an ordinary caller cannot authorize a reference,
+    calculate the modified hash, and re-establish the baseline. No recovery
+    reference was pre-authorized at enrollment, so recovery fails closed."""
+    path = str(tmp_path / "prod.db")
+    # No recovery reference pre-authorized at enrollment.
+    _seed_day(path, DB_ROLE_PRODUCTION)
+
+    # Tamper the database directly via SQL
+    with ApexDB(path) as conn:
+        conn.execute("UPDATE daily_risk_state SET drawn_today=999999 WHERE id=1")
+        conn.commit()
+
+    # Delete the external baseline
+    manifest = ci._read_integrity_manifest()
+    cp = di._canonical_path(str(path))
+    manifest.get("entries", {}).pop(cp, None)
+    with open(ci._get_integrity_manifest_path(), "w") as fh:
+        json.dump(manifest, fh)
+
+    # No authorize_recovery_reference exists — ordinary caller cannot add a
+    # reference after tampering.
+    assert not hasattr(di, "authorize_recovery_reference")
+
+    # Reestablish with a non-pre-authorized reference must fail closed, even
+    # with the (tampered) current hash supplied.
+    tampered_hash = ci.compute_integrity_hash(sqlite3.connect(path))
+    with ApexDB(path) as conn:
+        with pytest.raises(DatabaseIdentityError, match="not authorized"):
+            ci.reestablish_integrity_baseline(conn, path, DB_ROLE_PRODUCTION,
+                                              "any-reference",
+                                              expected_hash=tampered_hash)
+
+    # Baseline not re-established; database/manifest untouched by the attempt.
+    manifest = ci._read_integrity_manifest()
+    assert cp not in manifest.get("entries", {}), "baseline must not be re-established"
+
+
+# ── Issue 2: structurally protected first-enrollment ──
+
+
+def test_establish_integrity_baseline_fails_on_enrolled_missing_baseline(
+        isolated_identity, tmp_path):
+    """Direct invocation of establish_integrity_baseline() on an already-enrolled
+    database with a missing baseline cannot recreate that baseline. It fails
+    closed — there is no _first_time flag to bypass."""
+    path = str(tmp_path / "prod.db")
+    _seed_day(path, DB_ROLE_PRODUCTION)
+    manifest = ci._read_integrity_manifest()
+    cp = di._canonical_path(str(path))
+    assert cp in manifest.get("entries", {}), "baseline should exist after seed"
+    # Delete the external baseline
+    manifest.get("entries", {}).pop(cp, None)
+    with open(ci._get_integrity_manifest_path(), "w") as fh:
+        json.dump(manifest, fh)
+    # Direct call must fail closed.
+    with ApexDB(path) as conn:
+        with pytest.raises(DatabaseIdentityError, match="baseline missing"):
+            ci.establish_integrity_baseline(conn, path, DB_ROLE_PRODUCTION)
+    # Baseline not recreated.
+    assert cp not in ci._read_integrity_manifest().get("entries", {}), \
+        "baseline must not be recreated by establish_integrity_baseline"
+
+
+def test_first_time_enrollment_creates_baseline(isolated_identity, tmp_path):
+    """Genuine first-time enrollment still works: init_db() on a fresh database
+    establishes the signed integrity baseline atomically with enrollment via
+    enroll_database."""
+    path = str(tmp_path / "fresh.db")
+    init_db(path, role=DB_ROLE_SHADOW_SIM)
+    manifest = ci._read_integrity_manifest()
+    cp = di._canonical_path(str(path))
+    assert cp in manifest.get("entries", {}), "baseline must exist after enrollment"
+    entry = manifest["entries"][cp]
+    assert ci._verify_entry_signature(entry)
+    assert entry["role"] == DB_ROLE_SHADOW_SIM
+
+
+def test_reestablish_without_preauthorized_reference_fails_closed(
+        isolated_identity, tmp_path):
+    """Missing or invalid recovery authorization fails closed without modifying
+    the database or external trust manifests. No reference was pre-authorized
+    at enrollment."""
+    path = str(tmp_path / "prod.db")
+    _seed_day(path, DB_ROLE_PRODUCTION)  # no recovery_references
+    before = _db_snapshot(path)
+    # Delete the baseline
+    manifest = ci._read_integrity_manifest()
+    cp = di._canonical_path(str(path))
+    manifest.get("entries", {}).pop(cp, None)
+    with open(ci._get_integrity_manifest_path(), "w") as fh:
+        json.dump(manifest, fh)
+    with ApexDB(path) as conn:
+        expected_hash = ci.compute_integrity_hash(conn)
+        with pytest.raises(DatabaseIdentityError, match="not authorized"):
+            ci.reestablish_integrity_baseline(conn, path, DB_ROLE_PRODUCTION,
+                                              "unauthorized-ref",
+                                              expected_hash=expected_hash)
+    # Database unchanged and no baseline re-established.
+    _assert_db_unchanged(path, before)
+    assert cp not in ci._read_integrity_manifest().get("entries", {}), \
+        "baseline must not be re-established"
+
+
+def test_recovery_requires_independent_authorization(isolated_identity, tmp_path):
+    """The remaining supported recovery route requires authorization that is
+    independent of the ordinary application caller: references are set only at
+    enrollment (init_db recovery_references), never added later by the
+    application. A reference not pre-authorized at enrollment is rejected."""
+    path = str(tmp_path / "prod.db")
+    _seed_day(path, DB_ROLE_PRODUCTION, recovery_references=["enrolled-ref"])
+    # Delete the baseline
+    manifest = ci._read_integrity_manifest()
+    cp = di._canonical_path(str(path))
+    manifest.get("entries", {}).pop(cp, None)
+    with open(ci._get_integrity_manifest_path(), "w") as fh:
+        json.dump(manifest, fh)
+    expected_hash = ci.compute_integrity_hash(sqlite3.connect(path))
+    # A reference not pre-authorized at enrollment is rejected.
+    with ApexDB(path) as conn:
+        with pytest.raises(DatabaseIdentityError, match="not authorized"):
+            ci.reestablish_integrity_baseline(conn, path, DB_ROLE_PRODUCTION,
+                                              "later-added-ref",
+                                              expected_hash=expected_hash)
+    # Only the pre-authorized reference succeeds.
+    with ApexDB(path) as conn:
+        ci.reestablish_integrity_baseline(conn, path, DB_ROLE_PRODUCTION,
+                                          "enrolled-ref",
+                                          expected_hash=expected_hash)
+    state = get_daily_risk_state(sqlite3.connect(path), D1,
+                                 expected_role=DB_ROLE_PRODUCTION)
+    assert state is not None
