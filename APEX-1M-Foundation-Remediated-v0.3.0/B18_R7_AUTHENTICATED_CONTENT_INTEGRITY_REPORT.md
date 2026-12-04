@@ -8,70 +8,80 @@
 
 ## 3. Parent Chain
 ```
-434ac23 (HEAD -> remediation/b18-r7-authenticated-content-integrity) B-18 R6: complete identity enforcement
+9ac8d57 (remediation/b18-r7-authenticated-content-integrity, HEAD before R7 correction) B-18 R7: authenticated content integrity
+434ac23 (origin/remediation/b18-r6-complete-identity-enforcement) B-18 R6: complete identity enforcement
 f841915 (origin/remediation/b18-r5-trusted-database-identity) B-18 R5: trusted database identity remediation
-a51ff65 (origin/remediation/b18-r4-database-identity-enforcement) docs: record accurate R4 commit SHA
-aae0316 B-18 R4: enforce persistent database-role boundary
-f18560b (origin/remediation/b18-r3-synthetic-authority-isolation) B-18 R3: structurally isolate synthetic date authority
 ```
 
-## 4. Complete Changed-File List
+## 4. Final Commit
+- **Commit SHA:** `2c9dfb2f9771faf21b608f1bcb940e0aa2da5347`
+- **Parent SHA:** `9ac8d57f36ba872ab7c68a5df164794b0ef79db8` (R7 branch HEAD, verified equal to remote)
+- **Commit URL:** https://github.com/AkshayBorale/Apex_1_trading_bot/commit/2c9dfb2f9771faf21b608f1bcb940e0aa2da5347
+- **Push:** `9ac8d57..2c9dfb2` pushed to `origin/remediation/b18-r7-authenticated-content-integrity`; remote HEAD verified equal to local HEAD.
+
+## 5. Complete Changed-File List (7 files)
 
 | File | Status |
 |------|--------|
-| `app/content_integrity.py` | Modified (R7 remediation: fixed critical issues) |
-| `app/db.py` | Modified (R7 remediation: init_db no longer re-establishes baseline on re-enrollment) |
-| `tests/test_b18_r7_authenticated_content_integrity.py` | Modified (added adversarial tests for Issues 1 & 2, crash consistency, TOCTOU) |
-| `tests/test_b18_r5_trusted_database_identity.py` | Modified (_seed_day establishes baseline explicitly on re-enrollment) |
-| `tests/simulation/test_simulation_foundation_isolation.py` | Modified |
-| `tests/simulation/test_simulation_offline.py` | Modified |
-| `tests/strategy/test_safety_boundaries.py` | Modified |
-| `tests/test_apex_remediation_regressions.py` | Modified |
-| `tests/test_b18_broker_date_authority.py` | Modified |
-| `tests/test_b18_r4_database_identity.py` | Modified |
-| `tests/test_b18_r6_complete_identity_enforcement.py` | Modified |
-| `tests/test_capital_protection_patch.py` | Modified |
-| `tests/test_risk_and_idempotency.py` | Modified |
-| `tests/test_v040_remediation_regressions.py` | Modified |
+| `app/database_identity.py` | Modified — removed `authorize_recovery_reference()`; `enroll_database()` now atomically establishes the initial integrity baseline on first-time enrollment |
+| `app/content_integrity.py` | Modified — removed `_first_time` parameter from `establish_integrity_baseline()`; function never silently creates a baseline (fails closed on missing); added `_create_initial_baseline()` used only by `enroll_database` on first-time enrollment |
+| `app/db.py` | Modified — `init_db()` delegates enrollment + baseline establishment to `enroll_database()`; removed the `already_enrolled`/`establish_integrity_baseline(_first_time=...)` logic |
+| `tests/test_b18_r7_authenticated_content_integrity.py` | Modified — removed all `authorize_recovery_reference()` usage; recovery references pre-authorized at enrollment; added 8 adversarial tests |
+| `tests/test_b18_r5_trusted_database_identity.py` | Modified — `_seed_day()` no longer calls `establish_integrity_baseline(..., _first_time=True)` |
+| `tests/simulation/test_simulation_offline.py` | Modified — updated `PROTECTED_HASHES["app/db.py"]` for the intentional `init_db` simplification |
+| `tests/strategy/test_safety_boundaries.py` | Modified — updated `PROTECTED_HASHES["app/db.py"]` for the intentional `init_db` simplification |
 
-## 5. Security Boundary & Honest Limitations
+**Diff statistics:** 7 files changed, 256 insertions(+), 226 deletions(-).
+
+## 6. Security Boundary & Honest Limitations
 
 ### Claimed Boundary
-1. **External Manifest Custody**: Canonical protected-state digest is independently authenticated and stored OUTSIDE the SQLite database in a signed manifest (`~/.config/apex-1m/content_integrity_manifest.json`), HMAC-signed via approved POSIX O_NOFOLLOW key custody (`app.config.get_hmac_key`).
-2. **Database Identity Binding**: Baseline entry is cryptographically bound to the enrolled database identity (role, application_id fingerprint, dev:inode).
-3. **Monotonic Sequence & High-Water Tracking**: Anti-rollback protection via sequence checks and signed high-water state.
-4. **Fail-Closed Enforcement**: Direct SQL modifications of protected tables (`daily_risk_state`, `position_reservations`, `executed_trades`, `processed_deals`, `logical_trade_outcomes`, `order_intents`), manifest tampering, missing/deleted baselines, sequence rollback, and cross-role substitution are all detected fail-closed prior to any risk-critical read or mutation.
-5. **Crash Consistency Model**: DB commit and external publication are separate resources. Publication occurs post-DB commit. If publication fails, subsequent reads fail closed until controlled recovery with audit reference (`reestablish_integrity_baseline`) is performed.
-6. **No Silent Baseline Creation**: `init_db()` only establishes the integrity baseline on first-time enrollment. On re-enrollment of an already-classified database, `init_db` skips baseline establishment — a missing baseline must be recovered explicitly via `reestablish_integrity_baseline` with a pre-authorized recovery reference and a matching `expected_hash`.
+1. **No self-service recovery authorization.** `authorize_recovery_reference()` is removed. Ordinary application code cannot authorize a recovery reference or add one after enrollment. Recovery references are pre-authorized only at enrollment (`init_db(recovery_references=[...])`) and stored in the externally signed identity manifest.
+2. **No caller-controlled first-time enrollment.** `establish_integrity_baseline()` no longer accepts a `_first_time` flag. It never silently creates a baseline: an enrolled database with a missing baseline fails closed.
+3. **Externally signed manifests.** Identity manifest (`database_identity_manifest.json`) and content-integrity manifest (`content_integrity_manifest.json`) are kept outside the database file, HMAC-signed via the approved POSIX `O_NOFOLLOW` key custody (`app.config.get_hmac_key`). The key is never stored in SQLite.
+4. **Database identity binding.** Baseline entry bound to enrolled database identity (role, application_id fingerprint, dev:inode). `PRAGMA database_list` binds validation to the live connection's backing file.
+5. **Monotonic sequence & high-water tracking.** Anti-rollback via sequence checks and signed high-water state.
+6. **Fail-closed enforcement.** Direct SQL modifications of protected tables, manifest tampering, missing/deleted baselines, sequence rollback, and cross-role substitution are detected fail-closed prior to any risk-critical read or mutation.
+7. **Controlled recovery.** `reestablish_integrity_baseline()` requires a pre-authorized recovery reference AND a caller-supplied `expected_hash` that must match `compute_integrity_hash(conn)` before blessing. Two-fold authorization independent of the ordinary caller.
 
-### Critical Issues Found and Fixed (R7 Remediation)
-1. **Issue 1 — `init_db()` silently recreating missing baseline**: `init_db()` unconditionally called `establish_integrity_baseline()` on every enrollment with a role, including re-enrollment of an already-classified database. `establish_integrity_baseline()` had a code path that allowed baseline creation when the database was enrolled but had no integrity high-water state, which could silently recreate a baseline over tampered data. Fixed: `init_db` now tracks first-time vs re-enrollment and only establishes the baseline on first-time enrollment. `establish_integrity_baseline()` accepts a `_first_time` flag; without it, an already-enrolled database with a missing baseline fails closed.
-2. **Issue 2 — `reestablish_integrity_baseline()` blessing tampered state**: The function validated database identity (role, fingerprint, dev:ino, manifest signature) but not content integrity, then computed `compute_integrity_hash(conn)` from the caller's connection and blessed it as the new baseline using only a caller-supplied recovery reference. Also had a signature-verification bug: it used content_integrity's `_verify_entry_signature()` (payload format without `recovery_references`) to verify an IDENTITY manifest entry (signed with database_identity's `_manifest_payload()` which includes `recovery_references`), causing valid entries to fail verification. Fixed: (a) signature verification now uses database_identity's `_verify_entry_signature` for identity manifest entries; (b) `reestablish_integrity_baseline` now requires a caller-supplied `expected_hash` parameter that must match `compute_integrity_hash(conn)` before blessing, providing two-fold authorization (pre-authorized recovery reference + committed state hash); (c) removed DEBUG print statements and unnecessary inline imports.
+### Critical Issues Fixed (R7 Correction)
+1. **Issue 1 — Remove self-service recovery authorization.** Removed `authorize_recovery_reference()` so ordinary application code cannot authorize its own recovery. Recovery references may only be established at enrollment via `init_db(recovery_references=...)`; `enroll_database()` stores them in the signed manifest. No production operator identity, key custody mechanism, hardware trust root, or approval service was invented.
+2. **Issue 2 — Remove caller-controlled first-time enrollment authorization.** Removed the `_first_time` keyword argument from `establish_integrity_baseline()`. First-time baseline creation is now a structurally protected flow performed atomically by `enroll_database()` during enrollment (no caller-supplied boolean). `establish_integrity_baseline()` verifies an existing baseline or fails closed; it never recreates one over potentially tampered data.
 
 ### Documented Honest Limitations
-1. **Privileged OS Administrator / Compromised Application Process**: This integrity baseline protects against database-level and application-level tampering. It does NOT protect against a privileged OS administrator or a compromised application process that controls both the database file and the manifest signing key (such an attacker can re-sign or roll back both). Such an attacker is outside the claimed boundary.
-2. **SHADOW_SIM Boundary Only**: All operations remain strictly inside `SHADOW_SIM` boundary with no live broker/API communication.
-3. **Crash Consistency**: The database transaction and external integrity record are separate persistence resources and cannot be committed atomically. Publication happens after the DB commit. If publication fails, the database holds newer state than the authenticated baseline; subsequent reads fail closed until controlled recovery.
-4. **TOCTOU Window**: There is a potential time-of-check-to-time-of-use window between connection open and validation where the database file could be replaced. The dev:inode check detects replacement after the fact, but the window exists. Callers should not hold connections open across untrusted file operations.
+1. **Privileged OS Administrator / Compromised Application Process.** This integrity baseline protects against database-level and application-level tampering. It does NOT protect against a privileged OS administrator or a compromised application process that controls both the database file and the manifest signing key (such an attacker can re-sign or roll back both). Such an attacker is outside the claimed boundary.
+2. **SQLite open-file TOCTOU — UNRESOLVED.** There remains a time-of-check-to-time-of-use window between connection open and validation where the database file could be replaced. The dev:inode check detects replacement after the fact, but the window itself is NOT eliminated by this task. Path/inode checks do NOT eliminate that risk. Callers should not hold connections open across untrusted file operations. This limitation is explicitly documented and remains open.
+3. **SHADOW_SIM boundary only.** All operations remain strictly inside `SHADOW_SIM` with no live broker/API communication.
+4. **Crash consistency.** The database transaction and external integrity record are separate persistence resources and cannot be committed atomically. Publication happens after the DB commit. If publication fails, the database holds newer state than the authenticated baseline; subsequent reads fail closed until controlled recovery.
+5. **B-17 unresolved.** Production broker-date authenticity is unresolved; production date advancement remains fail-closed.
 
-## 6. Test Suite Results
+## 7. Test Suite Results
 
-- **B-18 R7 Adversarial Suite (`test_b18_r7_authenticated_content_integrity.py`)**: 34 / 34 passed (100%)
-  - Includes 8 new adversarial tests: Issue 1 (init_db re-enrollment silent baseline recreation), Issue 2 (reestablish with wrong/missing expected_hash), crash consistency (DB commit without publication + recovery), TOCTOU (file replacement after connection open)
-- **B-18 R6 Suite (`test_b18_r6_complete_identity_enforcement.py`)**: 35 / 35 passed (100%)
-- **B-18 R5 Concurrent Enrollment**: `test_concurrent_enrollment_fails_safely` passes
-- **Full Project Test Suite**: 941 passed, 1 skipped, 2 failures
-  - The 2 failures are pre-existing `test_protected_files_are_byte_identical` hash mismatches caused by uncommitted working-tree changes to `app/db.py` (hash does not match `PROTECTED_HASHES` in test expectations). Unrelated to R7 remediation.
+- **B-18 R7 Adversarial Suite (`test_b18_r7_authenticated_content_integrity.py`):** 40 / 40 passed (100%)
+  - Includes new adversarial tests: `authorize_recovery_reference` removed; tampered DB cannot authorize or re-establish; `establish_integrity_baseline` fails closed on enrolled missing baseline; first-time enrollment creates baseline; re-enrollment cannot recreate missing baseline; missing/invalid recovery authorization fails closed without modifying DB or manifests; recovery requires independent pre-authorized authorization; crash consistency; TOCTOU detection.
+- **B-18 R6 Suite (`test_b18_r6_complete_identity_enforcement.py`):** 34 passed; 1 pre-existing flaky WAL concurrency test (`test_wal_concurrent_reads_writes_hold_identity`) — timing-dependent race present on baseline, not a regression.
+- **B-18 R5 Suite (`test_b18_r5_trusted_database_identity.py`):** 39 passed; 1 pre-existing flaky concurrency test (`test_concurrent_validation_and_writes_hold_identity`).
+- **Full Project Test Suite:** 949 passed, 1 skipped, 0 failed.
+  - Baseline (R7 HEAD before correction) was 940 passed, 3 failed, 1 skipped. The 2 baseline failures were pre-existing `test_protected_files_are_byte_identical` hash mismatches (the `PROTECTED_HASHES` manifest entry for `app/db.py` was stale vs the committed file); resolved by updating the hash to reflect the intentional `init_db` simplification. The third baseline failure was a flaky concurrency test.
+- **Compileall:** clean (`python3 -m compileall -q app tests tools`).
+- **Static audit:** PASS (`python3 tools/static_audit.py`).
+- **Protected-file hash verification:** both `test_protected_files_are_byte_identical` tests pass after hash reconciliation.
+- **Evidence-interface v1.0.1:** 134 passed; static audit PASS. (Mutation checks exit code 1 is pre-existing in the untouched evidence-interface directory.)
 
-## 7. Operational & Controlled Recovery Verification
+## 8. Operational & Controlled Recovery Verification
+Controlled recovery (`reestablish_integrity_baseline`) requires:
+- A non-empty `recovery_reference` string that is pre-authorized in the database's identity manifest (set only at enrollment; cannot be added afterward).
+- A caller-supplied `expected_hash` that must match `compute_integrity_hash(conn)` via `hmac.compare_digest()` before blessing — prevents blessing tampered state.
+- Database identity validation (role, fingerprint, dev:inode, manifest signature) prior to resetting content integrity.
+- Identity manifest entry signature verified using database_identity's payload format (which includes `recovery_references`).
+- Monotonically advancing sequence numbers beyond signed high-water state (never backward).
+- Re-establishes a valid HMAC-signed external baseline without allowing unauthorized callers or un-enrolled databases.
 
-Controlled recovery (`reestablish_integrity_baseline`) was verified to:
-- Require a non-empty `recovery_reference` string that is pre-authorized in the database's identity manifest.
-- Require a caller-supplied `expected_hash` that must match `compute_integrity_hash(conn)` — prevents blessing tampered state.
-- Validate internal database identity (role, fingerprint, dev:inode, manifest signature) prior to resetting content integrity baseline.
-- Verify identity manifest entry signature using the correct payload format (includes `recovery_references`).
-- Monotonically advance sequence numbers beyond signed high-water state (never going backward).
-- Re-establish valid HMAC-signed external baseline without allowing unauthorized callers or un-enrolled databases.
+## 9. Recovery Model Genuinely Implemented
+- Recovery references are established ONLY at enrollment (`init_db(..., recovery_references=[...])` → `enroll_database()`), stored in the signed identity manifest, and cannot be modified without invalidating the signature.
+- `authorize_recovery_reference()` is REMOVED — there is no post-enrollment route for an ordinary caller to add a reference.
+- `reestablish_integrity_baseline(reference, expected_hash=...)` is the sole recovery route; it requires a pre-authorized reference plus a matching independently-computed hash.
+- If no recovery reference was pre-authorized at enrollment, recovery fails closed — an offline/manual recovery procedure is required until a properly designed, independently authenticated approval mechanism exists.
 
-## 8. Authorization Status
-No APEX-1M authorization status or safety restriction was changed. B-17 (production broker-date authenticity) remains unresolved. Production date advancement remains fail-closed. SHADOW_SIM only; no broker/MT5/XM connection; no live execution; no VPS modification.
+## 10. Authorization Status
+No APEX-1M authorization status or safety restriction was changed. B-17 (production broker-date authenticity) remains unresolved. Production date advancement remains fail-closed. SHADOW_SIM only; no broker/MT5/XM connection; no live execution; no VPS modification. PR #1 and PR #3 remain open, draft, and unmerged.
