@@ -34,6 +34,7 @@ import pytest
 
 import app.config as config
 import app.database_identity as di
+import app.content_integrity as ci
 from app.config import sign_payload
 from app.database_identity import (
     DatabaseIdentityError,
@@ -108,6 +109,15 @@ def _props(base="XAU"):
 def _seed_day(path, role, date=D1, equity=EQUITY):
     """Classify `path` with `role` and seed day-start risk state."""
     init_db(path, role=role)
+    # init_db only establishes the integrity baseline on first-time
+    # enrollment. On re-enrollment (e.g. after concurrent enroll_database),
+    # establish it explicitly so _record_integrity / publish_integrity_baseline
+    # have a baseline to publish against.
+    with ApexDB(path) as conn:
+        manifest = ci._read_integrity_manifest()
+        cp = di._canonical_path(path)
+        if cp not in manifest.get("entries", {}):
+            ci.establish_integrity_baseline(conn, path, role, _first_time=True)
     if role == DB_ROLE_PRODUCTION:
         with ApexDB(path) as conn:
             conn.execute(

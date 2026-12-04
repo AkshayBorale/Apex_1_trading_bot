@@ -393,7 +393,8 @@ def _run_migrations(conn: sqlite3.Connection) -> None:
         raise
 
 
-def init_db(db_path: str = None, conn: sqlite3.Connection = None, role: str = None) -> None:
+def init_db(db_path: str = None, conn: sqlite3.Connection = None, role: str = None,
+             recovery_references: Optional[List[str]] = None) -> None:
     """Initialize the database with all required tables.
 
     Accepts either a db_path string or an existing sqlite3.Connection (as db_path or conn).
@@ -404,6 +405,11 @@ def init_db(db_path: str = None, conn: sqlite3.Connection = None, role: str = No
     rejected. When `role` is None, no classification is performed and the
     database keeps whatever role it already has (unclassified databases fail
     closed at every state-mutating boundary).
+
+    Optional `recovery_references` is a list of pre-authorized recovery
+    strings for controlled integrity recovery (reestablish_integrity_baseline).
+    These are stored in the signed identity manifest and cannot be modified
+    without invalidating the signature.
     """
     # Handle case where a Connection is passed as db_path (first positional arg)
     if isinstance(db_path, sqlite3.Connection):
@@ -420,13 +426,33 @@ def init_db(db_path: str = None, conn: sqlite3.Connection = None, role: str = No
         with ApexDB(db_path) as new_conn:
             _run_migrations(new_conn)
             if role is not None:
-                enroll_database(new_conn, db_path, role)
-                establish_integrity_baseline(new_conn, db_path, role)
+                # Determine if this is first-time enrollment or re-enrollment
+                # BEFORE enroll_database runs (enroll_database is idempotent and
+                # would hide whether the database was already enrolled).
+                canonical_path = _canonical_path(db_path)
+                identity = _file_identity(canonical_path)
+                id_manifest = _read_manifest()
+                already_enrolled = _find_entry(id_manifest, canonical_path, identity) is not None
+                enroll_database(new_conn, db_path, role, recovery_references)
+                # Only establish the integrity baseline on first-time enrollment.
+                # On re-enrollment, a missing baseline requires explicit
+                # reestablish_integrity_baseline — never silent recreation.
+                if not already_enrolled:
+                    establish_integrity_baseline(new_conn, db_path, role,
+                                                 _first_time=True)
     else:
         _run_migrations(conn)
         if role is not None:
-            enroll_database(conn, db_path, role)
-            establish_integrity_baseline(conn, db_path, role)
+            # Determine if this is first-time enrollment or re-enrollment
+            effective_path = db_path if db_path is not None else _bound_file(conn)
+            canonical_path = _canonical_path(effective_path)
+            identity = _file_identity(canonical_path)
+            id_manifest = _read_manifest()
+            already_enrolled = _find_entry(id_manifest, canonical_path, identity) is not None
+            enroll_database(conn, db_path, role, recovery_references)
+            if not already_enrolled:
+                establish_integrity_baseline(conn, db_path, role,
+                                             _first_time=True)
 
 
 def _database_role_row(conn: sqlite3.Connection):

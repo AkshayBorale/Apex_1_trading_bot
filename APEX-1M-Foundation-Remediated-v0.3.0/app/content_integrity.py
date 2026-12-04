@@ -52,8 +52,10 @@ from .database_identity import (
     _read_manifest,
     _read_state,
     _state_key,
+    _verify_entry_signature as di_verify_entry_signature,
     _write_state,
     validate_database_identity,
+    _find_entry,
 )
 # NOTE: ApexDB is imported lazily inside publish_integrity_baseline to avoid a
 # circular import (app.db imports this module at its top level).
@@ -234,14 +236,22 @@ def _find_entry(manifest: Dict[str, Any], canonical_path: str,
 
 
 def establish_integrity_baseline(conn: sqlite3.Connection, db_path: str,
-                                  role: str) -> str:
+                                  role: str,
+                                  *,
+                                  _first_time: bool = False) -> str:
     """Establish the initial authenticated integrity baseline for a database.
 
     Called during enrollment (init_db with a role). Computes the hash over
     the current protected state, binds it to the database identity and role,
     signs it, and publishes it externally. Never silently re-establishes a
-    baseline for an already-enrolled database.
+    baseline for an already-enrolled database. If the database is already
+    enrolled but the integrity baseline is missing, fails closed — recovery
+    requires reestablish_integrity_baseline with an authorized recovery reference.
     Returns the canonical database path.
+
+    ``_first_time`` is set by init_db only during genuine first-time
+    enrollment (when enroll_database just created the identity entry). It is
+    never set on re-enrollment of an already-classified database.
     """
     if role not in CLASSIFIED_DB_ROLES:
         raise DatabaseIdentityError(f"unknown database role {role!r}")
@@ -257,17 +267,27 @@ def establish_integrity_baseline(conn: sqlite3.Connection, db_path: str,
                 "existing integrity manifest entry is unsigned/tampered")
         return canonical_path
 
-    # First-time baseline establishment.
+    # No integrity baseline exists. Check if database is already enrolled.
+    id_manifest = _read_manifest()
+    id_entry = _find_entry(id_manifest, canonical_path, identity)
+    if id_entry is not None:
+        # Database is enrolled but integrity baseline is missing.
+        if not _first_time:
+            # Re-enrollment of an already-classified database: fail closed.
+            # Recovery requires explicit reestablish_integrity_baseline with
+            # an authorized recovery reference — never silent recreation by init_db.
+            raise DatabaseIdentityError(
+                f"content-integrity baseline missing for enrolled database {canonical_path}; "
+                "refusing to silently re-establish; use reestablish_integrity_baseline "
+                "with an authorized recovery reference")
+        # _first_time=True: this is genuine first-time enrollment
+        # (enroll_database just created the identity entry). Allow baseline creation.
+
+    # First-time baseline establishment for a newly enrolled database.
     current_hash = compute_integrity_hash(conn)
     now = datetime.now(timezone.utc).timestamp()
 
-    id_manifest = _read_manifest()
-    id_entry = _find_entry(id_manifest, canonical_path, identity)
-    if id_entry is None:
-        raise DatabaseIdentityError(
-            "database is not enrolled; enroll it before establishing integrity baseline")
-
-    integrity_sequence = int(id_entry.get("sequence", 0))
+    integrity_sequence = int(id_entry.get("sequence", 0)) if id_entry else 0
 
     entry = {
         "path": canonical_path,
@@ -421,23 +441,38 @@ def publish_integrity_baseline(db_path: str, role: str, new_hash: str) -> None:
 
 def reestablish_integrity_baseline(conn: sqlite3.Connection, db_path: str,
                                     role: str,
-                                    recovery_reference: str) -> None:
+                                    recovery_reference: str,
+                                    *,
+                                    expected_hash: str) -> None:
     """Controlled recovery: re-establish the integrity baseline from current DB state.
 
     Used after a crash leaves the database and external baseline at different
-    sequences. Requires an explicit recovery_reference that is recorded for
-    audit. Validates database identity (not integrity) before re-establishing,
-    so the procedure cannot be used to silently bless a tampered database
-    whose identity manifest is also invalid.
+    sequences. Requires an explicit recovery_reference that is pre-authorized
+    in the database's identity manifest (set at enrollment or via
+    authorize_recovery_reference). Validates database identity (not integrity)
+    before re-establishing, so the procedure cannot be used to silently bless a
+    tampered database whose identity manifest is also invalid.
+
+    The caller must supply ``expected_hash`` — the canonical integrity hash of
+    the state they believe is correct, computed from independently verified
+    state (e.g. from a backup or audit). The function verifies that
+    ``compute_integrity_hash(conn)`` matches ``expected_hash`` before blessing
+    the new baseline. If they differ, recovery fails closed.
 
     This is the only path that can reset the baseline for an enrolled
     database whose baseline is missing or out of sync. It is not part of the
     normal application flow and is not invokable by a caller-supplied
-    authorization string.
+    authorization string — the recovery_reference must be pre-authorized.
     """
     if not isinstance(recovery_reference, str) or not recovery_reference.strip():
         raise DatabaseIdentityError(
             "recovery_reference is required for controlled integrity recovery")
+    recovery_reference = recovery_reference.strip()
+
+    if not isinstance(expected_hash, str) or not expected_hash.strip():
+        raise DatabaseIdentityError(
+            "expected_hash is required for controlled integrity recovery")
+    expected_hash = expected_hash.strip()
 
     # Validate database identity (role, fingerprint, dev:ino, manifest
     # signature) without checking content integrity — integrity is what we
@@ -446,7 +481,38 @@ def reestablish_integrity_baseline(conn: sqlite3.Connection, db_path: str,
 
     canonical_path = _canonical_path(db_path)
     identity = _file_identity(canonical_path)
-    new_hash = compute_integrity_hash(conn)
+
+    # Verify the recovery_reference is pre-authorized in the identity manifest.
+    id_manifest = _read_manifest()
+    id_entry = _find_entry(id_manifest, canonical_path, identity)
+    if id_entry is None:
+        raise DatabaseIdentityError(
+            "database is not enrolled; cannot perform controlled recovery")
+
+    # Verify the identity manifest entry signature using database_identity's
+    # _manifest_payload (which includes recovery_references), not the
+    # content-integrity payload format.
+    if not di_verify_entry_signature(id_entry):
+        raise DatabaseIdentityError(
+            "identity manifest entry signature is invalid; refusing to trust database")
+
+    authorized_refs = id_entry.get("recovery_references", [])
+    if not isinstance(authorized_refs, list) or recovery_reference not in authorized_refs:
+        raise DatabaseIdentityError(
+            f"recovery_reference {recovery_reference!r} is not authorized for this database; "
+            "recovery references must be pre-authorized at enrollment or via "
+            "authorize_recovery_reference")
+
+    # Verify the caller-supplied expected hash matches the current database
+    # state. This prevents blessing tampered state: a caller who tampered the
+    # database cannot supply the hash of the correct (untampered) state.
+    current_hash = compute_integrity_hash(conn)
+    if not hmac.compare_digest(str(expected_hash), current_hash):
+        raise DatabaseIdentityError(
+            "expected_hash does not match current database content-integrity hash; "
+            "refusing to bless mismatched state")
+
+    new_hash = current_hash
     now = datetime.now(timezone.utc).timestamp()
 
     # Determine the next integrity sequence by continuing forward from the
@@ -474,7 +540,7 @@ def reestablish_integrity_baseline(conn: sqlite3.Connection, db_path: str,
         "canonical_hash": new_hash,
         "registered_at": entry.get("registered_at", now) if entry else now,
         "updated_at": now,
-        "recovery_reference": recovery_reference.strip(),
+        "recovery_reference": recovery_reference,
     }
     new_entry["sig"] = sign_payload(_manifest_payload(new_entry))
     manifest["entries"][canonical_path] = new_entry
