@@ -1,14 +1,14 @@
 # Open Trust Boundary Decisions — v1.0.0
 
-These decisions belong to the project owner and independent reviewer. No answer is presumed.
+These decisions belong to the project owner and independent reviewer. OD-01 is resolved by the owner decision recorded in `B17_STRICT_BROKER_ORIGIN_EVIDENCE_OWNER_DECISION.md`; other decisions remain open unless separately stated.
 
 | ID | Decision needed | Options / consequence | Current safe default |
 |---|---|---|---|
-| OD-01 | Is cryptographic broker-origin authenticity mandatory for any future risk decision? | If yes, require a broker-controlled signing protocol or equivalent independently reviewed source. If no, narrowly specify which local-terminal observation uses are acceptable and their residual risk. | Treat current data as untrusted; no new approval. |
+| OD-01 | Is cryptographic broker-origin authenticity mandatory for any future risk decision? | **RESOLVED — YES.** Strict Class A broker-origin evidence is mandatory for automated risk approval. See `B17_STRICT_BROKER_ORIGIN_EVIDENCE_OWNER_DECISION.md`. | Until Class A protocol is independently validated, no automated approval from broker/account state. |
 | OD-02 | What exact broker/server/account identity is supported, and who enrolls/changes it? | Define IDs, privacy-protected persistence, keying and account-switch ceremony. | Any unknown or changed identity blocks and does not inherit old state. |
 | OD-03 | What authoritative definition determines broker trading date, session boundary, timezone, holidays and DST? | Use signed/broker-authoritative calendar if available; otherwise continuous observation may still fail after downtime. | Do not advance or clear daily lock without accepted evidence. |
 | OD-04 | What is “day-start equity” for account-wide and APEX-isolated drawdown? | Equity vs balance, open floating positions, credits, fees, external deposits/withdrawals, APEX allocation and boundary observation must be fixed. | Unknown denominator blocks risk; no plausible-value substitute. |
-| OD-05 | Is a local MT5 collector a sufficient trust source for any bounded use? | Requires an explicit host, terminal, administrator, OS, binary and clock trust assumption. It is not broker-origin proof. | Do not label it authenticated broker evidence. |
+| OD-05 | Is a local MT5 collector a sufficient trust source for any bounded use? | **RESOLVED FOR AUTOMATED RISK:** No. A local collector is Class B and may be considered only for separately authorized shadow diagnostics; it cannot satisfy Class A or support automated risk approval. | No collector connectivity is authorized; no broker-origin claim. |
 | OD-06 | What establishes completeness of positions, orders and deal history? | Need documented API semantics for pagination, cursors, retention, partial results, eventual consistency, late corrections and query windows. | Any unknown page/status means incomplete; reservations stay. |
 | OD-07 | What is the supported account mode and foreign-position policy? | Hedging/netting, manual activity, baseline EA Magic 1001, APEX Magic 2002, merged position accounting and attribution rules. | Foreign/ambiguous exposure on a relevant symbol blocks. Do not change magic values. |
 | OD-08 | What data retention and privacy controls apply to raw evidence? | Retention, redaction, encryption, access logging, account ID pseudonymization, incident response and deletion requirements. | Store minimum needed; no credentials in logs; explicit access controls required. |
