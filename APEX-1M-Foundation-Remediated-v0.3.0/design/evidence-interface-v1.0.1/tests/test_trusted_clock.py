@@ -161,6 +161,43 @@ def test_host_bootstrap_requires_explicit_allowlist_and_installs_once(monkeypatc
 
 
 
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        "1.ntp.ubuntu.com              NTS     6   17  128  14d    0   0    8   64",
+        "1.ntp.ubuntu.com              NTS     6   30  256  14d    0   0    8   64",
+        "1.ntp.ubuntu.com              NTS     6   30  128  14d    0   0    7   64",
+        "1.ntp.ubuntu.com              NTS     6   30  128  14d   -1   0    8   64",
+        "1.ntp.ubuntu.com              NTS     6   30  128  14d    2   0    8   64",
+    ],
+)
+def test_nts_authdata_rejects_unsupported_or_insufficient_parameters(monkeypatch, row):
+    header = "\n".join(AUTHDATA.splitlines()[:2])
+    clock = build_clock(monkeypatch, FakeChrony(authdata=header + "\n" + row))
+    with pytest.raises(ClockFault, match="CHRONY_SELECTED_SOURCE_NOT_NTS_AUTHENTICATED"):
+        clock.sample()
+
+
+def test_nts_authdata_accepts_documented_aead_type_15_with_256_bit_key(monkeypatch):
+    row = "1.ntp.ubuntu.com              NTS     6   15  256  14d    0   0    8   64"
+    header = "\n".join(AUTHDATA.splitlines()[:2])
+    clock = build_clock(monkeypatch, FakeChrony(authdata=header + "\n" + row))
+    assert clock.sample().source_id == SOURCE
+
+
+@pytest.mark.parametrize(
+    "extra_row",
+    [
+        "1.ntp.ubuntu.com              NTS     6   30  128  14d    0   0    8   64",
+        "1.ntp.ubuntu.com              NTS     6   30",
+    ],
+)
+def test_nts_authdata_rejects_duplicate_or_malformed_selected_source_rows(monkeypatch, extra_row):
+    clock = build_clock(monkeypatch, FakeChrony(authdata=AUTHDATA.rstrip() + "\n" + extra_row))
+    with pytest.raises(ClockFault, match="CHRONY_SELECTED_SOURCE_NOT_NTS_AUTHENTICATED"):
+        clock.sample()
+
 def test_nts_first_key_id_zero_is_valid_when_authentication_state_is_healthy(monkeypatch):
     authdata = AUTHDATA.replace("NTS     6", "NTS     0")
     clock = build_clock(monkeypatch, FakeChrony(authdata=authdata))

@@ -89,24 +89,42 @@ def _selected_source(sources_output: str, approved_sources: frozenset[str], max_
 
 
 def _require_nts(authdata_output: str, selected_source: str) -> None:
+    """Require one unambiguous, fully valid NTS authdata row for the selected source."""
+    matching_rows = []
     for line in authdata_output.splitlines():
         parts = line.split()
-        if len(parts) < 10 or parts[0] != selected_source:
-            continue
-        try:
-            key_id, algorithm, key_length = int(parts[2]), int(parts[3]), int(parts[4])
-            last_key_age = _duration_seconds(parts[5])
-            attempts, naks, cookies, cookie_length = map(int, parts[6:10])
-        except ValueError:
-            break
-        # Chrony KeyID starts at zero on the first successful NTS-KE exchange.
-        # Require active AEAD/key material and usable cookies; reject NAK state.
-        if (parts[1] == "NTS" and key_id >= 0 and algorithm > 0 and key_length > 0
-                and last_key_age >= 0 and attempts <= 1 and naks == 0
-                and cookies > 0 and cookie_length > 0):
-            return
-        break
-    raise ClockFault("CHRONY_SELECTED_SOURCE_NOT_NTS_AUTHENTICATED")
+        if parts and parts[0] == selected_source:
+            matching_rows.append(parts)
+
+    # Never accept the first good row while ignoring a duplicate or malformed
+    # row for the same selected source.
+    if len(matching_rows) != 1:
+        raise ClockFault("CHRONY_SELECTED_SOURCE_NOT_NTS_AUTHENTICATED")
+
+    parts = matching_rows[0]
+    if len(parts) != 10:
+        raise ClockFault("CHRONY_SELECTED_SOURCE_NOT_NTS_AUTHENTICATED")
+    try:
+        key_id, algorithm, key_length = int(parts[2]), int(parts[3]), int(parts[4])
+        last_key_age = _duration_seconds(parts[5])
+        attempts, naks, cookies, cookie_length = map(int, parts[6:10])
+    except (ValueError, OverflowError, ClockFault):
+        raise ClockFault("CHRONY_SELECTED_SOURCE_NOT_NTS_AUTHENTICATED")
+
+    # Chrony KeyID starts at zero on the first successful NTS-KE exchange.
+    # Only the documented NTS AEAD/key-size pairs are accepted.
+    supported_aead = (algorithm, key_length) in ((15, 256), (30, 128))
+    if not (
+        parts[1] == "NTS"
+        and key_id >= 0
+        and supported_aead
+        and last_key_age >= 0
+        and 0 <= attempts <= 1
+        and naks == 0
+        and cookies >= 8
+        and cookie_length > 0
+    ):
+        raise ClockFault("CHRONY_SELECTED_SOURCE_NOT_NTS_AUTHENTICATED")
 
 
 class ChronyNTSClock:
