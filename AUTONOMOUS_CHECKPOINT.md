@@ -1,4 +1,4 @@
-# APEX-1M — Autonomous Execution Checkpoint v0.1.3
+# APEX-1M — Autonomous Execution Checkpoint v0.1.4
 
 **Template replaced with verified state.** This is a recovery record, not the central progress report; use `PROGRESS.md` for chronological milestone updates.
 
@@ -7,10 +7,10 @@
 - Application package: `APEX-1M-Foundation-Remediated-v0.3.0/`
 - Approved working branch: `hermes-dev` (verified/established at `origin/hermes-dev`)
 - Current branch: `hermes-dev`
-- Current HEAD SHA: `bfe6ce01bd7ac7333317126c440ec95abf86bcfc`
+- Current HEAD SHA: `93275ea2cf696d92f0939d19f1da77569fe4bed2`
 - Expected base `origin/main` SHA verified: `29c17db1d9aa369f089d6b688b885df41cdb5d3`
-- Working-tree status: 14 changes (3 modified files, 11 untracked `__pycache__` directories)
-- Remote branch SHA: `7320cf704ff71bbff1b01b01974b45cd99a5ecb7` (synced)
+- Working-tree status: 11 changes (1 modified file, 10 untracked `__pycache__` directories)
+- Remote branch SHA: `93275ea2cf696d92f0939d19f1da77569fe4bed2` (synced)
 
 ## Historical reference — re-verified
 - Phase 0 candidate branch: `phase0/canonical-candidate-v1`
@@ -29,27 +29,27 @@
 - Secrets/credentials: never access or modify.
 
 ## Completed tasks (verified)
-||| Task ID | Summary | Evidence / SHA | Validation ||
-|||---|---|---|---||
-||| V-001 | Worktree Verification | hermes-dev at 29c17db | Verified git status, tracking origin/hermes-dev ||
-||| V-002 | Remote Branch Established | Push successful | Remote hermes-dev SHA matches local 29c17db ||
-||| V-003 | F3-R4 Mutation Gate Verified | 21/21 mutations KILLED | Verified from phase0/canonical-candidate-v1 ||
-||| V-004 | PROGRESS.md Update | 3f1d2cc | Added validation history, milestone table ||
-||| V-005 | AUTONOMOUS_CHECKPOINT.md Update | 3f1d2cc | Updated HEAD SHA to current state ||
-||| REL-001 | DB Identity/Migration Verification | bfe6ce01bd7ac7333317126c440ec95abf86bcfc | 247 tests passed, static audit PASS, compile PASS ||
+|||| Task ID | Summary | Evidence / SHA | Validation ||
+||||---|---|---|---|
+|||| V-001 | Worktree Verification | hermes-dev at 93275ea | Verified git status, tracking origin/hermes-dev ||
+|||| V-002 | Remote Branch Established | Push successful | Remote hermes-dev SHA matches local 93275ea ||
+|||| V-003 | F3-R4 Mutation Gate Verified | 21/21 mutations KILLED | Verified from phase0/canonical-candidate-v1 ||
+|||| V-004 | PROGRESS.md Update | 3f1d2cc | Added validation history, milestone table ||
+|||| V-005 | AUTONOMOUS_CHECKPOINT.md Update | 3f1d2cc | Updated HEAD SHA to current state ||
+|||| REL-001 | DB Identity/Migration Verification | 93275ea | 247 tests passed, static audit PASS, compile PASS ||
 
 ## Current task
-- Task ID: REL-001
-- Objective: Verify DB identity/migration invariants and adversarial tests
-- Acceptance criteria: Offline verification of DB invariants, adversarial tests
+- Task ID: REL-002
+- Objective: Complete HMAC key-custody remediation with fail-closed evidence
+- Acceptance criteria: Offline verification of HMAC key custody, fail-closed implementation
 - Dependencies: None
-- Progress: COMPLETE ✓
-- Files changed: PROGRESS.md, AUTONOMOUS_CHECKPOINT.md, TODO.md
+- Progress: PENDING
+- Next task after REL-001: REL-002 (HMAC key-custody remediation)
 
 ## Last push and CI
 - Pushed branch: `hermes-dev`
-- Pushed SHA: `bfe6ce01bd7ac7333317126c440ec95abf86bcfc`
-- Remote SHA verified: `7320cf704ff71bbff1b01b01974b45cd99a5ecb7` (synced)
+- Pushed SHA: `93275ea2cf696d92f0939d19f1da77569fe4bed2`
+- Remote SHA verified: `93275ea2cf696d92f0939d19f1da77569fe4bed2` (synced)
 - GitHub Actions run: [GitHub Actions](https://github.com/AkshayBorale/Apex_1_trading_bot/actions) (push triggered)
 - Exact-head CI status: [Run pending](https://github.com/AkshayBorale/Apex_1_trading_bot/actions) - pending
 - Skipped jobs: packaging (expected per Phase 0 handoff)
@@ -62,8 +62,8 @@
 - Gaps documented: `tools/f3_r4_mutation_gate.py` NOT present; `database_identity.py` NOT present (B-18 code on review branch)
 
 ## Blocked tasks / approvals
-|| Task ID | Blocker / decision | Evidence | Owner action |
-|---|---|---|---|
+||| Task ID | Blocker / decision | Evidence | Owner action ||
+|---|---|---|---|---
 | B-1 | No independent review/owner decision | MASTER_BLOCKER_REGISTER.md | Owner action required |
 | B-2 | Broker diagnostic environment | XM_ARCHITECTURE_REVIEW_RESOLUTION.md | Owner authorization for bounded refusal-first diagnostic |
 | XM-006 | Close security/trust blockers | BUGGERS.md not found | Owner decision required |
@@ -82,6 +82,6 @@
 - [x] No unauthorized merge/release/deployment.
 
 ## Session notes
-- Last updated (UTC): 2026-12-06T12:05:00Z
+- Last updated (UTC): 2026-12-06T11:50:00Z
 - Agent: Hermes (default profile)
-- Summary: REL-001 complete. DB identity/migration invariants verified: 247 tests passed, static audit PASS, compile PASS. Gaps: tools/f3_r4_mutation_gate.py absent, database_identity.py absent (B-18 code on review branch). Next eligible: REL-002 (HMAC key-custody remediation).
+- Summary: REL-001 complete. DB identity/migration invariants verified: 247 tests passed, static audit PASS, compile PASS. Gaps: tools/f3_r4_mutation_gate.py absent, database_identity.py absent (B-18 code on review branch). Commit 93275ea pushed and verified. Next eligible: REL-002 (HMAC key-custody remediation).

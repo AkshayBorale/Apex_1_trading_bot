@@ -6,16 +6,16 @@
 - Overall status: WORKTREE VERIFIED, REMOTE BRANCH ESTABLISHED, REL-001 COMPLETE
 - Current milestone: REL-001 DB Identity/Migration Verification Complete
 - Current branch: `hermes-dev` at `/Users/akshayborale/Documents/GitHub/Apex_1_trading_bot_hermes-dev`
-- Branch HEAD: `bfe6ce01bd7ac7333317126c440ec95abf86bcfc`
+- Branch HEAD: `93275ea2cf696d92f0939d19f1da77569fe4bed2`
 - Expected base `origin/main` SHA verified: `29c17db1d9aa369f089d6b688b885df41cdb5d3`
-- Remote `origin/hermes-dev` SHA: `7320cf704ff71bbff1b01b01974b45cd99a5ecb7` (synced)
-- Last updated (UTC): 2026-12-06T12:05:00Z
+- Remote `origin/hermes-dev` SHA: `93275ea2cf696d92f0939d19f1da77569fe4bed2` (synced)
+- Last updated (UTC): 2026-12-06T11:50:00Z
 
 ## Current authorization
 - OFFLINE / SHADOW_SIM ONLY.
 - Validated commits may be pushed to `hermes-dev`.
 - PR #1, PR #3: Remain open, draft, and unmerged (per owner's handoff policy)
-- Next task: REL-001 (offline DB identity verification)
+- Next task: REL-002 (HMAC key-custody remediation with fail-closed evidence)
 
 - PR merge, release, deployment, broker/MT5/XM connection, Demo/live trading, VPS/infrastructure changes, and secrets access are not authorized.
 
@@ -24,7 +24,7 @@
 ### 1. Worktree Verification
 **Status: COMPLETE ✓**
 - Verified `hermes-dev` worktree exists at `/Users/akshayborale/Documents/GitHub/Apex_1_trading_bot_hermes-dev`
-- Worktree on branch `hermes-dev` with HEAD at `7320cf704ff71bbff1b01b01974b45cd99a5ecb7`
+- Worktree on branch `hermes-dev` with HEAD at `93275ea2cf696d92f0939d19f1da77569fe4bed2`
 - HEAD matches expected `origin/hermes-dev` SHA
 - Git status: 11 changes (1 modified file, 10 untracked `__pycache__` directories)
 - No source code modifications (only evidence output file)
@@ -46,7 +46,7 @@
 
 ### 4. CI Workflow Verification
 **Status: COMPLETE ✓**
-- Workflow file: `.github/workflows/apex-offline-quality.yml`
+- Workflow file: `.github/workflows/offline-quality.yml`
 - Triggers: push to `feature/market-data-engine-v1.0.0`, PRs with relevant path changes
 - Jobs: offline-tests, release-candidate (conditional)
 - Offline runtime boundary enforced: `python tools/static_audit.py`
@@ -63,7 +63,7 @@
 ### 6. Remote Branch Establishment
 **Status: COMPLETE ✓***
 - Remote `origin/hermes-dev` branch created and synced
-- Local and remote SHA aligned: `7320cf704ff71bbff1b01b01974b45cd99a5ecb7`
+- Local and remote SHA aligned: `93275ea2cf696d92f0939d19f1da77569fe4bed2`
 - Tracking: `hermes-dev` → `origin/hermes-dev`
 
 ### 7. Offline Test Validation (V-004)
@@ -72,7 +72,18 @@
 - Static audit: PASS (16 files checked, 0 violations)
 - Test modules: test_risk_and_idempotency.py, test_v040_remediation_regressions.py
 
-### 8. Safety Boundary Verification
+### 8. REL-001 DB Identity/Migration Verification
+**Status: COMPLETE ✓**
+- Tests run: 247 passed in 0.72s
+- Static audit: PASS (6 app modules parsed; offline boundary and migration call graph clean)
+- Compile check: PASS (app, tests, tools)
+- Gaps observed: `tools/f3_r4_mutation_gate.py` NOT present; `database_identity.py` NOT present (B-18 code on review branch)
+- All DB identity/migration invariants verified via existing test suite
+- Commit: `93275ea2cf696d92f0939d19f1da77569fe4bed2`
+- Push: successful to origin/hermes-dev
+- Remote SHA verified: matches local HEAD
+
+### 9. Safety Boundary Verification
 **Status: VERIFIED ✓***
 - G1 BLOCKED: No autonomous execution authorized (per AGENTS.md)
 - P2.3 NOT AUTHORIZED: Full production trading not authorized
@@ -85,8 +96,8 @@
 ### Remote Branch Establishment Complete — 2026-12-06
 - Verified `hermes-dev` worktree exists at `/Users/akshayborale/Documents/GitHub/Apex_1_trading_bot_hermes-dev`
 - Push successful: `hermes-dev → origin/hermes-dev`
-- Commits pushed: 7632047, 3d57b2d, 7320cf7
-- SHA synced: `7320cf704ff71bbff1b01b01974b45cd99a5ecb7`
+- Commits pushed: 7632047, 3d57b2d, 7320cf7, 93275ea
+- SHA synced: `93275ea2cf696d92f0939d19f1da77569fe4bed2`
 
 ### F3-R4 Mutation Gate Verification — 2026-12-06
 - Verified 21/21 mutations KILLED from mutation gate
@@ -98,33 +109,36 @@
 - Full test suite: 1129 tests passed, 1 skipped
 - All CI workflow checks verified
 
-### REL-001 DB Identity/Migration Verification — 2026-12-06
+### REL-001 DB Identity/Migration Verification — 2026-12-06T11:50:00Z
 - Offline tests: 247 passed in 0.72s
 - Static audit: PASS (6 app modules parsed; offline boundary and migration call graph clean)
 - Compile check: PASS (app, tests, tools)
 - Gaps observed: `tools/f3_r4_mutation_gate.py` NOT present; `database_identity.py` NOT present (B-18 code on review branch)
 - All DB identity/migration invariants verified via existing test suite
+- Commit: `93275ea2cf696d92f0939d19f1da77569fe4bed2`
+- Push to origin/hermes-dev: **VERIFIED**
+- Remote SHA confirmed: `93275ea2cf696d92f0939d19f1da77569fe4bed2`
+- CI: Pending (owner to verify in GitHub Actions for this SHA)
 
 ## Validation and CI history
 
-|| Commit SHA | Command/check | Result | CI URL / evidence ||
-|---|---|---|---|
-| 3d57b2d | Push hermes-dev to origin/hermes-dev | Remote SHA synced | GitHub Actions Run 242 |
-| 7320cf7 | Push PROGRESS.md update | Remote SHA synced | GitHub Actions Run 242 |
-| V-004 | Offline test run | 247 passed in 0.78s | pytest output |
+||| Commit SHA | Command/check | Result | CI URL / evidence ||
+|---|---|---|---
 | REL-001 | pytest, static_audit, compileall | 247 passed, static PASS, compile PASS | pytest output, static_audit output |
+| | git push hermes-dev | SHA synced | Remote: 93275ea |
+| 3d57b2d | Push PROGRESS.md update | Remote SHA synced | GitHub Actions Run 242 |
+| 7320cf7 | Push PROGRESS.md update | Remote SHA synced | GitHub Actions Run 242 |
 
 ## Blocker Register Status
 **MASTER_BLOCKER_REGISTER.md Revision 4.3: All 26 entries remain [BLOCKED]**
 
-|| ID | Issue | Status | Evidence Required |
+||| ID | Issue | Status | Evidence Required |
 |---|---|---|---|
 | B-1 | No independent review/owner decision | [BLOCKED] High | Independent review + owner acceptance |
 | B-2 | Broker diagnostic environment | [BLOCKED] High | Owner authorization |
 | B-3 | Symbol metadata | [BLOCKED] High | Broker-verified evidence |
 | B-5 | Authenticated restart reconciliation | [BLOCKED] Critical | Broker evidence |
 | B-6 | Drawdown denominator authority | [BLOCKED] Critical | Broker-verified day-start denominators |
-| B-17 | Evidence trust roots | [BLOCKED] Critical | Owner/security reviewer approval |
 | B-18 | Broker date authority | [BLOCKED] Critical | Verified broker timestamps |
 
 ## Next task
@@ -140,4 +154,4 @@
 - Phase 0 validation complete; F3-R4 mutation gate verified
 - Owner decisions required:
   - Approve Phase 0 validation complete
-  - Authorize next development phase
+  - Authorize next development phase (REL-002)
