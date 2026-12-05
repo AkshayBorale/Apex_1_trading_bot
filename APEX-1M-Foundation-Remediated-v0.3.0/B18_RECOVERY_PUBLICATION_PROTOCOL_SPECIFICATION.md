@@ -931,3 +931,131 @@ AR-07, AR-08 and AR-09 are addressed at the specification-design level only; ind
 Provider identity/trust/key custody, administrative independence, anti-rollback qualification, operator recovery authority, archive/checkpoint semantics, filesystem and SQLite durability, canonical event encoding, schema/hash allowlist migration, lock/singleton/request-gate proof and independent dynamic crash/corruption/concurrency/failover evidence remain prerequisites.
 
 No source implementation, tests/code changes, schema migration, provider integration, deployment, Phase B, Phase 2.3, DEMO, live execution, broker/MT5/XM connectivity, VPS/SSH/Wine/systemd changes, or changes to PR #1 / PR #3 are authorized by this amendment.
+
+
+
+---
+
+## 23. Normative v1.4 amendment — fenced restoration takeover and single stream sequence namespace
+
+**Precedence:** This section is normative and supersedes conflicting wording in §§21–22, including the attempt-ownership and reservation-uniqueness rules. It addresses AR-10 and AR-11 only. It preserves D1–D5 and OD-01–OD-08. This is an architecture amendment, not implementation or provider qualification.
+
+### 23.1 AR-10 — restoration attempt ownership, lease and fencing
+
+A recovery attempt is not safely replaceable merely because its process appears inactive or a timeout elapsed. A delayed or partitioned process may resume. Every takeover therefore requires both witness-authorized ownership transfer and enforcement of a higher fencing epoch at the actual journal-write boundary.
+
+#### 23.1.1 Attempt record
+
+Each restoration attempt MUST bind:
+- stream_id, journal_id, sequence and reservation_id;
+- unique recovery_attempt_id;
+- monotonically increasing fencing_epoch scoped to the stream/reservation;
+- lease generation and witness-authoritative lease expiry;
+- prior attempt ID and prior attempt terminal/superseded event hash, when applicable;
+- exact frame digest/length and expected local offset;
+- authenticated coordinator identity and witness event-chain predecessor.
+
+The witness maintains one authoritative current attempt and fencing_epoch for the unresolved reservation. Attempt records/events remain append-only; current ownership is a derived, authenticated projection.
+
+#### 23.1.2 Initial acquisition and renewal
+
+1. The first eligible coordinator acquires an attempt by witness compare-and-append against the current reservation and stream head.
+2. The witness issues a fencing_epoch strictly greater than every epoch previously issued for that reservation. Epochs are never reused, reset or decremented.
+3. The witness issues a bounded lease using witness-authoritative time/generation. Caller-supplied timestamps are not accepted as lease authority.
+4. Renewal is a compare-and-append operation that succeeds only for the current attempt ID and current fencing_epoch before the witness-defined expiry. Renewal returns authenticated lease generation/expiry.
+5. A lost renewal response is ambiguous. The coordinator reads authenticated witness state; it must not assume renewal succeeded or continue writing after its locally known lease expires.
+6. The coordinator MUST stop issuing writes before its lease expires unless it has authenticated proof of renewal. A safety margin for clock uncertainty and request latency is required; local wall clock is not the authority for expiry.
+
+#### 23.1.3 Takeover
+
+1. A new coordinator may request takeover only after the witness confirms the previous lease has expired, or after an authenticated operator takeover procedure has established that the prior writer is fenced.
+2. The witness atomically appends an immutable ATTEMPT_SUPERSEDED event for the prior attempt and issues a strictly higher fencing_epoch to the new recovery_attempt_id in one serialized state transition.
+3. No two attempts may be current for the same reservation. The witness rejects renewal or new writes using a superseded attempt ID or stale epoch.
+4. The new attempt MUST re-run all §22.2 exact-prefix, witness-history, Tx1/DB/receipt/chain, stream, manifest and anchor checks. It may not rely solely on the prior attempt's proof.
+5. RESTORE_RESUMED links the new attempt to the superseded attempt and records the exact local byte offset observed. It does not itself authorize writing until the current fencing epoch is enforced by the journal writer.
+6. If lease state, witness time, prior writer status or takeover outcome is ambiguous, remain FAILED_CLOSED.
+
+A timeout is not proof that the old process is dead. Lease expiry transfers logical ownership only; the storage fence below is mandatory to prevent a delayed old process from writing.
+
+#### 23.1.4 Mandatory journal-write fencing
+
+Every journal append/resume operation MUST be mediated by one trusted, serialized journal-writer boundary that enforces the current fencing_epoch atomically with the write.
+
+- The writer MUST reject stale epochs and superseded attempt IDs.
+- The current epoch check and acceptance of each write operation MUST be one atomic storage-side operation; a check-then-write sequence with a race window is insufficient.
+- The writer MUST serialize all writes for the enrolled journal and verify reservation ID, sequence, frame digest, expected offset and exact suffix bytes.
+- A writer MUST NOT expose an unrestricted writable journal handle to a coordinator that can continue writing after losing its lease or epoch.
+- The writer's accepted epoch and append outcome must be durably auditable and bound to the witness attempt.
+- A stale process that resumes after pause, network partition or lease expiry MUST be unable to write any byte.
+
+A conventional local file append API does not, by itself, enforce a remote fencing token atomically. The target journal storage or a trusted append gateway must demonstrate this property. It MUST NOT be claimed merely because the coordinator checked the token immediately before calling write().
+
+#### 23.1.5 Deployment profiles and fail-closed fallback
+
+Exactly one of these qualified profiles must be selected before implementation:
+
+**Profile A — Fenced shared storage / append gateway.** The storage service or trusted append gateway atomically enforces fencing epochs on every append and serializes all journal writes across hosts. Failover takeover is permitted only after a higher epoch is installed at that same enforcement boundary and stale writers are rejected.
+
+**Profile B — Single-host journal writer.** The journal has one enrolled writer host. A proven OS-level singleton/advisory lock is held for the entire write operation, and no second host has write access to the journal. A replacement process cannot take over while the old process still holds the lock. After process/host failure, takeover requires proof the old writer is terminated or the host/storage path is fenced. Automatic multi-host failover is disabled. A hung or unreachable host requires authenticated operator fencing; lease expiry alone does not permit another host to write.
+
+No profile may permit concurrent unfenced writable journal copies. If neither profile can be qualified on the target filesystem/storage, partial-frame continuation is unavailable and the service remains FAILED_CLOSED for operator recovery.
+
+#### 23.1.6 Required crash and takeover behavior
+
+The protocol MUST define and test (after separate implementation authorization):
+- crash before attempt acquisition;
+- lost acquisition response;
+- crash after lease acquisition but before RESTORE_STARTED;
+- crash during lease renewal and lost renewal response;
+- lease expiry while coordinator is paused;
+- takeover before and after ATTEMPT_SUPERSEDED;
+- stale coordinator resumes after higher epoch issuance;
+- crash before, during and after each partial write;
+- crash after final byte but before fsync;
+- crash after fsync but before readback;
+- crash after readback but before RESTORE_COMPLETED;
+- append gateway restart and fencing-epoch persistence;
+- operator fencing of an unreachable/hung writer.
+
+At every point, either exactly one current fenced writer may progress or the service remains FAILED_CLOSED. A stale writer must never be able to alter the journal.
+
+### 23.2 AR-11 — one immutable journal identity and one sequence namespace per stream
+
+A stream has exactly one immutable journal_id. That identity is established by the authenticated stream enrollment record, not supplied as a free namespace by an append caller.
+
+Normative rules:
+1. The unique reservation key MUST be `(stream_id, sequence)`. A reservation ID is also unique within stream_id.
+2. Every reservation request and stored reservation MUST contain a journal_id exactly equal, byte-for-byte after canonical decoding, to the journal_id in the authenticated immutable enrollment record for that stream.
+3. The witness MUST reject a request with any other journal_id before allocating or consuming a sequence. It MUST NOT create a second sequence namespace within the same stream.
+4. Compare-and-append operates against the single stream head and enrolled journal identity. Caller-supplied journal_id is a checked binding, never a partition key or routing selector.
+5. Every event, frame, reservation and checkpoint in the stream MUST bind the same enrolled journal_id. An alias resolves to the same stream and journal identity; it cannot create another head.
+6. Inventory or journal identity change is not an in-place edit. It requires a separately authenticated stream migration with a cutover record binding old stream ID/head/hash, new stream ID/journal ID/genesis checkpoint, inventory version, anti-rollback anchor and authorized migration identity.
+7. The old stream MUST be placed into a durable non-writable terminal/cutover state before the new stream accepts reservations. There may be no overlapping writable streams for the same enrolled inventory.
+8. Migration cannot be initiated from local journal state alone. Missing old witness history, ambiguous old head or unavailable migration authority means FAILED_CLOSED.
+9. Provider disaster recovery and aliases preserve the one stream_id, one journal_id and one monotonic head. A stale replica cannot accept writes or create a replacement journal namespace.
+
+### 23.3 AR-10 / AR-11 acceptance evidence
+
+After separate implementation authorization, add mandatory evidence:
+- lease expiry and takeover use witness-authoritative time/generation, not caller time;
+- takeover atomically supersedes old attempt and issues a higher epoch;
+- stale epoch is rejected at the actual storage-write boundary, including a paused process that resumes after takeover;
+- token check/write race is impossible by construction and demonstrated under concurrency;
+- lost lease-renewal response is resolved by authenticated readback and never causes speculative writes;
+- Profile A or B is explicitly selected and qualified; unsupported multi-host failover is disabled under Profile B;
+- journal gateway restart preserves the highest accepted epoch and rejects old epochs;
+- same stream/same sequence/different journal_id is rejected;
+- reservation uniqueness is enforced on (stream_id, sequence);
+- every event/frame/checkpoint must match the enrolled journal_id;
+- attempted second stream or overlapping migration is rejected;
+- migration cutover is atomic from the perspective of reservation admission and preserves old-head continuity.
+
+These are mandatory future acceptance criteria, not executed tests. No finding closes by specification text alone.
+
+### 23.4 Remaining blockers and verdict
+
+AR-10 and AR-11 are addressed at the specification-design level only. The target storage fencing profile, witness lease/epoch semantics, provider identity and linearizability, B-17 trust/key custody, anti-rollback, disaster recovery, filesystem durability and dynamic crash/concurrency/failover evidence remain unqualified.
+
+AR-01 remains OPEN / CRITICAL. AR-06 remains OPEN / HIGH. B-17, B-18 and G1 remain BLOCKED. Operating mode remains SHADOW_SIM ONLY. Implementation readiness remains NOT READY.
+
+No source implementation, tests/code changes, schema migration, provider integration, deployment, Phase B, Phase 2.3, DEMO, live execution, broker/MT5/XM connectivity, VPS/SSH/Wine/systemd changes, or changes to PR #1 / PR #3 are authorized by this amendment.
