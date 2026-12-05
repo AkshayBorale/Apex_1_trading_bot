@@ -294,6 +294,23 @@ def test_medium1_standalone_clock_remains_mutable_and_monotonic():
     assert clock.now() == target
 
 
+def test_medium1_replay_time_is_read_only_and_tracks_owned_clock():
+    replay = HistoricalReplay((make_tick(T, sequence=1),), start=T, end=END)
+    now = replay.replay_clock.now()
+    with pytest.raises(AttributeError, match="replay_time is immutable"):
+        replay.replay_time = now + ONE_SECOND
+    assert replay.replay_time == replay.replay_clock.now() == now
+
+
+def test_medium1_failed_replay_cannot_advance_owned_clock():
+    replay = failed_replay()
+    before = replay.replay_clock.now()
+    with pytest.raises(RuntimeError, match="terminal failed state"):
+        replay._set_clock_time(before + ONE_SECOND)
+    assert replay.replay_clock.now() == before
+    assert replay.replay_time == before
+
+
 def test_medium1_clock_horizon_consistency_validated():
     replay = HistoricalReplay((make_tick(T),), start=T, end=END)
     # Replay time can never be advanced beyond the authorized end boundary.
