@@ -1035,8 +1035,8 @@ Delivery record fields:
 | Final remote file SHA-256 (full bytes) | Recorded post-push against retrieved remote bytes; not embedded here to avoid self-reference. |
 | Final line count | 1052 |
 | Changed-file list | `B18_R7_REV8_PROTOCOL_CONSISTENCY_CORRECTION.md` only |
-| Push status | Fast-forward push to `origin/remediation/b18-r7-01-mutation-authorization`; to be confirmed |
-| Remote verification | `git fetch origin remediation/b18-r7-01-mutation-authorization`; remote HEAD == final commit SHA; remote file bytes == local committed bytes (SHA-256 match); to be confirmed |
+| Push status | Fast-forward push to `origin/remediation/b18-r7-01-mutation-authorization`; confirmed (`6b9192a` → `163c7ee3778fbbfc79400d55decb57ff55d882b0`) |
+| Remote verification | `git fetch origin remediation/b18-r7-01-mutation-authorization`; remote HEAD `163c7ee3778fbbfc79400d55decb57ff55d882b0` == final commit SHA; remote file bytes == local committed bytes (SHA-256 `c2dd680bcaf673254bbe2c36c9b653da9310085594797608da5df49a3654526a` match); line count 1052 == 1052; confirmed |
 
 - REV11 commit SHA and parent are recorded in the delivery commit message; the parent is `6b9192aa6a88378b42baebf392a8496857421048`. The commit SHA is supplied after the REV11 commit is created (a document cannot contain its own final git commit SHA without changing the content that is hashed).
 
