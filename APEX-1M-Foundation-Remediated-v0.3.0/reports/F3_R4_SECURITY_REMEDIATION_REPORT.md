@@ -57,3 +57,16 @@ both HIGH and both MEDIUM findings demonstrably closed, all regression tests pas
 mutation gate 21/21 exit 0, full suite passes, static audit and compilation pass,
 protected hashes verify, CI-equivalent command passes, no operational restrictions
 violated.
+
+
+## 6. Follow-up: owned replay-clock authority (2026-12-05)
+
+A separate follow-up hardens the clock writer boundary without changing the existing horizon or terminal-failure contract:
+
+- A `HistoricalReplay` now constructs its `ReplayClock` with an immutable owner reference.
+- Public `ReplayClock.set()`, direct `_now` assignment, and deletion are rejected for an owned clock.
+- `HistoricalReplay._set_clock_time()` is the single supported writer and checks owner identity, terminal/paused/stopped state, UTC validity, clock-to-`replay_time` consistency, monotonicity, and the immutable end horizon before updating both values together. `replay_time` is read-only after construction.
+- Standalone `ReplayClock` instances retain their public monotonic `set()` behavior for non-owned uses such as the pipeline builder.
+- Regression coverage verifies direct-write rejection, owner-mediated advancement, terminal-state refusal, read-only `replay_time`, and standalone compatibility.
+
+Exact-head GitHub Actions run #226 succeeded on code head `bba6b423defed323cd4bd90b537e520206454adb`: 944 application tests passed, 1 skipped; 134 evidence-interface tests passed; compile, static/offline-boundary audits passed; mutation checks detected 21/21 targeted mutations. Independent review remains pending, so this follow-up is not yet accepted. It does not change host time, Chrony/NTS configuration, broker connectivity, MT5/XM, VPS services, or live execution.

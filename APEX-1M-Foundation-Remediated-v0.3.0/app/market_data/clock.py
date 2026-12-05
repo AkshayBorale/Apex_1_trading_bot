@@ -27,15 +27,33 @@ class SystemClock:
 
 
 class ReplayClock:
-    """Explicit mutable virtual clock owned by one replay controller."""
+    """Monotonic virtual clock; a HistoricalReplay-owned clock has one writer."""
 
-    def __init__(self, initial: datetime):
-        self._now = require_utc(initial)
+    __slots__ = ("_now", "_owner")
+
+    def __init__(self, initial: datetime, *, owner=None):
+        object.__setattr__(self, "_owner", owner)
+        object.__setattr__(self, "_now", require_utc(initial))
+
+    def __setattr__(self, name, value):
+        owner = getattr(self, "_owner", None)
+        if name == "_owner" and hasattr(self, "_owner"):
+            raise AttributeError("replay clock ownership is immutable")
+        if name == "_now" and owner is not None:
+            raise AttributeError("owned replay clock can only be advanced by its HistoricalReplay owner")
+        object.__setattr__(self, name, value)
+
+    def __delattr__(self, name):
+        if name == "_owner" or (name == "_now" and getattr(self, "_owner", None) is not None):
+            raise AttributeError("owned replay clock state is immutable")
+        object.__delattr__(self, name)
 
     def now(self) -> datetime:
         return self._now
 
     def set(self, value: datetime) -> datetime:
+        if self._owner is not None:
+            raise AttributeError("owned replay clock can only be advanced by its HistoricalReplay owner")
         value = require_utc(value)
         if value < self._now:
             raise ValueError("replay clock cannot move backwards")

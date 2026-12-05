@@ -266,15 +266,61 @@ def test_medium1_clock_deletion_blocked():
     assert replay.replay_clock is not None
 
 
-def test_medium1_clock_rewind_blocked():
+def test_medium1_owned_clock_cannot_be_advanced_directly():
     replay = HistoricalReplay((make_tick(T, sequence=1),), start=T, end=END)
-    engine = make_engine()
-    replay._process_one(engine)
     now = replay.replay_clock.now()
-    with pytest.raises(ValueError, match="cannot move backwards"):
-        replay.replay_clock.set(now - ONE_SECOND)
-    # Invariant: the clock cannot move backwards.
+    with pytest.raises(AttributeError, match="owned replay clock"):
+        replay.replay_clock.set(now + ONE_SECOND)
+    with pytest.raises(AttributeError, match="owned replay clock"):
+        replay.replay_clock._now = now + ONE_SECOND
     assert replay.replay_clock.now() == now
+    assert replay.replay_time == now
+
+
+def test_medium1_owned_clock_advances_only_through_replay_owner():
+    replay = HistoricalReplay((make_tick(T, sequence=1),), start=T, end=END)
+    target = T + ONE_SECOND
+    assert replay._set_clock_time(target) == target
+    assert replay.replay_clock.now() == target
+    assert replay.replay_time == target
+
+
+def test_medium1_standalone_clock_remains_mutable_and_monotonic():
+    clock = ReplayClock(T)
+    target = T + ONE_SECOND
+    assert clock.set(target) == target
+    with pytest.raises(ValueError, match="cannot move backwards"):
+        clock.set(T)
+    assert clock.now() == target
+
+
+def test_medium1_replay_time_is_read_only_and_tracks_owned_clock():
+    replay = HistoricalReplay((make_tick(T, sequence=1),), start=T, end=END)
+    now = replay.replay_clock.now()
+    with pytest.raises(AttributeError, match="replay_time is immutable"):
+        replay.replay_time = now + ONE_SECOND
+    assert replay.replay_time == replay.replay_clock.now() == now
+
+
+def test_medium1_failed_replay_cannot_advance_owned_clock():
+    replay = failed_replay()
+    before = replay.replay_clock.now()
+    with pytest.raises(RuntimeError, match="terminal failed state"):
+        replay._set_clock_time(before + ONE_SECOND)
+    assert replay.replay_clock.now() == before
+    assert replay.replay_time == before
+
+
+def test_medium1_progress_not_complete_after_final_candle_flush_failure():
+    replay = HistoricalReplay((make_tick(T, sequence=1),), start=T, end=END)
+    engine = StubEngine(fail_candles_on=2)
+    with pytest.raises(RuntimeError, match="candle completion failure"):
+        replay.advance(engine, elapsed_seconds=60)
+    assert replay.index == len(replay.records)
+    assert replay._failed is True
+    assert replay.progress["complete"] is False
+    assert replay.progress["failed"] is True
+    assert replay.progress["failure_reason"] == "CANDLE_COMPLETION_EXCEPTION"
 
 
 def test_medium1_clock_horizon_consistency_validated():
@@ -331,13 +377,17 @@ def test_medium2_candle_completion_exception_terminal():
 
 
 def test_medium2_result_recording_exception_terminal():
+    tick = make_tick(T, sequence=1)
     engine = StubEngine()
-    replay = HistoricalReplay((make_tick(T, sequence=1),), start=T, end=END)
+    replay = HistoricalReplay((tick,), start=T, end=END)
     replay.results = _FailingList(fail_first=True)
     with pytest.raises(RuntimeError, match="result recording failure"):
         replay._process_one(engine)
     assert replay.index == 0
     assert replay._failed is True
+    assert not replay._seen_full[(tick.source, tick.symbol)]
+    assert replay.progress["complete"] is False
+    assert replay.progress["failed"] is True
     assert len(replay.results) == 1
     assert not replay.results[0][0]
 
@@ -366,5 +416,6 @@ class _FailingList(list):
     def append(self, item):
         if self.fail_first:
             self.fail_first = False
-            raise RuntimeError("result recording failure")
+            super().append(item)
+            raise RuntimeError("result recording failure after partial mutation")
         super().append(item)
