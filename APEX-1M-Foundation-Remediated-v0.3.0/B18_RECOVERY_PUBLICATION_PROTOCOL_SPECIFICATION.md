@@ -1,6 +1,6 @@
 # APEX-1M — B-18 Recovery and Publication Protocol Specification
 
-**Status:** Architecture specification draft v1.1 — AR-01–AR-05 conservatively dispositioned; independent review required  
+**Status:** Architecture specification draft v1.2 — witness-backed append reservation and explicit business-state hash boundary incorporated; independent adversarial review required  
 **Repository:** `AkshayBorale/Apex_1_trading_bot`  
 **Classification:** Documentation only. No implementation or runtime behavior is asserted.
 
@@ -622,3 +622,184 @@ No implementation may begin while these prerequisites remain unresolved unless t
 **Not authorized:** implementation, tests/code, schema migration, Phase B, Phase 2.3, DEMO, live execution, broker/MT5/XM connectivity, VPS/SSH/Wine/systemd changes.
 
 **Next gate:** independent adversarial review of this revised specification, resolution of §19, and explicit owner approval of a final implementation-ready specification. A separate implementation authorization is required afterward.
+
+
+---
+
+## 21. Normative v1.2 amendments — independent append witness and hash boundary
+
+**Precedence:** This section is normative and supersedes conflicting wording in §§3, 4, 5, 7–10, 13–14, 16–20. Where earlier text permits a missing receipt to receive the next sequence, the witness reservation protocol below controls. Where earlier text says allocate immediately before append, the durable reservation point below controls. This amendment does not claim implementation or validation.
+
+### 21.1 Owner-approved architecture direction
+
+The owner has authorized incorporation of this design direction:
+
+1. journal_seq is serialized journal append-order, not SQLite commit order.
+2. A sequence becomes irrevocably consumed when an independent witness durably reserves the exact canonical frame under rank 4.
+3. The witness is a sequence/frame durability authority. It does not independently attest SQLite Tx1 commit or broker-origin authenticity.
+4. The application coordinator independently verifies the committed Tx1 receipt, authorization-consumption record, database identity/role, business-state successor and per-DB chain before reservation or restoration.
+5. Only one global reservation may be unresolved at a time. No later reservation may overtake it.
+6. Exact-byte restoration is permitted only for a contiguous missing final suffix when the local journal is an exact byte-for-byte prefix of authenticated witness history and every corresponding Tx1 receipt/DB chain is freshly verified. Partial tails, middle gaps, forks, mismatches, ambiguous DB state or unavailable/untrusted witness fail closed.
+7. LOCAL_APPEND_CONFIRMED is an authenticated coordinator attestation, not independent observation by the witness of local filesystem durability. Restoration has distinct immutable events.
+8. The business-state hash uses a versioned explicit allowlist of business tables/columns/canonical schema. All protocol metadata rows and schema objects are excluded from that business hash and independently authenticated/schema-verified.
+9. Nonce uniqueness is per issuer/database identity, consistent with §5.6. Global single-use is not claimed; an issuer requiring global uniqueness must supply a separately designed global ledger.
+10. The single-outstanding-reservation/global-rank-4 design and remote durability round trip are accepted as the current design trade-off. No batching, pipelining or multiple outstanding reservations is permitted without a separate reviewed protocol.
+
+This is architecture-design approval only. It is not approval of a provider, production trust root, implementation, schema migration, test/code change, deployment, Phase B, Phase 2.3, DEMO or live execution.
+
+### 21.2 Witness authority and trust boundary
+
+The witness is an independent append-only sequence/frame reservation service. It is not a transaction coordinator, database commit oracle, broker, broker-origin authenticator or replacement for B-17.
+
+The witness MUST:
+- operate in a failure and administrative domain independent of enrolled SQLite databases, journal/manifest host and ordinary backups;
+- provide authenticated, linearizable compare-and-append and idempotent readback;
+- maintain a non-resettable monotonic generation and hash-chain head with rollback/fork detection;
+- retain complete canonical signed frame bytes, not only a counter or digest;
+- retain immutable reservation and event history;
+- provide stable reservation/event idempotency keys for lost-response retry;
+- fail closed on outage, ambiguity, rollback, reset, fork, incomplete history, unavailable frame bytes or failed authentication;
+- expose independently reviewable identity, administrative separation, key custody, rotation/revocation, audit retention and disaster-recovery evidence.
+
+A local file, SQLite table, same-host secondary file, caller-supplied HMAC key or unauthenticated remote counter is not an independent witness.
+
+The witness validates canonical frame structure, journal identity, sequence, predecessor hash, receipt ID/digest as immutable bindings, frame bytes/digest, caller authorization and witness head. A receipt signature may be checked as an integrity check, but MUST NOT be interpreted as proof that Tx1 committed.
+
+### 21.3 Reservation record and immutable events
+
+Each reservation binds at least journal identity and witness generation; sequence exactly equal to witnessed head + 1; stable reservation ID; receipt ID and digest; enrolled DB identity and role; predecessor journal hash; exact frame digest and losslessly stored canonical frame bytes; frame/schema/hash/allowlist versions; signer/key identifiers and witness authentication.
+
+The witness event history is append-only. Its current head/status is a derived projection, never an in-place mutable record.
+
+| Event | Normative meaning |
+|---|---|
+| RESERVATION_ACCEPTED | Exact frame and sequence durably bound to receipt and predecessor |
+| LOCAL_APPEND_CONFIRMED | Authenticated coordinator attests it wrote, fsynced, reread and verified exact bytes |
+| RESTORE_DETECTED | Startup proves a previously confirmed frame is wholly absent from an otherwise exact local prefix |
+| RESTORE_STARTED | Unique recovery invocation is authorized to replay the exact already-reserved frame |
+| RESTORE_COMPLETED | Coordinator attests exact bytes were restored, fsynced, reread and verified |
+| RESERVATION_REJECTED | Optional immutable rejected-attempt audit event; consumes no sequence |
+
+Events bind journal ID, sequence, reservation ID, receipt ID/digest, predecessor hash, frame digest, provider event time/generation, recovery invocation ID where applicable, caller identity, event reason and provider authentication.
+
+Original events are never edited, deleted or overwritten. A restoration MUST NOT rewrite/reuse LOCAL_APPEND_CONFIRMED. The witness does not directly observe the local filesystem; confirmation/restoration-completed events are coordinator attestations whose evidentiary value depends on coordinator identity, process integrity and key custody under B-17.
+
+A reservation permanently consumes its sequence. It can never be cancelled, reassigned or reused.
+
+### 21.4 Application coordinator commit verification
+
+Before creating a reservation and before replaying/restoring one, the trusted application coordinator MUST:
+
+1. Open the enrolled DB by canonical enrolled identity, not caller-supplied path.
+2. Verify DB identity, role, schema version, integrity and readability.
+3. Perform a fresh identity-bound read proving exactly one matching Tx1 receipt and authorization-consumption record exist.
+4. Verify receipt signature, immutable fields, authorization binding, operation ID, DB identity/role and Tx1 transaction identity.
+5. Recompute protected business-state hash and verify predecessor/successor relationship.
+6. Reconstruct/verify the complete same-DB chain and ensure no later transition makes the receipt unreconcilable.
+7. Fail closed on missing, duplicate, stale, rolled-back, unreadable, malformed or ambiguous evidence.
+
+A missing receipt is not proof of Tx1 rollback if DB identity/open/read/integrity/rollback validation is uncertain. The witness MUST NOT manufacture or substitute for DB commit proof. No business mutation may be re-executed merely because a witness reservation is absent.
+
+### 21.5 Serialized append protocol and lock order
+
+The existing rank hierarchy remains unchanged: rank 1 nonce, rank 2 DB coordination, rank 3 SQLite transaction, rank 4 global journal, rank 5 manifest, rank 6 recovery invocation. The witness adds no ranked lock.
+
+Normal operation:
+1. Acquire ranks 1 and 2.
+2. Execute Tx1 under rank 3; atomically commit business mutation, receipt and authorization-consumption record; release rank 3.
+3. Fresh-read and verify committed receipt/authorization/DB successor while rank 2 remains held.
+4. Acquire rank 4.
+5. Verify complete local journal and witness history; perform receipt dedup against both.
+6. Construct exact canonical frame bytes.
+7. Call witness compare-and-append with bounded deadline and stable idempotency key. Wait for authenticated durable acknowledgement/readback.
+8. Only after reservation durability is established, append those exact bytes locally; fsync; reread and verify byte equality, signature, sequence, predecessor and receipt binding.
+9. Append LOCAL_APPEND_CONFIRMED with idempotent event key and verify witness readback.
+10. Release rank 4 only after reservation/append/confirmation is resolved.
+11. Acquire rank 5 and perform existing manifest/anchor publication; release rank 5.
+12. Reacquire rank 3 only after ranks 4 and 5 are released; execute Tx2; release rank 3.
+13. Release ranks 2 then 1.
+
+Rank 2 remains held across same-DB publication and Tx2. The witness MUST NOT call back into the application/database while rank 4 is held. No rank-3 or lower-ranked lock acquisition is permitted while rank 4 is held.
+
+A timeout/lost response is ambiguous, not failure. Retry only with the same idempotency key and byte-identical request after authenticated witness-history readback. Never create a new reservation or release rank 4 to allow a later append while the previous reservation outcome is unresolved. If outcome cannot be resolved, fail closed.
+
+### 21.6 Startup reconciliation and exact suffix restoration
+
+Before READY:
+1. Authenticate and verify complete witness history/head.
+2. Verify local journal from trusted genesis/checkpoint.
+3. Compare every local frame byte-for-byte with corresponding witness reservation.
+4. Require local journal to be an exact prefix of witness history; no local frame may lack a witness reservation.
+5. For each missing reserved frame, freshly verify Tx1 receipt, authorization-consumption record, DB identity/role, business-state hash and complete per-DB chain under §21.4.
+
+Permitted restoration requires all of:
+- witness history authenticated and complete;
+- local journal is an exact byte-for-byte prefix ending at a frame boundary;
+- missing data is a contiguous final suffix only;
+- each missing frame's committed receipt and DB chain independently verify;
+- no manifest/anchor or witness conflict;
+- unique recovery invocation ID and immutable restoration audit events.
+
+For each missing frame, append RESTORE_DETECTED, then RESTORE_STARTED, replay the exact reserved frame bytes at the original sequence, fsync/reread/verify, and append RESTORE_COMPLETED. Recovery is idempotent and never creates a replacement reservation.
+
+Partial final bytes, middle deletion, mismatched frame, fork, conflicting receipt, unreadable/ambiguous DB, unavailable witness, incomplete witness history or conflicting anchor MUST remain FAILED_CLOSED. No automatic truncation, overwrite, reset, sequence reassignment or new baseline is permitted.
+
+A successfully restored journal may be ahead of the old manifest. The existing conservative manifest/anchor procedure remains in force: publication only after full witness/journal/receipt/per-DB verification; manifest-ahead/anchor-behind disagreement fails closed for authenticated operator recovery, never automatic anchor advancement/reset.
+
+### 21.7 Explicit protected business-state hash boundary (AR-06)
+
+The protected-state hash MUST be computed from a versioned explicit allowlist of business tables, columns, canonical type encoding, row ordering, NULL/number/string rules and business-schema definitions. It MUST NOT hash the entire SQLite schema or every table by default.
+
+Explicitly excluded from the business-state hash:
+- transition receipt rows and receipt table/schema/index/trigger metadata;
+- authorization-consumption rows and their table/schema/index/trigger metadata;
+- Tx2 terminal lifecycle rows and their table/schema/index/trigger metadata;
+- local journal, manifest, witness cache, checkpoint, recovery-progress and security-audit metadata rows/files and schema objects;
+- SQLite WAL/SHM/journal sidecars and storage-engine transient files;
+- protocol-only indexes and foreign-key support objects.
+
+Only allowlisted business schema contributes to the business hash. Protocol schema is checked separately against a versioned expected schema fingerprint. No automatic allowlist expansion is permitted. The hash algorithm/version and exact allowlist identifier MUST be bound into every receipt and journal frame.
+
+Exclusion from the business hash is not exemption from integrity controls:
+- receipts are signature-verified and uniqueness/reconciliation-checked;
+- authorization-consumption records are issuer/authorization-bound and unique within issuer/database scope;
+- terminal lifecycle records are authenticated, unique and bound to receipt/journal/manifest;
+- journal/witness events are authenticated and hash-chain verified;
+- manifest is signed and compared with the independent anchor;
+- protocol tables, columns, indexes, unique constraints, foreign keys and triggers are schema-verified at startup. Missing/altered protocol schema fails closed.
+
+### 21.8 Nonce scope
+
+Nonce uniqueness remains per issuer/database identity: unique key (issuer_id, nonce, database_identity), with operation and authorization IDs unique within their issuer/database scope. This does not claim global single-use across databases. If an issuer requires global single-use, a separate global issuer ledger is required and must be separately specified and reviewed. No such ledger is included in v1.2.
+
+### 21.9 Mandatory additional acceptance evidence
+
+After separate implementation authorization, add mandatory tests for:
+- complete-frame truncation at exact previous frame boundary after local fsync;
+- crash after reservation, during local write, after fsync, after confirmation, during each restoration event and after restore fsync;
+- no witness claim of Tx1 commit based only on receipt signature;
+- missing/unreadable/rolled-back DB evidence blocks replay/restoration;
+- original confirmation event remains immutable after restoration;
+- lost provider responses do not duplicate reservations/events;
+- provider concurrent CAS, failover, stale backup restore, rollback, fork/reset and exact-frame retrieval;
+- rank 4 held through reservation, local append, fsync, reread and confirmation; no callbacks acquire rank 3/lower locks;
+- bounded fail-closed provider outage/latency and unresolved reservation behavior;
+- hash allowlist and canonicalization versions bound to receipt/frame;
+- protocol metadata insertion leaves business hash unchanged while metadata tampering/schema alteration is independently rejected.
+
+Provider qualification and B-17 trust/key-custody evidence are prerequisites, not tests that can be waived by unit-test results. No finding closes by documentation alone.
+
+### 21.10 Remaining blockers and verdict
+
+The following remain open prerequisites:
+1. B-17 approval of witness provider identity, independent administrative/storage domain, key custody, enrollment/rotation/revocation, audit retention and anti-rollback qualification.
+2. Authenticated operator recovery authority and procedure for manifest/anchor disagreement and conditions outside permitted exact suffix restoration.
+3. Complete journal archive/checkpoint/retention semantics.
+4. Target filesystem and SQLite durability/commit ambiguity qualification.
+5. Frozen schema/canonical encoding and hash allowlist migration compatibility.
+6. Lock/singleton/request-gate implementation proof.
+7. Independent dynamic crash, corruption, concurrency, provider failover and clean-checkout reproduction after separate implementation authorization.
+
+**AR-01 remains OPEN / CRITICAL. AR-06 remains OPEN / HIGH.** This v1.2 amendment defines a candidate design; it does not close either finding. B-18 and G1 remain BLOCKED. Operating mode remains SHADOW_SIM ONLY. Implementation readiness remains NOT READY.
+
+No source implementation, test/code changes, schema migration, provider integration, deployment, Phase B, Phase 2.3, DEMO, live execution, broker/MT5/XM connectivity, VPS/SSH/Wine/systemd changes, or changes to PR #1 / PR #3 are authorized by this amendment.
