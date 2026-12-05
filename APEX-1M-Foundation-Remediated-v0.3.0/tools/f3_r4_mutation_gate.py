@@ -40,7 +40,7 @@ PROBES = [
      '            if False and name == "_failed":\n',
      "tests/test_f3_r4_replay_integrity.py::test_high1_set_failed_on_fresh_replay_rejected"),
     ("R4_MUT_FAILED_DEL", "app/market_data/engine.py",
-     "            if name in self._HORIZON_ATTRS or name == \"_failed\":\n",
+     "            if name in self._HORIZON_ATTRS or name in (\"_failed\", \"_failure_reason\"):\n",
      "            if name in self._HORIZON_ATTRS:\n",
      "tests/test_f3_r4_replay_integrity.py::test_high1_delete_failed_rejected"),
     ("R4_MUT_HORIZON_REASSIGN", "app/market_data/engine.py",
@@ -52,7 +52,7 @@ PROBES = [
      '        "_start_time",\n',
      "tests/test_f3_r4_replay_integrity.py::test_high2_horizon_deletion_blocked"),
     ("R4_MUT_NO_SLOTS_DICT", "app/market_data/engine.py",
-     "    __slots__ = (\n        \"symbols\",\n        \"speed\",\n        \"normalize_order\",\n        \"records\",\n        \"ticks\",\n        \"original_positions\",\n        \"index\",\n        \"paused\",\n        \"stopped\",\n        \"_horizon\",\n        \"replay_clock\",\n        \"replay_time\",\n        \"rejections\",\n        \"results\",\n        \"_seen_full\",\n        \"_initialized\",\n        \"_frozen\",\n        \"reordered_count\",\n        \"_failed\",\n    )\n",
+     "    __slots__ = (\n        \"symbols\",\n        \"speed\",\n        \"normalize_order\",\n        \"records\",\n        \"ticks\",\n        \"original_positions\",\n        \"index\",\n        \"paused\",\n        \"stopped\",\n        \"_horizon\",\n        \"replay_clock\",\n        \"replay_time\",\n        \"rejections\",\n        \"results\",\n        \"_seen_full\",\n        \"_initialized\",\n        \"_frozen\",\n        \"reordered_count\",\n        \"_failed\",\n        \"_failure_reason\",\n    )\n",
      "    # __slots__ removed by MUTATION: instance __dict__ is exposed\n",
      "tests/test_f3_r4_replay_integrity.py::test_high2_dict_mutation_blocked"),
     ("R4_MUT_BOUNDARY_REASSIGN", "app/market_data/engine.py",
@@ -68,17 +68,17 @@ PROBES = [
      '        if False and getattr(self, "_initialized", False):\n',
      "tests/test_f3_r4_replay_integrity.py::test_medium2_reinitialization_blocked"),
     ("R4_MUT_CLOCK_REASSIGN", "app/market_data/engine.py",
-     '        "_initialized",\n        "replay_clock",\n    )\n',
-     '        "_initialized",\n    )\n',
+     '            if name in self._HORIZON_ATTRS:\n                raise AttributeError(f"{name} is immutable after replay construction")\n',
+     '            if False and name in self._HORIZON_ATTRS:\n                raise AttributeError(f"{name} is immutable after replay construction")\n',
      "tests/test_f3_r4_replay_integrity.py::test_medium1_clock_replacement_blocked"),
     ("R4_MUT_CLOCK_DEL", "app/market_data/engine.py",
-     '        "_initialized",\n        "replay_clock",\n    )\n',
-     '        "_initialized",\n    )\n',
+     '            if name in self._HORIZON_ATTRS or name in ("_failed", "_failure_reason"):\n                raise AttributeError(f"{name} is immutable after replay construction")\n        super().__delattr__(name)\n',
+     '            if False and name in self._HORIZON_ATTRS or name in ("_failed", "_failure_reason"):\n                raise AttributeError(f"{name} is immutable after replay construction")\n        super().__delattr__(name)\n',
      "tests/test_f3_r4_replay_integrity.py::test_medium1_clock_deletion_blocked"),
     ("R4_MUT_CLOCK_REWIND", "app/market_data/clock.py",
      "        if value < self._now:\n            raise ValueError(\"replay clock cannot move backwards\")\n",
      "        if False and value < self._now:\n            raise ValueError(\"replay clock cannot move backwards\")\n",
-     "tests/test_f3_r4_replay_integrity.py::test_medium1_clock_rewind_blocked"),
+     "tests/test_f3_r4_replay_integrity.py::test_medium1_standalone_clock_remains_mutable_and_monotonic"),
     ("R4_MUT_HORIZON_EXPANSION", "app/market_data/engine.py",
      "        target = min(self.end_time, self.replay_clock.now() + timedelta(microseconds=virtual_microseconds))\n",
      "        target = self.replay_clock.now() + timedelta(microseconds=virtual_microseconds)\n",
@@ -128,7 +128,7 @@ def clone_tree(dst: Path) -> None:
     tests_dst.mkdir(exist_ok=True)
     (tests_dst / "__init__.py").write_text("", encoding="utf-8")
     shutil.copy2(ROOT / "tests" / "test_f3_r4_replay_integrity.py", tests_dst / "test_f3_r4_replay_integrity.py")
-    (dst / "reports").mkdir(exist_ok=True)
+    (dst / "reports").mkdir(parents=True, exist_ok=True)
 
 
 def run_probe(mutation_id: str, file: str, old: str, new: str,
@@ -205,7 +205,6 @@ def main() -> None:
     print(f"\nDetected {len(detected)}/{len(results)} targeted mutations")
     print(f"Report: {report_path}")
     sys.exit(0 if output["all_detected"] else 1)
-
 
 if __name__ == "__main__":
     main()

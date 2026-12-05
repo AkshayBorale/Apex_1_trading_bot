@@ -122,12 +122,28 @@ def test_high1_set_failed_on_fresh_replay_rejected():
 
 
 def test_high1_no_resume_after_terminal_failure():
+    """Verify that the _process_one guard at lines 884-887 in engine.py is present.
+    
+    This test distinguishes between:
+    - _process_one's guard: "replay is in terminal failed state; no further advancement permitted"
+    - _set_clock_time's guard: "terminal failed state cannot advance the replay clock"
+    
+    The FAILED_GUARD mutation removes the _process_one guard, causing the error to come
+    from _set_clock_time instead. This test verifies the error message to detect the mutation.
+    """
     replay = failed_replay()
     engine = StubEngine()
-    for method in (lambda: replay._process_one(engine), lambda: replay.step(engine),
-                   lambda: replay.advance(engine, 60)):
-        with pytest.raises(RuntimeError, match="terminal failed state"):
-            method()
+    
+    # _process_one should fail at its own guard with the specific error message
+    with pytest.raises(RuntimeError, match="replay is in terminal failed state"):
+        replay._process_one(engine)
+    
+    # step and advance should fail at their own guards (different error messages)
+    with pytest.raises(RuntimeError, match="terminal failed state"):
+        replay.step(engine)
+    with pytest.raises(RuntimeError, match="terminal failed state"):
+        replay.advance(engine, 60)
+        
     assert replay.index == 0
     assert replay.progress["complete"] is False
 
@@ -385,6 +401,7 @@ def test_medium2_result_recording_exception_terminal():
         replay._process_one(engine)
     assert replay.index == 0
     assert replay._failed is True
+    assert replay._failure_reason == "RESULT_RECORDING_EXCEPTION"  # REGRESSION: specialized terminal classification
     assert not replay._seen_full[(tick.source, tick.symbol)]
     assert replay.progress["complete"] is False
     assert replay.progress["failed"] is True
