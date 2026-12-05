@@ -668,6 +668,7 @@ class HistoricalReplay:
         "_frozen",
         "reordered_count",
         "_failed",
+        "_failure_reason",
     )
 
     def __init__(self, ticks, start, end, symbols=None, speed=1, *, normalize_order=False):
