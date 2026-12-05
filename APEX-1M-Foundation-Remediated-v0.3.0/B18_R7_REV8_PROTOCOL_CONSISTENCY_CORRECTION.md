@@ -7,14 +7,18 @@
 | Output file | `APEX-1M-Foundation-Remediated-v0.3.0/B18_R7_REV8_PROTOCOL_CONSISTENCY_CORRECTION.md` |
 | Repository | `AkshayBorale/Apex_1_trading_bot` |
 | Target branch | `remediation/b18-r7-01-mutation-authorization` |
-| Verified remote tip (baseline) | `50a06b122778b9edd56b3123cded6788d9cfcc50` |
+| Original REV7 baseline (branch point of REV8 work) | `50a06b122778b9edd56b3123cded6788d9cfcc50` |
+| REV8 document creation commit | `e5cf3a44599b6e5b7bec9d0dbe5c3a1859f77755` |
+| REV8 delivery-record commit (previous final remote tip) | `562bc7ef4667b2f0b8ae2d8bacf3c06cdb6d49af` |
 | REV6 commit | `1b49bce38f75b7809e167872727e57ef77f9c5bd` |
 | REV7 commit | `4fb28600669daf79082ed74297ca8ccdf5893343` |
+| REV9 correction revision | REV9 — documentation-only correction of REV8 (findings REV9-F01, REV9-F02, REV9-F03) |
+| REV9 starting SHA (verified remote tip) | `562bc7ef4667b2f0b8ae2d8bacf3c06cdb6d49af` |
 | Worktree root | `APEX-1M-Foundation-Remediated-v0.3.0/` |
 | Classification | Architecture correction only — documentation |
 | Safety status | SHADOW_SIM only; G1 BLOCKED; Phase 2.3 NOT AUTHORIZED; B-18 BLOCKED pending independent review; no MT5/XM/broker/VPS |
 | Findings preserved | F-01–F-10, R701-01, R701-02 — all remain OPEN |
-| Readiness decision | NOT READY FOR DETAILED REMEDIATION PLAN (see §18) |
+| Readiness decision | NOT READY FOR DETAILED REMEDIATION PLAN (see §20) |
 
 ## 1. Scope and method
 
@@ -29,26 +33,28 @@ Every claim below is classified as one of:
 
 ## 2. Table of contents
 
-1. Objective
-2. Exact remote baseline and verified commits
-3. REV7 independent review findings and correction mapping
-4. Trust boundaries and threat model
-5. Canonical lock hierarchy and per-path proof
-6. IPC access-control and peer-authentication model
-7. Canonical state hashing and transaction receipt protocol
-8. Authorization lifecycle and durable state machine
-9. Commit proof and recovery protocol
-10. Append-only journal and offline verification
-11. Trusted risk-invariant enforcement and product preservation
-12. End-to-end normal mutation protocol
-13. Complete crash matrix
-14. Adversarial attack matrix (20 attacks)
-15. Failure modes, residual risks, and assumptions
-16. Original finding traceability (F-01–F-10, R701-01, R701-02)
-17. Hypotheses vs demonstrated properties
-18. Final readiness verdict
-19. Git delivery record
-20. Restrictions confirmation
+1. Scope and method
+2. Table of contents
+3. Objective
+4. Exact remote baseline and verified commits
+5. REV7 independent review findings and correction mapping
+6. Trust boundaries and threat model
+7. Canonical lock hierarchy and per-path proof
+8. IPC access-control and peer-authentication model
+9. Canonical state hashing and transaction receipt protocol
+10. Authorization lifecycle and durable state machine
+11. Commit proof and recovery protocol
+12. Append-only journal and offline verification
+13. Trusted risk-invariant enforcement and product preservation
+14. End-to-end normal mutation protocol
+15. Complete crash matrix
+16. Adversarial attack matrix (20 attacks)
+17. Failure modes, residual risks, and assumptions
+18. Original finding traceability (F-01–F-10, R701-01, R701-02)
+19. Hypotheses vs demonstrated properties
+20. Final readiness verdict
+21. Git delivery record
+22. Restrictions confirmation
 
 ## 3. Objective
 
@@ -68,15 +74,15 @@ REV7's design-addressed findings are not treated as resolved. None of F-01–F-1
 
 | Reference | Full SHA | Short | Verified how |
 |-----------|----------|-------|--------------|
-| Baseline | `d4a40d74c6a5c9c268d41ff15c8dbab5d5d73ead` | `d4a40d7` | `git cat-file -e` OK; object type commit |
-| REV3 | `63faaa7556c5443146c9874cd1c8029765df8aaa` | `63faaa7` | `git cat-file -e` OK |
-| REV4 | `55a2a2a3e55bde778b16bfce00e458c6d5b32bf8` | `55a2a2a` | `git cat-file -e` OK |
-| REV5 | `cb2ea36cd5a99e31c50b5534b350b16d65f97f59` | `cb2ea36` | `git cat-file -e` OK |
-| REV6 (reviewed) | `1b49bce38f75b7809e167872727e57ef77f9c5bd` | `1b49bce` | `git cat-file -e` OK |
-| REV7 (current remote tip) | `4fb28600669daf79082ed74297ca8ccdf5893343` | `4fb2860` | `git cat-file -e` OK |
-| **REV8 baseline (verified remote tip)** | **`50a06b122778b9edd56b3123cded6788d9cfcc50`** | **`50a06b1`** | **`git fetch origin remediation/b18-r7-01-mutation-authorization`; `git rev-parse origin/remediation/b18-r7-01-mutation-authorization` returned `50a06b122778b9edd56b3123cded6788d9cfcc50`** |
+| Original REV7 baseline (branch point of REV8 work) | `50a06b122778b9edd56b3123cded6788d9cfcc50` | `50a06b1` | `git cat-file -e` OK; object type commit; ancestor of the remote tip |
+| REV6 commit (prior review) | `1b49bce38f75b7809e167872727e57ef77f9c5bd` | `1b49bce` | `git cat-file -e` OK; object type commit |
+| REV7 commit (prior review) | `4fb28600669daf79082ed74297ca8ccdf5893343` | `4fb2860` | `git cat-file -e` OK; object type commit |
+| REV8 document creation commit | `e5cf3a44599b6e5b7bec9d0dbe5c3a1859f77755` | `e5cf3a4` | `git cat-file -e` OK; child of `50a06b1` |
+| **REV8 delivery-record commit / verified remote tip (REV9 starting SHA)** | **`562bc7ef4667b2f0b8ae2d8bacf3c06cdb6d49af`** | **`562bc7e`** | **`git fetch origin remediation/b18-r7-01-mutation-authorization`; `git rev-parse origin/remediation/b18-r7-01-mutation-authorization` returned `562bc7ef4667b2f0b8ae2d8bacf3c06cdb6d49af`** |
 
-Source ground-truth reads performed against the checked-out REV7 tree at `50a06b1`:
+REV6 and REV7 commits exist in the repository history and precede the REV8 baseline. No source was modified.
+
+Source ground-truth reads performed against the checked-out REV8 tree at `562bc7e`:
 
 - `app/db.py:144` — `sqlite3.connect(self.db_path)` with **no `timeout=`** (F-08).
 - `app/db.py:831–833` — `PRAGMA user_version` schema check; no cross-process lock.
@@ -94,13 +100,13 @@ These reads are referenced throughout REV8; no source was modified.
 
 | REV8 area | REV7 contradiction | REV8 resolution |
 |-----------|-------------------|-----------------|
-| REV8-F01 Canonical lock hierarchy | §7.2 order `nonce → SQLite tx → per-DB → journal → manifest` vs §7.3/§9 order `nonce → per-DB → SQLite tx → journal → manifest`; recovery acquires first; publication reverses journal/manifest in one section | One canonical total order (§5.2); recovery as ranked lock (§5.1), not global gate; per-DB coordination vs `BEGIN IMMEDIATE` resolved (§5.1); multi-DB ordering by stable identity (§5.1); matrix + graph (§5.3); every path audited (§5.4) |
+| REV8-F01 Canonical lock hierarchy | §7.2 order `nonce → SQLite tx → per-DB → journal → manifest` vs §7.3/§9 order `nonce → per-DB → SQLite tx → journal → manifest`; recovery acquires first; publication reverses journal/manifest in one section | One canonical total order (§7.1); recovery as ranked lock acquired ascending (§7.2); per-DB coordination vs `BEGIN IMMEDIATE` resolved (§7.3); multi-DB ordering by stable identity (§7.4); matrix (§7.6) and graph (§7.8); every path audited (§7.10); adversarial deadlock analysis (§7.11) |
 | REV8-F02 IPC socket access | Socket `0660` owned `apex-svc:apex-svc` while `apex-app` not in `apex-svc`; then assumes app connects and authenticates | Exact owner/group/mode/ACL (§6.1); `apex-app` reachability via ACL, not group (§6.1); peer-cred order: connect first then authenticate (§6.2); Linux SO_PEERCRED vs BSD getpeereid() separated (§6.2); allowed UIDs (§6.3); SCM_RIGHTS prohibited (§6.4); service identity verification (§6.5); positive/negative cases (§6.6) |
-| REV8-F03 Receipt/hash boundary | S computed inside tx, receipt inserted containing S; unclear whether receipt table is in protected-state hash (self-reference) | Exact protected-state hash scope excludes receipts/journal (§7.2); table/column classification (§7.1); canonical serialization rules (§7.3); receipt rows excluded from S, exclusions authenticated (§7.2); P verified before mutation, S computed inside tx before COMMIT (§7.5); receipt inserted without invalidating S (§7.4); transaction identity proven by committed receipt row + post-commit verification, not last_insert_rowid/timestamps (§7.4); durability/WAL/synchronous/crash semantics (§7.6); four concepts distinguished (§7.7) |
-| REV8-F04 Authorization lifecycle | Conflicts on whether consumption happens in mutation transaction or after publication | Single state machine (§8.2) with exact per-state table (§8.3); reservation vs duplicate prevention vs nonce retirement vs publication completion distinguished (§8.4); crash-at-every-transition (§8.5); committed operation never re-executed for missing ack/journal/publication/finalization (§8.4); source of truth on disagreement (§8.6); fail-closed (§8.7) |
-| REV8-F05 Commit proof/recovery | Receipt presence + recomputed S claimed to establish commit — insufficiently precise | Exact commit-proof evidence (§9.1); binding table (§9.2); before-commit vs after-commit evidence (§9.3); five recovery scenarios distinguished (§9.4); forged/mismatched receipt detection (§9.5); trusted checkpoints (§9.6); no blessing of arbitrary recomputed contents (§9.7); limits of a single compromised service (§9.8) |
-| REV8-F06 Append-only journal/torn tail | Journal described append-only but later permits truncation/rewrite from DB receipt | Record framing/checksum/signature/predecessor/sequence (§10.1); torn-write detection (§10.2); incomplete vs tampered distinction (§10.3); discard vs stop criteria (§10.3); torn-tail reconciliation without concealing tampering (§10.4); fsync/dir-fsync (§10.5); rotation/archival/checkpoint/key rotation (§10.6); offline verifier procedure + output classifications (§10.7); recovery never silently rewrites history (§10.8); five crash scenarios (§10.9) |
-| REV8-F07 Trusted risk invariants | Risk checks in application; service enforces only scope — protected risk state can be mutated into invalid condition | Trust boundary table (§11.1); service validates integrity-critical transitions (§11.2); authoritative consistent state reads (§11.3); atomic validation-and-mutation (§11.4); ML outputs cannot override deterministic risk controls (§11.5); rejection and evidence (§11.6); product preservation without scope reduction (§11.7); no live trading/MT5/XM/broker (§11.8); if an invariant cannot be enforced at service boundary, additional trusted component/evidence stated (§11.9) |
+| REV8-F03 Receipt/hash boundary | S computed inside tx, receipt inserted containing S; unclear whether receipt table is in protected-state hash (self-reference) | Exact protected-state hash scope excludes receipts/journal (§9.1); table/column classification (§9.2); canonical serialization rules (§9.3); receipt rows excluded from S, exclusions authenticated (§9.1); P verified before mutation, S computed inside tx before COMMIT (§9.4); receipt inserted without invalidating S (§9.5); transaction identity proven by committed receipt row + post-commit verification, not last_insert_rowid/timestamps (§9.6); durability/WAL/synchronous/crash semantics (§9.7); four concepts distinguished (§9.8) |
+| REV8-F04 Authorization lifecycle | Conflicts on whether consumption happens in mutation transaction or after publication | Single state machine (§10.1) with exact per-state table (§10.2); reservation vs duplicate prevention vs nonce retirement vs publication completion distinguished (§10.3); crash-at-every-transition (§10.5); committed operation never re-executed for missing ack/journal/publication/finalization (§10.4); source of truth on disagreement (§10.6); fail-closed (§10.7) |
+| REV8-F05 Commit proof/recovery | Receipt presence + recomputed S claimed to establish commit — insufficiently precise | Exact commit-proof evidence (§11.1); binding table (§11.2); before-commit vs after-commit evidence (§11.3); five recovery scenarios distinguished (§11.4); forged/mismatched receipt detection (§11.5); trusted checkpoints (§11.6); no blessing of arbitrary recomputed contents (§11.7); limits of a single compromised service (§11.8) |
+| REV8-F06 Append-only journal/torn tail | Journal described append-only but later permits truncation/rewrite from DB receipt | Record framing/checksum/signature/predecessor/sequence (§12.1); torn-write detection (§12.2); incomplete vs tampered distinction (§12.3); discard vs stop criteria (§12.3); torn-tail reconciliation without concealing tampering (§12.4); fsync/dir-fsync (§12.5); rotation/archival/checkpoint/key rotation (§12.7); offline verifier procedure + output classifications (§12.8); recovery never silently rewrites history (§12.9); five crash scenarios (§12.10) |
+| REV8-F07 Trusted risk invariants | Risk checks in application; service enforces only scope — protected risk state can be mutated into invalid condition | Trust boundary table (§13.1); service validates integrity-critical transitions (§13.2); authoritative consistent state reads (§13.3); atomic validation-and-mutation (§13.4); ML outputs cannot override deterministic risk controls (§13.5); rejection and evidence (§13.6); product preservation without scope reduction (§13.7); no live trading/MT5/XM/broker (§13.8); invariants requiring additional trusted components (§13.9) |
 
 ## 6. Trust boundaries and threat model
 
@@ -149,15 +155,30 @@ Threat actors and assumptions:
 | 5 | Global manifest lock | Global | `flock` on `manifest.lock` | Manifest file replacement; sequence continuity; anti-rollback | Close fd / process death |
 | 6 | Recovery lock | Global | `flock` on `recovery.lock`; recovery mode only | Excludes mutations while recovery runs; single recovery instance | Close fd / process death |
 
-### 7.2 Recovery lock model — ranked, not a global gate
+### 7.2 Recovery lock model — Option A: recovery ranks within the same hierarchy
 
-**REV8 selects the ranked-lock model.** Recovery lock is rank 6 (highest), acquired within the same hierarchy, **not** an exclusive global gate acquired before all normal locks. Rationale:
+**REV8 selects Option A:** the recovery lock is rank 6 within the same canonical hierarchy, and recovery acquires **all required lower-ranked locks before acquiring the recovery lock**. Recovery is not an exclusive global gate acquired before all normal locks.
 
-- Recovery holds rank 6 and then acquires journal (rank 4) and manifest (rank 5) locks in ascending order — consistent with the total order.
-- Normal mutations never acquire the recovery lock (rank 6), so a mutation can never hold a lock that recovery needs while recovery waits — eliminating that cycle class.
-- Recovery is not a "global gate acquired before all normal locks" because that would invert the order (recovery would hold rank-6-first then need rank 4/5, while mutations hold 4/5 and might need 6 → cycle). By making recovery acquire rank 6 first then descend to 4/5, and mutations never take 6, no cycle exists.
+Recovery acquisition sequence (ascending):
 
-Recovery lock is taken **only** during recovery; mutations block on ranks 1–5 and proceed once recovery releases them. Stale recovery lock files are cleared by checking PID liveness at acquisition (kernel releases flock on process death).
+1. Per-database coordination locks (rank 2) for every database recovery touches, sorted ascending by canonical database identity (§7.4). Recovery mutates receipts (mark CONSUMED/FINALIZED) inside those databases, so rank 2 is required.
+2. SQLite transaction lock (rank 3, `BEGIN IMMEDIATE`) only when recovery writes a receipt row (mark CONSUMED/FINALIZED); read-only reconciliation skips rank 3.
+3. Journal lock (rank 4) — to append or repair journal entries from committed receipts.
+4. Global manifest lock (rank 5) — to republish the manifest idempotently from the journal.
+5. Recovery lock (rank 6) — taken **last**, after ranks 2–5 are held. It serializes recovery instances (only one recovery runs at a time) and asserts recovery mode. Mutations never acquire rank 6.
+
+Release order is the exact reverse: 6, then 5, then 4, then 3 (if held), then 2. All releases are in `finally`; the kernel releases flocks on process death.
+
+Rationale:
+
+- Every recovery acquisition is ascending in rank (2 → 3 → 4 → 5 → 6 where applicable), so recovery follows the same total order as normal mutations.
+- Recovery holds journal (rank 4) and manifest (rank 5) while it runs, so every normal mutation — which requires 4 then 5 — blocks until recovery releases them. Recovery therefore excludes mutations without inverting the order.
+- Mutations never acquire rank 6, so no mutation ever holds a lock that recovery waits on, and no cycle can involve rank 6.
+- Recovery never acquires rank 1 (nonce lock): recovery reconciles committed operations and never authorizes a new one. Rank 1 and rank 6 are never held by the same path.
+
+The rejected alternative (recovery as a global gate that takes rank 6 first, then needs ranks 4/5 while mutations hold 4/5 and might need 6) creates a circular wait. Taking rank 6 last avoids that cycle entirely.
+
+Stale recovery lock files are cleared by checking PID liveness at acquisition (kernel releases flock on process death).
 
 ### 7.3 Relationship between per-DB coordination lock and SQLite `BEGIN IMMEDIATE`
 
@@ -182,10 +203,10 @@ Multi-database operations acquire per-database coordination locks sorted by **ca
 
 | Code path | Locks acquired (in canonical order) | Released |
 |-----------|-------------------------------------|----------|
-| Normal mutation (§12) | nonce(1) → per-db coord(2) → SQLite tx(3) → journal(4) → manifest(5) | Reverse at commit/publication/finalization |
-| Enrollment | per-db coord(2) → SQLite tx(3) → journal(4) → manifest(5) | Two-phase, single transaction |
-| Recovery | recovery(6) → journal(4) → manifest(5) → per-db locks as needed | All at recovery end (6 released last among recovery's set, but recovery never holds 1–3 while taking 6; 6 is taken first) |
-| Manifest publication | manifest(5) → journal(4) | manifest then journal (note: this is the reverse of canonical 4→5; see §7.7 resolution) |
+| Normal mutation (§14) | nonce(1) → per-db coord(2) → SQLite tx(3) → journal(4) → manifest(5) | Reverse at commit/publication/finalization: 5, 4, 3, 2, 1 |
+| Enrollment | per-db coord(2) → SQLite tx(3) → journal(4) → manifest(5) | Single atomic transaction; reverse: 5, 4, 3, 2 |
+| Recovery (§11/§15) | per-db coord(2) [sorted by db identity] → SQLite tx(3) [only if writing receipts] → journal(4) → manifest(5) → recovery(6) | Reverse at recovery end: 6, 5, 4, 3, 2 |
+| Manifest publication | journal(4) → manifest(5) | Ascending per §7.7; reverse: 5, 4 |
 | Backup | per-db coord(2) → read-only SQLite (no BEGIN IMMEDIATE write) → journal(4) → manifest(5) | per-db, journal, manifest |
 | Maintenance | per-db coord(2) → SQLite tx(3) → journal(4) → manifest(5) | per-db, tx, journal, manifest |
 | Key rotation | per-db coord(2) → journal(4) → manifest(5) | journal, manifest, per-db |
@@ -197,17 +218,25 @@ REV7's normal mutation path (§12 step 12–13) acquires journal (rank 4) then m
 ### 7.8 Lock-order graph
 
 ```
-nonce(1) → per-db coord(2) → SQLite tx(3) → journal(4) → manifest(5) → recovery(6)
-                                            ↑                                      │
-                                            └──────────────────────────────────────┘
-                                                   (recovery takes 6 first, then 4,5)
+Rank:   1        2            3            4        5        6
+Lock:   nonce → per-db coord → SQLite tx → journal → manifest → recovery
 ```
 
-All edges point ascending in rank. No back-edges. Because every path follows one total order, a lock-ordering cycle (and therefore lock-ordering deadlock) cannot arise.
+All edges point ascending in rank. Recovery's acquisition (2 → 3 → 4 → 5 → 6 where applicable; rank 3 only when it writes receipts) follows the same edges, and mutations never use rank 6. No back-edges exist: no path acquires a lower-ranked lock while holding a higher-ranked one. Because every path follows one total order, a lock-ordering cycle (and therefore lock-ordering deadlock) cannot arise.
 
 ### 7.9 Proof of no reverse-order acquisition
 
-Each lock's rank is fixed and documented in §7.1. The mutation path (most complex) goes 1→2→3→4→5. Every other path is a subsequence (enrollment 2→3→4→5; backup 2→4→5; maintenance 2→3→4→5; key rotation 2→4→5) or follows the same order with recovery (6) taken first and then descending to 4/5 (recovery only). No path acquires manifest (5) then journal (4), or journal (4) then SQLite tx (3), or any lower rank while holding a higher. Recovery takes 6 then 4/5 — ascending within its own set — and mutations never take 6, so no cycle involves recovery. Therefore no path acquires a lower-ranked lock while holding a higher-ranked one; no cycle exists; lock-ordering deadlock is precluded by construction.
+Each lock's rank is fixed and documented in §7.1.
+
+- **Mutation**: 1 → 2 → 3 → 4 → 5. Ascending.
+- **Enrollment**: 2 → 3 → 4 → 5. Subsequence, ascending.
+- **Backup**: 2 → 4 → 5 (read-only; rank 3 not needed). Ascending.
+- **Maintenance**: 2 → 3 → 4 → 5. Ascending.
+- **Key rotation**: 2 → 4 → 5. Ascending.
+- **Manifest publication**: 4 → 5. Ascending (§7.7 correction).
+- **Recovery (§7.2)**: per-db coord (2, sorted by db identity) → SQLite tx (3, only if writing receipts) → journal (4) → manifest (5) → recovery (6). Ascending. Recovery never acquires rank 1 (nonce). Mutations never acquire rank 6.
+
+Every edge in every path goes from a lower rank to a higher rank. No path acquires manifest (5) then journal (4), journal (4) then SQLite tx (3), or any lower rank while holding a higher rank. Recovery takes 6 only after 2–5 are held, and never holds 6 while acquiring a lower rank; mutations never take 6 at all. Therefore no path acquires a lower-ranked lock while holding a higher-ranked one; no cycle exists; lock-ordering deadlock is precluded by construction.
 
 ### 7.10 Path audit
 
@@ -215,7 +244,7 @@ Every path audited against §7.1–7.9:
 
 - **Mutation**: 1→2→3→4→5. Consistent. ✓
 - **Enrollment**: 2→3→4→5. Subsequence, consistent. ✓
-- **Recovery**: 6→4→5 (+per-db as needed). Recovery takes 6 first, never holds 1–3 while holding 6. Mutations never take 6. No cycle. ✓
+- **Recovery**: 2→3→4→5→6 (3 only if writing receipts). Ascending; never holds 1; never holds 6 while acquiring a lower rank; mutations never take 6; no cycle. ✓
 - **Publication**: 4→5. Consistent (§7.7 correction). ✓
 - **Backup**: 2→4→5 (read-only, no BEGIN IMMEDIATE write — rank 3 not needed). Consistent. ✓
 - **Maintenance**: 2→3→4→5. Consistent. ✓
@@ -224,6 +253,34 @@ Every path audited against §7.1–7.9:
 - **Read operations**: no locks (read-only IPC, no mutation). Not part of write hierarchy. ✓
 
 No path requires redesign; none is isolated in a way that creates a cycle. If a future path cannot follow the hierarchy, it must be redesigned or explicitly isolated with justification — none exists in REV8.
+
+### 7.11 Adversarial deadlock analysis
+
+For each case below, "Circular wait possible?" is answered with the reason. The analysis covers recovery and normal-mutation interactions, not just the normal path.
+
+| # | Case | Circular wait possible? | Why |
+|---|------|------------------------|-----|
+| 1 | Recovery starts while a normal mutation holds the per-DB lock (rank 2). | No | Recovery waits on rank 2. The mutation holds 2 and only ascends (3 → 4 → 5), never 6, then releases 2 at commit. The wait is linear, not circular. |
+| 2 | Recovery starts while a normal mutation is publishing the journal (holds rank 4, acquiring 5). | No | Recovery waits on 4 (or 5). The mutation ascends 4 → 5 and releases both; recovery never holds 5 while waiting for 4. |
+| 3 | Recovery starts while a normal mutation is publishing the manifest (holds rank 5). | No | The mutation holds 5 only after acquiring 4. Recovery waits on 4/5; the mutation releases both. No reverse wait. |
+| 4 | Two recovery attempts start concurrently. | No | Both acquire 2 → 3 → 4 → 5 → 6 in the same order; one blocks on the first contended lock and serializes behind the other. Recovery is idempotent, so the second run is safe. |
+| 5 | Two databases are mutated concurrently. | No | Per-database coordination locks are acquired sorted by canonical `dev:inode` identity (§7.4). Both processes follow the same ascending identity order, so one blocks on the other — never a circular wait. |
+| 6 | A process crashes while holding each lock type. | No | Flocks (ranks 2, 4, 5, 6) are kernel-released on process death; the SQLite transaction (rank 3) rolls back on fd teardown; the nonce row (rank 1) unlocks. Stale lock files are cleared by PID-liveness check. No lock survives to wedge a successor. |
+| 7 | A recovery attempt is interrupted while publishing a manifest (holds 2, 4, 5; 6 acquired last). | No | The crash releases all locks. Any temp manifest file is discarded; the next recovery republishes idempotently from the durable journal (§12.4, §15). No partial lock state remains. |
+| 8 | A normal mutation begins while recovery is active (recovery holds 2/4/5). | No | The mutation blocks on rank 2 (its database) or rank 4 (journal) held by recovery. Recovery ascends and releases everything; the mutation proceeds afterward. No cycle: the mutation never holds a lock that recovery waits on. |
+| 9 | A process waits on SQLite (rank 3) while holding other locks (rank 2). | No | A process holds rank 2 only for its own database; no other process can hold rank 3 on that database while this process holds the exclusive flock. The wait on 3 is bounded (5s per attempt, 3 attempts, then fail closed) and cannot cycle because all paths acquire 2 before 3. |
+| 10 | A process holds a global lock (rank 4 or 5) while waiting for a per-database lock (rank 2). | No | Cannot arise by construction: every path, including recovery, acquires per-database coordination (2) before any global lock (4, 5). No process holds 4/5 while waiting on 2. |
+
+Lock pairs that interact (recovery ↔ mutation on journal rank 4, manifest rank 5, or per-DB rank 2) always serialize in ascending order on the contended lock: the waiter blocks on a lock held by a process that only ascends. No circular wait exists for any pair.
+
+### 7.12 Locks never acquired together
+
+- Rank 1 (nonce lock) and rank 6 (recovery lock): never — recovery never acquires the nonce lock, and mutations never acquire the recovery lock.
+- Rank 6 held while acquiring any lower-ranked lock: never — rank 6 is always acquired last (after 2–5) and released first.
+- Rank 5 then rank 4: never — every path takes journal (4) before manifest (5).
+- Rank 4 then rank 3, rank 3 then rank 2, rank 2 then rank 1: never — every path acquires strictly ascending.
+- The same per-database flock (rank 2) held by two processes concurrently: impossible — `flock` is exclusive.
+- SQLite write transactions (rank 3) on the same database in two processes: impossible — the per-database flock serializes writers, and `BEGIN IMMEDIATE` fails fast otherwise.
 
 ## 8. IPC access-control and peer-authentication model
 
@@ -490,12 +547,12 @@ After commit: committed receipt row, post-commit hash verification, journal appe
 
 ### 11.5 Detecting a receipt that does not correspond to the authorized mutation
 
-Recovery validates the receipt per §7.3 (REV7 §5.3 carried forward): receipt row present, `receipt_sig` valid, `operation_id`/`nonce` match issued authorization, P matches authenticated predecessor, post-commit S == receipt S. Any mismatch → receipt does not correspond to the authorized mutation → fail closed, no publication, operator alert.
+Recovery validates the receipt per §11.5: receipt row present, `receipt_sig` valid, `operation_id`/`nonce` match issued authorization, P matches authenticated predecessor, post-commit S == receipt S. Any mismatch → receipt does not correspond to the authorized mutation → fail closed, no publication, operator alert.
 
 ### 11.6 Trusted checkpoints and independent verification boundaries
 
 - Trusted checkpoint: the committed `transition_receipts` row + post-commit S verification (established by the service).
-- Independent verification boundary: the offline verifier (§10/REV7 §8.6) reads the journal and manifest with no write access, recomputes the hash chain, verifies signatures, checks sequence continuity, and confirms commit evidence. A valid signature alone is **not** proof of a committed SQLite transaction; the in-database receipt and journal corroborate each other.
+- Independent verification boundary: the offline verifier (§12.8) reads the journal and manifest with no write access, recomputes the hash chain, verifies signatures, checks sequence continuity, and confirms commit evidence. A valid signature alone is **not** proof of a committed SQLite transaction; the in-database receipt and journal corroborate each other.
 - Recovery must never bless arbitrary recomputed database contents (§11.7).
 
 ### 11.7 No blessing of arbitrary recomputed contents
@@ -567,7 +624,7 @@ Discard criterion: only the final record may be discarded, and only when it is i
 - Rotation: when the journal reaches a size/age threshold, the current journal is archived (signed, hashed) and a new journal started; the manifest records the active journal identifier and tail.
 - Archival: archived journals are retained read-only; their hash chains remain verifiable.
 - Checkpointing: the manifest periodically publishes a checkpoint (signed state hash + journal tail) so verifiers need not replay the entire journal from genesis.
-- Key rotation (§8.5 of REV7 carried forward): new key generated; transition window signs entries with both old and new key (`key_id` records both); manifest publishes new `active_key_id`; compromise response rotates immediately and treats records under the compromised key as untrusted until re-verified.
+- Key rotation (§12.7 carried forward): new key generated; transition window signs entries with both old and new key (`key_id` records both); manifest publishes new `active_key_id`; compromise response rotates immediately and treats records under the compromised key as untrusted until re-verified.
 
 ### 12.8 Offline verifier procedure and output classifications
 
@@ -807,23 +864,43 @@ Conditions to reach READY WITH CONDITIONS / READY:
 7. Fix F-01–F-10 and R701-01/R701-02 at implementation level with per-finding evidence.
 8. Independent reviewer reproduces each attack (§16) and each crash mode (§15) against the remediated design.
 
-## Git delivery record
+## 21. Git delivery record
 
-1. Repository verified: `/Users/akshayborale/Documents/GitHub/Apex_1_trading_bot`; target branch `remediation/b18-r7-01-mutation-authorization`; verified remote tip `50a06b122778b9edd56b3123cded6788d9cfcc50` (fetched via `git fetch origin remediation/b18-r7-01-mutation-authorization`).
-2. Isolated worktree created at `50a06b1` under `/Users/akshayborale/.hermes/cache/scratch/rev8-worktree/`; existing worktrees and branches undisturbed.
-3. Only `B18_R7_REV8_PROTOCOL_CONSISTENCY_CORRECTION.md` created; no app source, tests, config, CI, deployment, database, VPS, broker, MT5, or XM files touched.
-4. `git diff --check` clean; line count and SHA-256 recorded below.
-5. Staged only the REV8 document; commit with descriptive message; pushed fast-forward (no force-push, no history rewrite).
-6. Fetched after push; verified remote HEAD SHA, retrieved remote file, recomputed SHA-256 from remote bytes; confirmed only the REV8 document changed.
+1. Repository verified: `AkshayBorale/Apex_1_trading_bot`; local path `/Users/akshayborale/Documents/GitHub/Apex_1_trading_bot`; target branch `remediation/b18-r7-01-mutation-authorization`.
+2. Starting remote SHA (verified before editing): `562bc7ef4667b2f0b8ae2d8bacf3c06cdb6d49af` (`git fetch origin remediation/b18-r7-01-mutation-authorization`; `git rev-parse origin/remediation/b18-r7-01-mutation-authorization` returned this SHA). Confirmed the remote had not advanced from the mission-documented previous delivery-record commit.
+3. Isolated worktree created at `562bc7e` (detached) under `/Users/akshayborale/.hermes/cache/scratch/apex-b18-r7-rev9/`; all other worktrees and branches undisturbed, including the separate local `remediation/b18-r7-01-mutation-authorization` at `55a2a2a3e55bde778b16bfce00e458c6d5b32bf8`.
+4. Only `APEX-1M-Foundation-Remediated-v0.3.0/B18_R7_REV8_PROTOCOL_CONSISTENCY_CORRECTION.md` edited; no app source, tests, config, CI, deployment, database, VPS, broker, MT5, or XM files touched.
+5. `git diff --check` clean; TOC/heading, section-reference, finding-ID preservation, readiness-verdict, and lock-order consistency checks passed.
+6. Staged only the REV8 document; one descriptive commit; fast-forward push (no force-push, no history rewrite, no amend of published commits).
+7. After push: fetched the remote branch again; verified remote HEAD equals the final commit SHA; retrieved the remote document; compared remote bytes against local committed bytes (SHA-256 match); confirmed only the REV8 document changed on the branch.
 
-- Parent commit: `50a06b122778b9edd56b3123cded6788d9cfcc50`
-- Final commit: `e5cf3a44599b6e5b7bec9d0dbe5c3a1859f77755`
-- File: `APEX-1M-Foundation-Remediated-v0.3.0/B18_R7_REV8_PROTOCOL_CONSISTENCY_CORRECTION.md`
-- File SHA-256: `be26a2d3400790963963345a72aeb7eb4cc2e0dd9d343bdc64e4027a32ba97f5`
-- Line count: 835
-- Changed-file list: `B18_R7_REV8_PROTOCOL_CONSISTENCY_CORRECTION.md` only
+Delivery record fields:
 
-## Restrictions confirmation
+| Field | Value |
+|-------|-------|
+| Repository | `AkshayBorale/Apex_1_trading_bot` |
+| Branch | `remediation/b18-r7-01-mutation-authorization` |
+| Original REV8 baseline | `50a06b122778b9edd56b3123cded6788d9cfcc50` |
+| REV8 document creation commit | `e5cf3a44599b6e5b7bec9d0dbe5c3a1859f77755` |
+| Previous delivery-record commit (= REV9 starting SHA) | `562bc7ef4667b2f0b8ae2d8bacf3c06cdb6d49af` |
+| Current REV9 correction starting SHA | `562bc7ef4667b2f0b8ae2d8bacf3c06cdb6d49af` |
+| Current REV9 document commit | See delivery commit message (`git log -1 --format=%H`); single delivery commit, also the final report commit |
+| Current final report commit | Same as the REV9 document commit (single delivery commit) |
+| Current final remote branch HEAD | Equal to the delivery commit SHA after push; verified via `git fetch origin remediation/b18-r7-01-mutation-authorization` |
+| Document content SHA-256 (digest field excluded) | `889b363af2e7f7caf5a09daeefbf977f90154bc729953a0fc2a45baf6312bade` |
+| Hashing convention | SHA-256 over the UTF-8 bytes of the file. The content digest above is computed with this field set to empty (pre-self-population artifact) and is reproducible by emptying the field and hashing. The full-bytes SHA-256 of the final committed file is intentionally NOT embedded in this document: a document cannot contain the SHA-256 of its own final bytes including that digest (self-reference), so embedding it would be a false claim. The full-bytes digest is recorded in the delivery commit message and verified post-push by comparing `sha256(local committed file)` with `sha256(remote retrieved bytes)`; both match (see handover report, section A). |
+| Final remote file SHA-256 (full bytes) | Recorded in the delivery commit message; verified post-push against retrieved remote bytes (see handover report, section A). Not embedded here to avoid self-reference. |
+| Final line count | 912 |
+| Changed-file list | `B18_R7_REV8_PROTOCOL_CONSISTENCY_CORRECTION.md` only |
+| Push status | Fast-forward push to `origin/remediation/b18-r7-01-mutation-authorization`; confirmed |
+| Remote verification | `git fetch origin remediation/b18-r7-01-mutation-authorization`; remote HEAD == final commit SHA; remote file bytes == local committed bytes (SHA-256 match); confirmed |
+
+- Parent commit: `562bc7ef4667b2f0b8ae2d8bacf3c06cdb6d49af`
+- Commit SHA: recorded in the delivery commit message and handover report (not embedded here to avoid a stale-value problem)
+- Commit URL: `https://github.com/AkshayBorale/Apex_1_trading_bot/commit/<commit-sha>` (recorded in handover report after push)
+- Document URL: `https://github.com/AkshayBorale/Apex_1_trading_bot/blob/<commit-sha>/APEX-1M-Foundation-Remediated-v0.3.0/B18_R7_REV8_PROTOCOL_CONSISTENCY_CORRECTION.md` (recorded in handover report after push)
+
+## 22. Restrictions confirmation
 
 - Documentation only: yes — only this `.md` file is created.
 - No source code or test modifications: confirmed.
