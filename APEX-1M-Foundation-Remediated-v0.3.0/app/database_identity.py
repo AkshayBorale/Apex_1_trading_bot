@@ -31,6 +31,9 @@ import os
 import random
 import sqlite3
 import stat
+import threading
+from contextlib import contextmanager
+from functools import wraps
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -57,6 +60,68 @@ CREATE TABLE IF NOT EXISTS database_identity (
 class DatabaseIdentityError(ValueError):
     """Fail-closed error raised for any database identity problem."""
 
+
+
+
+# One global lock protects the external identity/content-integrity manifest.
+# The in-process RLock serializes threads; flock extends the same boundary
+# across APEX processes sharing the config directory.
+_IDENTITY_INTEGRITY_THREAD_LOCK = threading.RLock()
+_IDENTITY_INTEGRITY_LOCAL = threading.local()
+
+
+@contextmanager
+def identity_integrity_lock():
+    """Serialize identity verification, DB mutation, and external baseline publication."""
+    _IDENTITY_INTEGRITY_THREAD_LOCK.acquire()
+    try:
+        depth = getattr(_IDENTITY_INTEGRITY_LOCAL, "depth", 0)
+        if depth == 0:
+            directory_fd = _config_dir_fd(create=True)
+            try:
+                flags = os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+                lock_fd = os.open("identity_integrity.lock", flags, 0o600, dir_fd=directory_fd)
+            finally:
+                os.close(directory_fd)
+            try:
+                info = os.fstat(lock_fd)
+                if not stat.S_ISREG(info.st_mode):
+                    raise DatabaseIdentityError("identity integrity lock must be a regular file")
+                if info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o600:
+                    raise DatabaseIdentityError("identity integrity lock must be owner-owned with exact mode 0600")
+                import fcntl
+                fcntl.flock(lock_fd, fcntl.LOCK_EX)
+                _IDENTITY_INTEGRITY_LOCAL.lock_fd = lock_fd
+            except BaseException:
+                os.close(lock_fd)
+                raise
+        _IDENTITY_INTEGRITY_LOCAL.depth = depth + 1
+        try:
+            yield
+        finally:
+            remaining = _IDENTITY_INTEGRITY_LOCAL.depth - 1
+            if remaining == 0:
+                lock_fd = _IDENTITY_INTEGRITY_LOCAL.lock_fd
+                del _IDENTITY_INTEGRITY_LOCAL.depth
+                del _IDENTITY_INTEGRITY_LOCAL.lock_fd
+                import fcntl
+                try:
+                    fcntl.flock(lock_fd, fcntl.LOCK_UN)
+                finally:
+                    os.close(lock_fd)
+            else:
+                _IDENTITY_INTEGRITY_LOCAL.depth = remaining
+    finally:
+        _IDENTITY_INTEGRITY_THREAD_LOCK.release()
+
+
+def serialized_identity_integrity(func):
+    """Hold the global identity lock for the complete checked DB operation."""
+    @wraps(func)
+    def wrapped(*args, **kwargs):
+        with identity_integrity_lock():
+            return func(*args, **kwargs)
+    return wrapped
 
 def _get_manifest_path() -> Path:
     """Canonical path to the external identity manifest.
@@ -431,7 +496,24 @@ def _record_sequence(canonical_path: str, sequence: int,
         _write_state(state)
 
 
+@serialized_identity_integrity
 def enroll_database(conn: sqlite3.Connection, db_path: str, role: str) -> str:
+    """Serialize first-time enrollment and commit its internal identity row."""
+    if conn.in_transaction:
+        raise DatabaseIdentityError("database enrollment requires a connection without an active transaction")
+    conn.execute("PRAGMA busy_timeout = 30000")
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        result = _enroll_database_impl(conn, db_path, role)
+        conn.commit()
+        return result
+    except BaseException:
+        if conn.in_transaction:
+            conn.rollback()
+        raise
+
+
+def _enroll_database_impl(conn: sqlite3.Connection, db_path: str, role: str) -> str:
     """Enroll (or re-validate) a database's role in the external manifest.
 
     The manifest is authoritative: a database cannot establish its own
@@ -548,6 +630,7 @@ def _classify_internal(conn: sqlite3.Connection, role: str) -> None:
                 f"database already classified as {existing}; refusing to relabel to {role}")
 
 
+@serialized_identity_integrity
 def validate_database_identity(
     conn: sqlite3.Connection,
     db_path: str,
@@ -644,6 +727,8 @@ __all__ = [
     "DATABASE_IDENTITY_SQL",
     "enroll_database",
     "validate_database_identity",
+    "identity_integrity_lock",
+    "serialized_identity_integrity",
     "_get_manifest_path",
     "_get_state_path",
 ]
