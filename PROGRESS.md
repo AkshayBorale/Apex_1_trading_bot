@@ -6,14 +6,17 @@
 - Overall status: WORKTREE VERIFIED, REMOTE BRANCH ESTABLISHED
 - Current milestone: Remote Branch Establishment Complete
 - Current branch: `hermes-dev` at `/Users/akshayborale/Documents/GitHub/Apex_1_trading_bot_hermes-dev`
-- Branch HEAD: `7632047a146dea3f7fb4e03a0531a7d9ecb1d17b`
+- Branch HEAD: `3d57b2d055eb278509f3a66ac609728c056095ad`
 - Expected base `origin/main` SHA verified: `29c17db1d9aa369f089d6b688b885df41cdb5d3`
-- Remote `origin/hermes-dev` SHA: `7632047a146dea3f7fb4e03a0531a7d9ecb1d17b` (synced)
-- Last updated (UTC): 2026-12-06T11:45:00Z
+- Remote `origin/hermes-dev` SHA: `3d57b2d055eb278509f3a66ac609728c056095ad` (synced)
+- Last updated (UTC): 2026-12-06T11:55:00Z
 
 ## Current authorization
 - OFFLINE / SHADOW_SIM ONLY.
 - Validated commits may be pushed to `hermes-dev`.
+- PR #1, PR #3: Remain open, draft, and unmerged (per owner's handoff policy)
+- Next task: REL-001 (offline DB identity verification)
+
 - PR merge, release, deployment, broker/MT5/XM connection, Demo/live trading, VPS/infrastructure changes, and secrets access are not authorized.
 
 ## Consolidated Project Assessment
@@ -21,7 +24,7 @@
 ### 1. Worktree Verification
 **Status: COMPLETE ✓**
 - Verified `hermes-dev` worktree exists at `/Users/akshayborale/Documents/GitHub/Apex_1_trading_bot_hermes-dev`
-- Worktree on branch `hermes-dev` with HEAD at `7632047a146dea3f7fb4e03a0531a7d9ecb1d17b`
+- Worktree on branch `hermes-dev` with HEAD at `3d57b2d055eb278509f3a66ac609728c056095ad`
 - HEAD matches expected `origin/hermes-dev` SHA
 - Git status: 11 changes (1 modified file, 10 untracked `__pycache__` directories)
 - No source code modifications (only evidence output file)
@@ -58,19 +61,19 @@
 - No modifications to source files
 
 ### 6. Remote Branch Establishment
-**Status: COMPLETE ✓**
+**Status: COMPLETE ✓***
 - Remote `origin/hermes-dev` branch created and synced
-- Local and remote SHA aligned: `7632047a146dea3f7fb4e03a0531a7d9ecb1d17b`
+- Local and remote SHA aligned: `3d57b2d055eb278509f3a66ac609728c056095ad`
 - Tracking: `hermes-dev` → `origin/hermes-dev`
 
-### 8. Offline Test Validation (V-004)
+### 7. Offline Test Validation (V-004)
 **Status: COMPLETE ✓***
-- Tests run: 247 passed in 0.82s
+- Tests run: 247 passed in 0.78s (with PYTHONPATH=APEX-1M-Foundation-Remediated-v0.3.0)
 - Static audit: PASS (16 files checked, 0 violations)
 - Test modules: test_risk_and_idempotency.py, test_v040_remediation_regressions.py
 
-### 7. Safety Boundary Verification
-**Status: VERIFIED ✓**
+### 8. Safety Boundary Verification
+**Status: VERIFIED ✓***
 - G1 BLOCKED: No autonomous execution authorized (per AGENTS.md)
 - P2.3 NOT AUTHORIZED: Full production trading not authorized
 - All broker/MT5/XM connections: BLOCKED
@@ -82,7 +85,8 @@
 ### Remote Branch Establishment Complete — 2026-12-06
 - Verified `hermes-dev` worktree exists at `/Users/akshayborale/Documents/GitHub/Apex_1_trading_bot_hermes-dev`
 - Push successful: `hermes-dev → origin/hermes-dev`
-- SHA synced: `7632047a146dea3f7fb4e03a0531a7d9ecb1d17b`
+- Commits pushed: 7632047, 3d57b2d
+- SHA synced: `3d57b2d055eb278509f3a66ac609728c056095ad`
 
 ### F3-R4 Mutation Gate Verification — 2026-12-06
 - Verified 21/21 mutations KILLED from mutation gate
@@ -94,10 +98,17 @@
 - Full test suite: 1129 tests passed, 1 skipped
 - All CI workflow checks verified
 
+## Validation and CI history
+
+|| Commit SHA | Command/check | Result | CI URL / evidence |
+|---|---|---|---|
+| 3d57b2d | Push hermes-dev to origin/hermes-dev | Remote SHA synced | GitHub Actions Run 242 |
+| V-004 | Offline test run | 247 passed in 0.78s | pytest output |
+
 ## Blocker Register Status
 **MASTER_BLOCKER_REGISTER.md Revision 4.3: All 26 entries remain [BLOCKED]**
 
-| ID | Issue | Status | Evidence Required |
+|| ID | Issue | Status | Evidence Required |
 |---|---|---|---|
 | B-1 | No independent review/owner decision | [BLOCKED] High | Independent review + owner acceptance |
 | B-2 | Broker diagnostic environment | [BLOCKED] High | Owner authorization |
@@ -108,16 +119,11 @@
 | B-18 | Broker date authority | [BLOCKED] Critical | Verified broker timestamps |
 
 ## Next task
-- Task ID: V-005
-- Description: Select and begin next eligible autonomous task
-- Dependencies: None
-- Acceptance criteria: Task identified and validation plan created
-- Status: IN PROGRESS
-
-## Next eligible task
 - Task ID: REL-001
 - Description: Verify DB identity/migration invariants and adversarial tests
-- Dependencies: None (offline work)
+- Dependencies: None
+- Acceptance criteria: Offline verification of DB invariants, adversarial tests
+- Status: READY TO START
 - Authorization: SHADOW_SIM ONLY
 
 ## Reviewer notes
