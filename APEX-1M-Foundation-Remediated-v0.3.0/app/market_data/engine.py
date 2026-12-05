@@ -755,6 +755,7 @@ class HistoricalReplay:
         "_frozen",
         "_initialized",
         "replay_clock",
+        "replay_time",
     )
 
     def __setattr__(self, name, value):
@@ -810,8 +811,14 @@ class HistoricalReplay:
         """Advance the owned virtual clock through its sole authorized writer."""
         if self.replay_clock._owner is not self:
             raise RuntimeError("replay clock ownership does not match this replay")
+        if getattr(self, "_failed", False):
+            raise RuntimeError("terminal failed state cannot advance the replay clock")
+        if self.paused or self.stopped:
+            raise RuntimeError("paused or stopped replay cannot advance its clock")
         value = require_utc(value)
         current = self.replay_clock.now()
+        if self.replay_time != current:
+            raise RuntimeError("replay_time and owned replay clock are inconsistent")
         if value < current:
             raise ValueError("replay clock cannot move backwards")
         if value > self._horizon.end_time:
@@ -975,7 +982,6 @@ class HistoricalReplay:
                 break
             outcomes.append(self._process_one(engine))
         self._set_clock_time(max(self.replay_clock.now(), target))
-        self.replay_time = self.replay_clock.now()
         # Explicit runtime invariant: replay_time cannot exceed the authorized
         # end boundary (defense in depth beyond the frozen horizon attributes).
         if self.replay_time > self.end_time:
