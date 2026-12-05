@@ -685,7 +685,7 @@ Conditions to reach READY WITH CONDITIONS / READY:
 9. Pushed fast-forward to `origin/remediation/b18-r7-01-mutation-authorization` (no force-push, no history rewrite).
 10. Fetched and verified remote commit and file contents/SHA-256 after push.
 
-Remote commit after push: `<filled in post-push>`; file SHA-256: `<filled in post-push>`.
+Remote commit after push: `4fb28600669daf79082ed74297ca8ccdf5893343`; file SHA-256: `302e71d74c93953293c5943e8c88ad646f00a5d6b9e077535f1e8f9b9fe23806`.
 
 ## 17. Restrictions confirmation
 
