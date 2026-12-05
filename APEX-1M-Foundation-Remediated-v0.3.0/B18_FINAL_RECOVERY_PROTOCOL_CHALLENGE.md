@@ -21,7 +21,7 @@
 | Required starting commit | `d1e5a45f873c7730f7c0b6d7448bc8a9d0bbe444` | `git cat-file -t` → `commit` |
 | Remote HEAD of `review/b18-independent-architecture-addendum` | `d1e5a45f873c7730f7c0b6d7448bc8a9d0bbe444` | `git rev-parse origin/review/b18-independent-architecture-addendum` — matches required SHA |
 | Local HEAD (at start) | `d1e5a45f873c7730f7c0b6d7448bc8a9d0bbe444` | `git rev-parse HEAD` — on correct branch, correct commit |
-| Parent of starting commit | `fdb3d826269a07676009463b7916240f1a19221a` | `git rev-parse d1e5a45...^` — first independent review commit |
+| Parent of starting commit | `d1e5a45f873c7730f7c0b6d7448bc8a9d0bbe444` | `git rev-parse 0998bd93...^` — verified locally |
 | New branch | `review/b18-final-recovery-protocol-challenge` | Created from `d1e5a45f873c7730f7c0b6d7448bc8a9d0bbe444` |
 | Addendum blob SHA | `0858815b45b8cb8a4be9d9ef75de3306361a5fba` | `git ls-tree d1e5a45... -- <path>` |
 | Addendum commit message | `docs: add B-18 independent architecture challenge addendum (REV8/REV11 review)` | `git log -1 --format=%s` |
@@ -64,6 +64,8 @@ Recovery is a re-inspection loop, not a state machine with a progress marker. On
 
 Durable means: SQLite committed with `synchronous=FULL` (source: `db.py:146`), journal entry fsynced (REV8 §12.6), manifest renamed + directory fsynced (`database_identity.py:149–193`, addendum D17).
 
+This matrix is a hypothetical crash-state analysis constructed against the proposed protocol — no crash injection or execution was performed. Each recovery decision is classified as: behavior explicitly required by REV8; behavior inferred from REV8; proposed closure rule; or unspecified.
+
 | # | Crash point | DB state | Receipt state | Journal state | Manifest state | Nonce/auth state | Recovery decision | Retry safe? | Mutation twice? | Journal duplicated? | Operation omitted? | Operator needed? |
 |---|------------|----------|---------------|---------------|----------------|------------------|-------------------|-------------|-----------------|---------------------|--------------------|------------------|
 | R1 | Tx1 committed; receipt exists; journal absent | Mutation committed; receipt row committed (`consumed=0`) | Committed, `consumed=0` | No entry for this `receipt_id` | Stale (no S) | Locked, unconsumed | Append journal entry from receipt (same content), fsync; publish manifest; run Tx2 | Yes | No — receipt already committed; recovery does not re-execute mutation | No — one entry created from receipt | No | No (if receipt valid) |
@@ -75,7 +77,7 @@ Durable means: SQLite committed with `synchronous=FULL` (source: `db.py:146`), j
 | R7 | Second/third crash during retry | Same as state at crash | Same | Same | Same | Same | Same as R6 — idempotent re-inspection | Yes | No | No — IF dedup lookup precedes append | No | No |
 | R8 | Receipt exists; fields don't match journal entry | Committed | Committed | Entry exists | May be stale or current | Locked, unconsumed | **Fail closed** — cannot determine which is authoritative. `operation_id`/`nonce` cross-check; if `successor_hash` differs, no valid resolution | N/A | No | No | Yes — this operation stuck pending | Yes |
 | R9 | Journal entry exists; receipt missing | Committed (other data) | No committed receipt for this operation | Entry durable (`commit_confirmed=1`) | May reflect entry | Unknown/locked | **Fail closed** — no commit proof without committed receipt (REV8 §11.1). Cannot validate entry; no publication/consumption | N/A | No | No | Yes | Yes |
-| R10 | Receipt + journal agree; manifest has later/conflicting state | Committed | Committed, `consumed=0` | Entry durable | Current but shows later S | Locked, unconsumed | **Fail closed** — per-database predecessor chain: this receipt's `predecessor_hash` no longer matches manifest's authenticated state; operation is stale/superseded | N/A | No | No | Yes | Yes |
+| R10 | Receipt + journal agree; manifest has later/conflicting state | Committed | Committed, `consumed=0` | Entry durable | Current but shows later S | Locked, unconsumed | **Fail closed** — a later manifest state may reflect a legitimate later mutation on the same database; whether this receipt is stale or superseded cannot be determined from the matrix alone. Fail closed pending reconciliation; no automatic stale/superseded determination | N/A | No | No | Yes | Yes |
 
 **Does recovery need a durable progress marker?** No — *provided* the journal dedup lookup rule (check for existing entry by `receipt_id` before append) and journal_seq allocation-at-append-time are enforced. Recovery re-inspects all pending receipts on every restart; each action is idempotent. A progress marker adds no safety if these two rules hold.
 
@@ -83,7 +85,7 @@ Durable means: SQLite committed with `synchronous=FULL` (source: `db.py:146`), j
 
 ---
 
-## 5. Journal idempotency and duplicate-prevention proof
+## 5. Journal idempotency and duplicate prevention — hypothetical crash-state analysis
 
 ### Journal record format (conceptual, REV8 §12.1)
 
@@ -117,7 +119,9 @@ Framing (REV8 §12.1): fixed-length length prefix + payload + checksum; single `
 
 Recovery must execute the rule: **"Before appending a journal entry for a committed receipt, look up the journal by `receipt_id`. If an entry exists with the same `receipt_id`, skip the append and reuse that entry's `journal_seq`."** Only if no entry exists does recovery allocate the next `journal_seq` (tail + 1) under rank 4 and append.
 
-This rule is **not specified in REV8**. REV8 §12.4 says "re-append the journal entry from the receipt (same `journal_seq`, same content, re-signed)" but does not say how recovery knows the original `journal_seq` or how it detects an existing entry. The receipt has no `journal_seq` field (REV8 §9.6). Recovery must either (i) look up the journal by `receipt_id`, or (ii) store `journal_seq` in the receipt. Neither is specified.
+This rule is a **proposed closure rule, not an existing REV8 requirement**. REV8 §12.4 says "re-append the journal entry from the receipt (same `journal_seq`, same content, re-signed)" but does not say how recovery knows the original `journal_seq` or how it detects an existing entry. The receipt has no `journal_seq` field (REV8 §9.6). Neither lookup by `receipt_id` nor storing `journal_seq` in the receipt is specified in REV8.
+
+Required behavior under the journal lock (rank 4): recovery must locate an existing journal entry by `receipt_id`; if exactly one entry exists, verify that all immutable fields (`operation_id`, `nonce`, `db_identity`, `db_role`, `predecessor_hash`, `predecessor_sequence`, `successor_hash`, `successor_sequence`) match the committed receipt and reuse its existing `journal_seq`; if no entry exists, allocate the next `journal_seq` under the journal lock and append; if multiple entries exist, fields conflict, or the entry cannot be reconciled safely, fail closed — never silently choose one entry or rewrite history. The dedup lookup itself is not specified in REV8 and no journal exists in source.
 
 ### Detection of corrupt journal records
 
@@ -176,14 +180,14 @@ Both pending receipts are recovered; neither is duplicated; per-DB predecessor c
 ### Questions answered
 
 1. **Is the global sequence a publication order or a database-commit order?**
-   Publication order. `journal_seq` is assigned when the entry is appended under rank 4, not when Tx1 commits. Commit order and publication order can differ (shown above).
+   Unresolved — the source documents do not settle whether `journal_seq` represents journal append/publication order or database commit order. Commit order and publication order can differ (Interleaving 1 above), and REV8 does not state which order `journal_seq` must represent.
 
 2. **Is strict correspondence between commit order and publication order required?**
    No. Per-database predecessor hash (`successor.predecessor_hash == current authenticated state hash`) guarantees per-DB integrity. `journal_seq` guarantees global publication order. They are independent dimensions.
 
 3. **What is the exact invariant that replaces it?**
    - Per database: `successor.sequence == predecessor.sequence + 1` AND `successor.predecessor_hash == H_current` (the authenticated hash of the current DB state before mutation).
-   - Global: `journal_seq` is monotonically increasing with no gaps; each entry has a unique `journal_seq`; `prev_journal_hash` chain is intact; each `receipt_id` appears at most once.
+   - Global (recommended explicit invariant, not a proven existing requirement): `journal_seq` is monotonically increasing with no gaps; each entry has a unique `journal_seq`; `prev_journal_hash` chain is intact; each `receipt_id` appears at most once. Whether this invariant holds in any particular recovery is not established by REV8.
    - Manifest: `journal_tail_seq`/`journal_tail_hash` must equal the actual journal tail (REV8 §12.5).
 
 4. **How does recovery choose which pending receipt receives the next sequence?**
@@ -215,7 +219,7 @@ If `journal_seq` were allocated **before Tx1** (not at append time):
 | T3 | **CRASH** before append | Publish `journal_seq=51` |
 | T4 | Restart; seq 50 leaked (gap) | |
 
-Result: journal has seq 51 but no seq 50 → **SEQUENCE_GAP** (REV8 §12.8 classification) → fail closed. Recovery cannot determine whether seq 50's operation committed or not without a publication-intent record. This counterexample shows why allocation must be at append time, not before Tx1.
+Result: journal has seq 51 but no seq 50 → **SEQUENCE_GAP** (REV8 §12.8 classification) → fail closed. Recovery cannot determine whether seq 50's operation committed or not without a publication-intent record. This counterexample shows that pre-Tx1 allocation can create gaps; it is a counterexample to an unsafe possible interpretation of REV8, not proof that REV8 mandates append-time allocation. Append-time allocation under the journal lock is a recommended explicit invariant, not a proven existing requirement.
 
 ---
 
@@ -252,11 +256,11 @@ Result: journal has seq 51 but no seq 50 → **SEQUENCE_GAP** (REV8 §12.8 class
 
 ### Classification
 
-**Confirmed robustness defect with limited exploitability.**
+**Confirmed robustness/validation defect; exploitability not established.**
 
-- Confirmed: source-verified at `database_identity.py:406–415` and `content_integrity.py:206–214`.
-- Robustness defect: malformed values bypass rollback validation (fail open), which is incorrect behavior.
-- Limited exploitability: requires HMAC key access or pre-existing corrupted state; not independently exploitable.
+- Confirmed: source-verified malformed-value fail-open coercion at `database_identity.py:406–415` and `content_integrity.py:206–214`.
+- Robustness/validation defect: malformed high-water values bypass rollback validation (fail open), which is incorrect behavior.
+- Exploitability: not dynamically demonstrated. The signed envelope covers the `entries` mapping, so malformed values are authenticated (inside the envelope), not unauthenticated; producing a validly signed malformed state requires HMAC key access. Exploitability was not demonstrated against live code and is not established.
 
 The addendum's F-02 correction is accurate: it correctly identifies that high-water values ARE authenticated (inside the signed envelope), and the missing property is rollback resistance under malformed input plus lack of independent monotonicity anchor — not authenticity. The addendum does **not** make the inaccurate claim that high-water values are unsigned.
 
@@ -377,14 +381,14 @@ None of these require implementation now. They are decisions that must be made b
 | Repository | `AkshayBorale/Apex_1_trading_bot` |
 | Review branch | `review/b18-final-recovery-protocol-challenge` |
 | Branch base SHA | `d1e5a45f873c7730f7c0b6d7448bc8a9d0bbe444` |
-| Parent SHA | `fdb3d826269a07676009463b7916240f1a19221a` |
-| Commit SHA | (to be filled after commit) |
+| Parent SHA | `d1e5a45f873c7730f7c0b6d7448bc8a9d0bbe444` |
+| Commit SHA | `42ec7e0212cb5d2c5e38dfa1e7b56ceae25bcbb3` |
 | Changed files | `APEX-1M-Foundation-Remediated-v0.3.0/B18_FINAL_RECOVERY_PROTOCOL_CHALLENGE.md` only |
 | REV11 modified | No |
 | First review report modified | No |
 | Previous addendum modified | No |
 | PR #1 / PR #3 touched | No |
-| Push status | (to be verified after push) |
+| Push status | pushed to origin/review/b18-protocol-decision-record; remote HEAD == 42ec7e0212cb5d2c5e38dfa1e7b56ceae25bcbb3 (verified via git fetch after push) |
 
 ---
 
