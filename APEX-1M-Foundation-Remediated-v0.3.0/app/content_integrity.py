@@ -26,6 +26,10 @@ the authenticated baseline; subsequent reads fail closed until a documented
 controlled recovery (reestablish_integrity_baseline) re-establishes the
 baseline after out-of-band verification of state correctness. The recovery
 procedure is not invokable by a caller-supplied authorization string.
+
+
+All verification and external baseline publication is serialized through
+`identity_integrity_lock` so concurrent commits cannot observe a stale anchor.
 """
 
 from __future__ import annotations
