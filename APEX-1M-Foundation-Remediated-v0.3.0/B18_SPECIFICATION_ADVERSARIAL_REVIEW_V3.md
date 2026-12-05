@@ -1,6 +1,6 @@
 # B-18 Specification v1.2 — Adversarial Review v3
 
-**Reviewed specification commit:** 9f8a6ae47527e72e684acd72bba25c686f1d9a39 (v1.2 tree at review base b30037b895cb07697e137c98d94c7a772199834a)  
+**Reviewed specification commit:** b30037b895cb07697e137c98d94c7a772199834a  
 **Specification branch:** specification/b18-recovery-publication-protocol-v3  
 **Review branch:** review/b18-v1-2-adversarial-review  
 **Scope:** Exact committed v1.2 specification, including normative §21 amendments and owner decision record.  
