@@ -311,6 +311,18 @@ def test_medium1_failed_replay_cannot_advance_owned_clock():
     assert replay.replay_time == before
 
 
+def test_medium1_progress_not_complete_after_final_candle_flush_failure():
+    replay = HistoricalReplay((make_tick(T, sequence=1),), start=T, end=END)
+    engine = StubEngine(fail_candles_on=2)
+    with pytest.raises(RuntimeError, match="candle completion failure"):
+        replay.advance(engine, elapsed_seconds=60)
+    assert replay.index == len(replay.records)
+    assert replay._failed is True
+    assert replay.progress["complete"] is False
+    assert replay.progress["failed"] is True
+    assert replay.progress["failure_reason"] == "CANDLE_COMPLETION_EXCEPTION"
+
+
 def test_medium1_clock_horizon_consistency_validated():
     replay = HistoricalReplay((make_tick(T),), start=T, end=END)
     # Replay time can never be advanced beyond the authorized end boundary.
@@ -365,13 +377,17 @@ def test_medium2_candle_completion_exception_terminal():
 
 
 def test_medium2_result_recording_exception_terminal():
+    tick = make_tick(T, sequence=1)
     engine = StubEngine()
-    replay = HistoricalReplay((make_tick(T, sequence=1),), start=T, end=END)
+    replay = HistoricalReplay((tick,), start=T, end=END)
     replay.results = _FailingList(fail_first=True)
     with pytest.raises(RuntimeError, match="result recording failure"):
         replay._process_one(engine)
     assert replay.index == 0
     assert replay._failed is True
+    assert not replay._seen_full[(tick.source, tick.symbol)]
+    assert replay.progress["complete"] is False
+    assert replay.progress["failed"] is True
     assert len(replay.results) == 1
     assert not replay.results[0][0]
 
@@ -400,5 +416,6 @@ class _FailingList(list):
     def append(self, item):
         if self.fail_first:
             self.fail_first = False
-            raise RuntimeError("result recording failure")
+            super().append(item)
+            raise RuntimeError("result recording failure after partial mutation")
         super().append(item)
