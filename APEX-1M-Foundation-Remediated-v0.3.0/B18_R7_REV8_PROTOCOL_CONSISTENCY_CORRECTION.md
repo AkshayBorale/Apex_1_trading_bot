@@ -817,10 +817,10 @@ Conditions to reach READY WITH CONDITIONS / READY:
 6. Fetched after push; verified remote HEAD SHA, retrieved remote file, recomputed SHA-256 from remote bytes; confirmed only the REV8 document changed.
 
 - Parent commit: `50a06b122778b9edd56b3123cded6788d9cfcc50`
-- Final commit: recorded after commit (see below)
+- Final commit: `e5cf3a44599b6e5b7bec9d0dbe5c3a1859f77755`
 - File: `APEX-1M-Foundation-Remediated-v0.3.0/B18_R7_REV8_PROTOCOL_CONSISTENCY_CORRECTION.md`
-- File SHA-256: recorded after commit
-- Line count: recorded after commit
+- File SHA-256: `be26a2d3400790963963345a72aeb7eb4cc2e0dd9d343bdc64e4027a32ba97f5`
+- Line count: 835
 - Changed-file list: `B18_R7_REV8_PROTOCOL_CONSISTENCY_CORRECTION.md` only
 
 ## Restrictions confirmation
