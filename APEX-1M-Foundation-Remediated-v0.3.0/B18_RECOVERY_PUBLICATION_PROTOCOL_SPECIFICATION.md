@@ -1235,3 +1235,100 @@ A row may be followed only when every stated identity and proof predicate is sat
 AR-12 is addressed at the specification-design level only when an adversarial reviewer confirms that the event schema, deterministic idempotency, legal transitions and restart matrix are internally consistent with §§22–23. It is not closed by this text alone. Implementation closure would additionally require separately authorized provider/writer integration and dynamic crash, lost-response, stale-process, epoch rollback, concurrency and failover evidence.
 
 AR-01 remains OPEN / CRITICAL. AR-06 remains OPEN / HIGH. B-17, B-18 and G1 remain BLOCKED. Operating mode remains SHADOW_SIM ONLY. Implementation readiness remains NOT READY. No source implementation, tests/code changes, schema migration, provider integration, deployment, Phase B, Phase 2.3, DEMO, live execution, broker/MT5/XM connectivity, VPS/SSH/Wine/systemd changes, or changes to PR #1 / PR #3 are authorized.
+
+
+---
+
+## 25. Normative v1.6 amendment — strict broker-origin evidence policy and independent closure gates
+
+**Precedence and scope:** This section records the owner-approved strict broker-origin evidence policy and separates the evidence required to close B-17, AR-01 and AR-06. It does not relax any earlier control, authorize implementation, or treat one trust domain as a substitute for another. The companion owner decision is `B17_STRICT_BROKER_ORIGIN_EVIDENCE_OWNER_DECISION.md`.
+
+### 25.1 Owner-approved broker-origin policy (B-17)
+
+For every future automated risk approval, capital-protection decision, daily-state transition, exposure decision or automated release of a dispatched-intent reservation, all material broker/account state MUST be supported by **Class A — broker-cryptographically-authenticated evidence**.
+
+Class A requires a broker-controlled signing authority, or an independently reviewed equivalent whose source authority and trust root are demonstrably outside the local APEX host/terminal/collector trust domain. The signed payload MUST bind broker/company, server/environment, account identity and relevant account mode/currency; canonical versioned fields; freshness/time; monotonic sequence/epoch; and query completeness/capture semantics.
+
+The following do not satisfy Class A:
+- local HMAC, local signatures, local hash chains or local database integrity records;
+- TLS or authenticated transport without a broker-origin authenticated payload and defined signed-field semantics;
+- MT5 terminal-reported values, authenticated local IPC, collector process identity or local hardware attestation alone;
+- remote collection or attestation whose only source is the same local terminal;
+- caller-provided timestamps, sequence values, completeness flags, references or absence assertions.
+
+Class B trusted-local-process observations may be considered only for separately authorized shadow diagnostics. Class C local integrity and Class D caller/synthetic data remain local-integrity and synthetic classes respectively. No combination or relabelling of B/C/D upgrades them to Class A.
+
+A valid signature authenticates the signed statement to the enrolled key; it does not establish objective economic correctness. Field semantics, valuation, fees, conversions, history coverage and completeness require separate review.
+
+Until Class A protocol evidence and independent validation exist, no automated approval may rely on broker/account state. Unknown, stale, partial, contradictory, unverifiable or unavailable evidence means UNKNOWN/REJECTED; relevant locks and dispatched reservations remain unresolved. This policy does not claim that XM currently supplies a signed snapshot or any particular interface.
+
+### 25.2 B-17 closure evidence — broker source trust
+
+B-17 remains BLOCKED until all of the following are supplied and independently reviewed:
+
+1. Authoritative broker/vendor protocol documentation and a demonstrated source interface; no inferred XM capability.
+2. Broker-controlled trust-root provenance and identity binding, enrollment ceremony, key ownership, rotation, expiry, revocation and compromise response.
+3. Frozen canonical signed-payload format, exact field coverage, signature algorithms, domain separation, version handling and immutable raw-payload retention.
+4. Signed broker/server/account identity, account mode/currency, source time, freshness, sequence/epoch and anti-replay semantics.
+5. Documented query scope, pagination/cursors, partial/error states, stable capture window, history retention, late corrections and authoritative completeness/absence semantics.
+6. Economic definitions and conformance evidence for equity, balance, floating P&L, costs, conversion, trading date, day-start denominator and instrument contract/tick metadata.
+7. Representative positive and negative signed samples, altered-field/signature failures, wrong-account/server, stale/future, duplicate/replay, sequence rollback, key rotation/revocation and incomplete-page cases.
+8. Independent cryptographic and semantic review against the exact protocol/version and retained evidence package.
+
+Local HMAC or terminal/collector attestation may continue to protect local records, but MUST be labelled as such and MUST NOT satisfy B-17. If the broker does not provide an acceptable Class A protocol, the requirement is not waived: automated risk approval remains blocked.
+
+### 25.3 AR-01 closure evidence — independent journal append witness
+
+AR-01 is distinct from B-17. The B-18 witness is responsible for journal sequence/frame reservation, stream-head serialization and anti-rollback. It is not a broker-origin authenticator, SQLite Tx1 commit oracle, or authority for economic truth.
+
+AR-01 remains OPEN / CRITICAL until the exact provider and storage profile are qualified with evidence for:
+
+1. Witness legal identity, ownership, administrative control and separation from the APEX host, local terminal, journal writer and ordinary APEX operator.
+2. Trust-root provisioning, key custody, enrollment, rotation, revocation, audit access/retention and authenticated client identity.
+3. Linearizable compare-and-append, one immutable stream/head, one unresolved reservation, unique sequence and immutable event history across all clients, hosts and failover regions.
+4. Monotonic anti-rollback state that cannot be reset or silently restored from a stale backup; independent readback and authenticated provider history.
+5. Durable acknowledgement semantics, write/readback behavior, failover fencing, split-brain prevention, disaster recovery and preservation of complete history.
+6. Provider crash/lost-response, duplicate request, stale replica, rollback, alias, failover, partition and concurrent reservation evidence.
+7. For the selected writer profile, proof that the fencing epoch is enforced atomically at the actual journal append boundary and cannot be bypassed by a stale process or alternate writable path.
+8. Independently reproduced acceptance evidence on the exact provider/writer version and supported storage topology.
+
+A local file, SQLite table, local HMAC, per-host lock, local monotonic clock or coordinator assertion is not an independent witness. The witness provider's authority and trust root must be separately assessed from the broker-origin trust root required by B-17.
+
+### 25.4 AR-06 closure evidence — protected business-state hash boundary
+
+AR-06 remains OPEN / HIGH until the logical boundary in §21.7 is converted into a frozen, independently verified implementation contract:
+
+1. An explicit versioned allowlist enumerates every protected business table and every included column. No wildcard or implicit “all tables” rule.
+2. Protocol metadata remains excluded from the business-state hash and is checked separately against a versioned expected protocol-schema fingerprint.
+3. Canonical serialization defines schema binding, table/row/column order, primary-key ordering, type tags, NULL representation, integer/decimal rules, text encoding/normalization, binary encoding and rejection of unsupported/non-canonical values.
+4. The allowlist identifier, hash algorithm/version, business-schema version and canonicalization version are bound into each relevant receipt and journal frame.
+5. Additions, removals, renames, type changes, triggers, generated columns, views, indexes and migration behavior are explicitly classified. No automatic allowlist expansion or silent compatibility fallback.
+6. Independent golden vectors cover empty tables, NULL, numeric boundaries, Unicode, binary values, row-order changes, schema changes, excluded protocol rows and included business-row mutations.
+7. Mutation tests demonstrate that every protected business-state mutation changes the digest and protocol-only metadata changes do not; unsupported schema drift fails closed.
+8. Backup/restore and migration tests prove continuity or explicit versioned re-baselining under separately authenticated authority; no current-state self-blessing.
+
+The allowlist and canonicalization are not considered closed merely because a specification table exists. The exact schema, implementation, migration and independent test evidence must be reviewed.
+
+### 25.5 Cross-domain separation and evidence labels
+
+The following authorities MUST remain distinct unless a future independently reviewed design proves otherwise:
+
+| Trust domain | Authority | Must not be treated as |
+|---|---|---|
+| Broker-origin source | Authenticates broker-origin payloads and source identity/semantics | Journal sequence witness or local database commit oracle |
+| B-18 independent witness | Authenticates journal reservation/event sequence and monotonic stream head | Broker-origin source or economic truth authority |
+| Journal writer | Enforces fencing epochs and durable journal append semantics | Independent witness or broker authenticator |
+| APEX local integrity | Detects local record changes under stated local key/host assumptions | Broker-origin authenticity or independent anti-rollback authority |
+
+No single signature, HMAC, attestation, hash or provider receipt is presumed to prove properties outside its explicitly defined trust domain.
+
+### 25.6 Current status and authorization
+
+- **B-17:** BLOCKED pending Class A broker-origin protocol, trust-root and completeness evidence.
+- **AR-01:** OPEN / CRITICAL pending independent witness/provider and writer-profile qualification.
+- **AR-06:** OPEN / HIGH pending frozen schema allowlist/canonicalization and independent implementation evidence.
+- **AR-12:** Addressed at specification-design level as recorded by the v1.5 adversarial review; implementation evidence remains absent.
+- **B-18 / G1:** BLOCKED. Implementation readiness: NOT READY.
+- **Operating mode:** SHADOW_SIM ONLY.
+
+This amendment and the companion owner decision are documentation-only. They do NOT authorize source implementation, tests, schema migrations, provider integration, broker/MT5/XM connectivity, terminal/EA/bridge work, deployment, Phase B, Phase 2.3, DEMO, live execution, VPS/SSH/Wine/systemd changes, or changes to PR #1 / PR #3.
