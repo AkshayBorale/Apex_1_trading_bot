@@ -221,7 +221,20 @@ Rank 2 remains held across same-DB operation publication and Tx2 so another same
 
 ### 7.3 Recovery lock and startup singleton
 
-Startup-only recovery is protected by the service singleton/startup gate. No normal request is accepted during recovery. Rank 6 remains a recovery-instance guard but obeys rank order: acquire only after lower-ranked locks required by that phase; release before any lower-ranked lock is reacquired. Rank 6 is not claimed to block ordinary mutations.
+Startup-only recovery is protected for its entire duration by the service singleton/startup gate. No normal request is accepted during recovery. Rank 6 remains required for each recovery invocation under the REV11 model, but it is a recovery-instance guard, not a normal-mutation exclusion mechanism.
+
+**Recovery lock schedule (one database or a canonically ordered set of databases):**
+
+1. The service singleton is already held; this is an outer startup gate, not a ranked lock.
+2. Acquire required rank-2 database locks in canonical identity order.
+3. Acquire rank 3 for the recovery's SQLite verification/receipt-state transaction. Complete the read/verification or any permitted receipt-state work, then COMMIT/ROLLBACK and release rank 3 before acquiring rank 4 or 5.
+4. If journal reconciliation is required, acquire rank 4; scan/deduplicate/append/fsync; release rank 4 after the journal operation.
+5. If manifest reconciliation is required, acquire rank 5 after rank 4 (when rank 4 was needed); publish/verify; release rank 5.
+6. Acquire rank 6 last for the recovery invocation's serialized completion/fail-closed decision. Release rank 6 first.
+7. If Tx2 consumption/finalization is required, reacquire rank 3 only after ranks 4, 5 and 6 have all been released. Commit/rollback Tx2 and release rank 3.
+8. Release rank-2 locks in reverse canonical acquisition order. The startup singleton remains held until recovery is complete and the service transitions READY or FAILED_CLOSED.
+
+For a recovery invocation that does not need journal or manifest work, acquire rank 6 after rank 2/3 work has completed and rank 3 has been released. Do not acquire rank 3 while rank 6 remains held. A phase that needs to return to a lower-ranked lock must release every higher-ranked lock first.
 
 The singleton plus closed request gate—not rank 6 alone—enforces startup exclusivity. If those controls cannot be proven to precede every request path, D5 is not enforced and the design fails review.
 
@@ -384,7 +397,7 @@ Any failure -> FAILED_CLOSED. Do not accept mutations, create fresh trust roots,
 
 Singleton must be an OS-enforced interprocess exclusion primitive covering recovery and service lifetime. PID file alone is insufficient. Stale PID cleanup cannot rely only on PID text/process name.
 
-Rank 6 is a recovery-instance guard, acquired only after lower ranks needed by that phase and released before a lower-ranked lock is reacquired. It is not relied on to block normal mutations. Singleton and closed request gate enforce startup exclusivity.
+Rank 6 is required for each recovery invocation and follows the explicit phase schedule in §7.3: acquire it last, release it first, and release it before Tx2 reacquires rank 3. It is not relied on to block normal mutations. Singleton and closed request gate enforce startup exclusivity.
 
 ### 12.3 Runtime recovery prohibited
 
