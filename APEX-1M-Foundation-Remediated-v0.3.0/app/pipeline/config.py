@@ -50,6 +50,14 @@ class PipelineConfig:
             not isinstance(s, str) or not s or s.strip() != s for s in self.symbols
         ):
             raise ValueError("symbols must be non-empty unique identifiers")
+        if not isinstance(self.market_data_config, MarketDataConfig):
+            raise ValueError("market_data_config must be a MarketDataConfig")
+        if tuple(self.market_data_config.symbols) != tuple(self.symbols):
+            raise ValueError("pipeline symbols must exactly match market-data symbols")
+        if self.market_data_config.price_basis != "MID":
+            raise ValueError("initial INT-001 integration requires MID price basis")
+        if self.market_data_config.require_m5 is not True:
+            raise ValueError("initial INT-001 integration requires M5 history")
         if len(set(self.symbols)) != len(self.symbols):
             raise ValueError("duplicate symbols are not allowed")
         if not isinstance(self.initial_equity, Decimal) or not self.initial_equity.is_finite() \

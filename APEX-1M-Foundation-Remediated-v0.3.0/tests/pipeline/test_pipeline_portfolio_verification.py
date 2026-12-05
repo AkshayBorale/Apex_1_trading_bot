@@ -92,16 +92,14 @@ class TestRunPortfolioReal:
         rejected = [r for r in results if r.state != PipelineState.SIMULATION_COMPLETED]
         assert len(rejected) == 1
         assert any("POSITION_ALREADY_OPEN" in rr for rr in rejected[0].rejection_reasons)
+
         rejected_result = rejected[0]
         rejected_signal = signals[rejected_result.symbol]
-        # A simulation rejection must retain the already-established data,
-        # candidate and signal identity chain; it must not erase provenance.
         assert rejected_result.evaluation_time == eval_time
         assert rejected_result.snapshot_identity is not None
         assert rejected_result.snapshot_quality is not None
         assert rejected_signal.candidate_id in rejected_result.candidate_ids
         assert rejected_result.signal_ids == (rejected_signal.signal_id,)
-        # POSITION_ALREADY_OPEN is checked before synthetic approval issuance.
         assert rejected_result.approval_ids == ()
         assert rejected_result.approval_origin is None
         assert rejected_result.simulation_result is not None

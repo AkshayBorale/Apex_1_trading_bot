@@ -356,7 +356,6 @@ def test_real_approval_builder_failure_is_classified_in_single_symbol_flow(monke
         for reason in result.rejection_reasons
     )
 
-
 def test_invalid_factory_return_none_is_rejected_without_trade(monkeypatch):
     """A factory returning None fails closed for each signal without a crash."""
     first_eval = BASE_TIME + timedelta(hours=1)
@@ -385,11 +384,7 @@ def test_invalid_factory_return_none_is_rejected_without_trade(monkeypatch):
 
 
 def test_factory_return_non_risk_approval_object_is_rejected(monkeypatch):
-    """A factory returning a non-RiskApproval object fails closed without a crash.
-
-    Even an object that happens to expose a signal_id attribute must not be
-    registered in portfolio_approvals or reached by result construction.
-    """
+    """A non-RiskApproval object with a signal_id must not enter the approval registry."""
     first_eval = BASE_TIME + timedelta(hours=1)
     symbol_times = {
         "XAUUSD": first_eval,

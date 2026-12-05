@@ -329,7 +329,7 @@ def test_md24_versioned_migration_adds_broker_index_to_existing_history(tmp_path
 @pytest.mark.parametrize("symbols", ["EURUSD", b"EURUSD", bytearray(b"EURUSD"), (), [], ("",), ("EURUSD", "EURUSD"), (" EURUSD",)])
 def test_md25_replay_rejects_invalid_symbol_filter_before_processing(symbols):
     with pytest.raises(ValueError):
-        HistoricalReplay((tick(T),), symbols=symbols)
+        HistoricalReplay((tick(T),), start=T, end=T, symbols=symbols)
 
 
 def test_md25_replay_uses_exact_symbol_membership_and_inclusive_utc_boundaries():
@@ -339,7 +339,7 @@ def test_md25_replay_uses_exact_symbol_membership_and_inclusive_utc_boundaries()
     assert replay.ticks == records[1:]
     assert HistoricalReplay(records, start=T, end=T).ticks == records[:2]
     with pytest.raises(ValueError, match="symbols must be a collection"):
-        HistoricalReplay(records, symbols="EURUSD")
+        HistoricalReplay(records, start=T, end=T + timedelta(seconds=1), symbols="EURUSD")
 
 
 @pytest.mark.parametrize("start,end", [

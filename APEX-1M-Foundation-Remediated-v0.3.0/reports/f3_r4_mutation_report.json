@@ -1,0 +1,217 @@
+{
+  "all_detected": true,
+  "detected_count": 21,
+  "mutation_count": 21,
+  "results": [
+    {
+      "baseline_exit_code": 0,
+      "changed_targets": 1,
+      "classification": "KILLED",
+      "command": "/Users/akshayborale/.hermes/tools/python-3.14.9+20261021-darwin-arm64/bin/python3 -m pytest -p no:cacheprovider -q tests/test_f3_r4_replay_integrity.py::test_high1_set_failed_on_fresh_replay_rejected",
+      "exit_code": 1,
+      "file": "app/market_data/engine.py",
+      "mutation": "R4_MUT_FAILED_ASSIGN",
+      "output": "F                                                                        [100%]\n=================================== FAILURES ===================================\n________________ test_high1_set_failed_on_fresh_replay_rejected ________________\n\n    def test_high1_set_failed_on_fresh_replay_rejected():\n        replay = HistoricalReplay((make_tick(T),), start=T, end=END)\n>       with pytest.raises(AttributeError, match=\"terminal failure state is immutable\"):\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE       Failed: DID NOT RAISE AttributeError\n\ntests/test_f3_r4_replay_integrity.py:119: Failed\n=========================== short test summary info ============================\nFAILED tests/test_f3_r4_replay_integrity.py::test_high1_set_failed_on_fresh_replay_rejected\n1 failed in 0.03s\n"
+    },
+    {
+      "baseline_exit_code": 0,
+      "changed_targets": 1,
+      "classification": "KILLED",
+      "command": "/Users/akshayborale/.hermes/tools/python-3.14.9+20261021-darwin-arm64/bin/python3 -m pytest -p no:cacheprovider -q tests/test_f3_r4_replay_integrity.py::test_high1_delete_failed_rejected",
+      "exit_code": 1,
+      "file": "app/market_data/engine.py",
+      "mutation": "R4_MUT_FAILED_DEL",
+      "output": "F                                                                        [100%]\n=================================== FAILURES ===================================\n______________________ test_high1_delete_failed_rejected _______________________\n\n    def test_high1_delete_failed_rejected():\n        replay = failed_replay()\n>       with pytest.raises(AttributeError, match=\"_failed is immutable\"):\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE       Failed: DID NOT RAISE AttributeError\n\ntests/test_f3_r4_replay_integrity.py:111: Failed\n=========================== short test summary info ============================\nFAILED tests/test_f3_r4_replay_integrity.py::test_high1_delete_failed_rejected\n1 failed in 0.03s\n"
+    },
+    {
+      "baseline_exit_code": 0,
+      "changed_targets": 1,
+      "classification": "KILLED",
+      "command": "/Users/akshayborale/.hermes/tools/python-3.14.9+20261021-darwin-arm64/bin/python3 -m pytest -p no:cacheprovider -q tests/test_f3_r4_replay_integrity.py::test_high2_horizon_reassignment_blocked",
+      "exit_code": 1,
+      "file": "app/market_data/engine.py",
+      "mutation": "R4_MUT_HORIZON_REASSIGN",
+      "output": "F                                                                        [100%]\n=================================== FAILURES ===================================\n___________________ test_high2_horizon_reassignment_blocked ____________________\n\n    def test_high2_horizon_reassignment_blocked():\n        replay = HistoricalReplay((make_tick(T),), start=T, end=END)\n        original = replay._horizon\n>       with pytest.raises(AttributeError, match=\"_horizon is immutable\"):\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE       Failed: DID NOT RAISE AttributeError\n\ntests/test_f3_r4_replay_integrity.py:222: Failed\n=========================== short test summary info ============================\nFAILED tests/test_f3_r4_replay_integrity.py::test_high2_horizon_reassignment_blocked\n1 failed in 0.03s\n"
+    },
+    {
+      "baseline_exit_code": 0,
+      "changed_targets": 1,
+      "classification": "KILLED",
+      "command": "/Users/akshayborale/.hermes/tools/python-3.14.9+20261021-darwin-arm64/bin/python3 -m pytest -p no:cacheprovider -q tests/test_f3_r4_replay_integrity.py::test_high2_horizon_deletion_blocked",
+      "exit_code": 1,
+      "file": "app/market_data/engine.py",
+      "mutation": "R4_MUT_HORIZON_DEL",
+      "output": "F                                                                        [100%]\n=================================== FAILURES ===================================\n_____________________ test_high2_horizon_deletion_blocked ______________________\n\n    def test_high2_horizon_deletion_blocked():\n        replay = HistoricalReplay((make_tick(T),), start=T, end=END)\n>       with pytest.raises(AttributeError, match=\"_horizon is immutable\"):\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE       Failed: DID NOT RAISE AttributeError\n\ntests/test_f3_r4_replay_integrity.py:231: Failed\n=========================== short test summary info ============================\nFAILED tests/test_f3_r4_replay_integrity.py::test_high2_horizon_deletion_blocked\n1 failed in 0.07s\n"
+    },
+    {
+      "baseline_exit_code": 0,
+      "changed_targets": 1,
+      "classification": "KILLED",
+      "command": "/Users/akshayborale/.hermes/tools/python-3.14.9+20261021-darwin-arm64/bin/python3 -m pytest -p no:cacheprovider -q tests/test_f3_r4_replay_integrity.py::test_high2_dict_mutation_blocked",
+      "exit_code": 1,
+      "file": "app/market_data/engine.py",
+      "mutation": "R4_MUT_NO_SLOTS_DICT",
+      "output": "F                                                                        [100%]\n=================================== FAILURES ===================================\n_______________________ test_high2_dict_mutation_blocked _______________________\n\n    def test_high2_dict_mutation_blocked():\n        replay = HistoricalReplay((make_tick(T),), start=T, end=END)\n        original = replay._horizon\n>       with pytest.raises(AttributeError):\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE       Failed: DID NOT RAISE AttributeError\n\ntests/test_f3_r4_replay_integrity.py:212: Failed\n=========================== short test summary info ============================\nFAILED tests/test_f3_r4_replay_integrity.py::test_high2_dict_mutation_blocked\n1 failed in 0.03s\n"
+    },
+    {
+      "baseline_exit_code": 0,
+      "changed_targets": 1,
+      "classification": "KILLED",
+      "command": "/Users/akshayborale/.hermes/tools/python-3.14.9+20261021-darwin-arm64/bin/python3 -m pytest -p no:cacheprovider -q tests/test_f3_r4_replay_integrity.py::test_high2_start_end_mutation_blocked",
+      "exit_code": 1,
+      "file": "app/market_data/engine.py",
+      "mutation": "R4_MUT_BOUNDARY_REASSIGN",
+      "output": "F                                                                        [100%]\n=================================== FAILURES ===================================\n____________________ test_high2_start_end_mutation_blocked _____________________\n\n    def test_high2_start_end_mutation_blocked():\n        replay = HistoricalReplay((make_tick(T),), start=T, end=END)\n        for name in (\"_start_time\", \"_end_time\", \"start_time\", \"end_time\"):\n>           with pytest.raises(AttributeError, match=\"is immutable after replay construction\"):\n                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE           AssertionError: Regex pattern did not match.\nE             Expected regex: 'is immutable after replay construction'\nE             Actual message: \"property '_start_time' of 'HistoricalReplay' object has no setter\"\n\ntests/test_f3_r4_replay_integrity.py:240: AssertionError\n=========================== short test summary info ============================\nFAILED tests/test_f3_r4_replay_integrity.py::test_high2_start_end_mutation_blocked\n1 failed in 0.03s\n"
+    },
+    {
+      "baseline_exit_code": 0,
+      "changed_targets": 1,
+      "classification": "KILLED",
+      "command": "/Users/akshayborale/.hermes/tools/python-3.14.9+20261021-darwin-arm64/bin/python3 -m pytest -p no:cacheprovider -q tests/test_f3_r4_replay_integrity.py::test_medium2_frozen_initialized_mutation_blocked",
+      "exit_code": 1,
+      "file": "app/market_data/engine.py",
+      "mutation": "R4_MUT_FROZEN_INIT_REASSIGN",
+      "output": "F                                                                        [100%]\n=================================== FAILURES ===================================\n_______________ test_medium2_frozen_initialized_mutation_blocked _______________\n\n    def test_medium2_frozen_initialized_mutation_blocked():\n        replay = HistoricalReplay((make_tick(T),), start=T, end=END)\n>       with pytest.raises(AttributeError, match=\"is immutable after replay construction\"):\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE       Failed: DID NOT RAISE AttributeError\n\ntests/test_f3_r4_replay_integrity.py:294: Failed\n=========================== short test summary info ============================\nFAILED tests/test_f3_r4_replay_integrity.py::test_medium2_frozen_initialized_mutation_blocked\n1 failed in 0.03s\n"
+    },
+    {
+      "baseline_exit_code": 0,
+      "changed_targets": 1,
+      "classification": "KILLED",
+      "command": "/Users/akshayborale/.hermes/tools/python-3.14.9+20261021-darwin-arm64/bin/python3 -m pytest -p no:cacheprovider -q tests/test_f3_r4_replay_integrity.py::test_medium2_reinitialization_blocked",
+      "exit_code": 1,
+      "file": "app/market_data/engine.py",
+      "mutation": "R4_MUT_INITIALIZED_REINIT",
+      "output": "F                                                                        [100%]\n=================================== FAILURES ===================================\n____________________ test_medium2_reinitialization_blocked _____________________\n\n    def test_medium2_reinitialization_blocked():\n        replay = HistoricalReplay((make_tick(T),), start=T, end=END)\n        with pytest.raises(RuntimeError, match=\"initialized exactly once\"):\n>           replay.__init__((make_tick(T + ONE_HOUR, sequence=9),), start=T, end=T + ONE_HOUR)\n\ntests/test_f3_r4_replay_integrity.py:305: \n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \napp/market_data/engine.py:737: in __init__\n    self._horizon = _ReplayHorizon(start_time, end_time)\n    ^^^^^^^^^^^^^\n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n\nself = <app.market_data.engine.HistoricalReplay object at 0x10945c640>\nname = '_horizon'\nvalue = _ReplayHorizon(datetime.datetime(2026, 3, 1, 12, 0, tzinfo=datetime.timezone.utc), datetime.datetime(2026, 3, 1, 13, 0, tzinfo=datetime.timezone.utc))\n\n    def __setattr__(self, name, value):\n        # Block reassignment of the authorized horizon (frozen configuration\n        # object, public property, or private backing field) after\n        # construction, and protect the replay-clock reference and terminal\n        # failure state from being cleared or replaced through ordinary\n        # attribute operations.  The _frozen flag itself is part of the\n        # boundary, so disabling it through ordinary assignment is rejected as\n        # well.  Arbitrary in-process code execution (object.__setattr__,\n        # monkey-patching) remains outside this boundary and is documented as\n        # such.\n        if getattr(self, \"_frozen\", False):\n            if name in self._HORIZON_ATTRS:\n>               raise AttributeError(f\"{name} is immutable after replay construction\")\nE               AttributeError: _horizon is immutable after replay construction\n\napp/market_data/engine.py:772: AttributeError\n=========================== short test summary info ============================\nFAILED tests/test_f3_r4_replay_integrity.py::test_medium2_reinitialization_blocked\n1 failed in 0.04s\n"
+    },
+    {
+      "baseline_exit_code": 0,
+      "changed_targets": 1,
+      "classification": "KILLED",
+      "command": "/Users/akshayborale/.hermes/tools/python-3.14.9+20261021-darwin-arm64/bin/python3 -m pytest -p no:cacheprovider -q tests/test_f3_r4_replay_integrity.py::test_medium1_clock_replacement_blocked",
+      "exit_code": 1,
+      "file": "app/market_data/engine.py",
+      "mutation": "R4_MUT_CLOCK_REASSIGN",
+      "output": "F                                                                        [100%]\n=================================== FAILURES ===================================\n____________________ test_medium1_clock_replacement_blocked ____________________\n\n    def test_medium1_clock_replacement_blocked():\n        replay = HistoricalReplay((make_tick(T),), start=T, end=END)\n        original = replay.replay_clock\n>       with pytest.raises(AttributeError, match=\"replay_clock is immutable\"):\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE       Failed: DID NOT RAISE AttributeError\n\ntests/test_f3_r4_replay_integrity.py:257: Failed\n=========================== short test summary info ============================\nFAILED tests/test_f3_r4_replay_integrity.py::test_medium1_clock_replacement_blocked\n1 failed in 0.03s\n"
+    },
+    {
+      "baseline_exit_code": 0,
+      "changed_targets": 1,
+      "classification": "KILLED",
+      "command": "/Users/akshayborale/.hermes/tools/python-3.14.9+20261021-darwin-arm64/bin/python3 -m pytest -p no:cacheprovider -q tests/test_f3_r4_replay_integrity.py::test_medium1_clock_deletion_blocked",
+      "exit_code": 1,
+      "file": "app/market_data/engine.py",
+      "mutation": "R4_MUT_CLOCK_DEL",
+      "output": "F                                                                        [100%]\n=================================== FAILURES ===================================\n_____________________ test_medium1_clock_deletion_blocked ______________________\n\n    def test_medium1_clock_deletion_blocked():\n        replay = HistoricalReplay((make_tick(T),), start=T, end=END)\n>       with pytest.raises(AttributeError, match=\"replay_clock is immutable\"):\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE       Failed: DID NOT RAISE AttributeError\n\ntests/test_f3_r4_replay_integrity.py:264: Failed\n=========================== short test summary info ============================\nFAILED tests/test_f3_r4_replay_integrity.py::test_medium1_clock_deletion_blocked\n1 failed in 0.03s\n"
+    },
+    {
+      "baseline_exit_code": 0,
+      "changed_targets": 1,
+      "classification": "KILLED",
+      "command": "/Users/akshayborale/.hermes/tools/python-3.14.9+20261021-darwin-arm64/bin/python3 -m pytest -p no:cacheprovider -q tests/test_f3_r4_replay_integrity.py::test_medium1_clock_rewind_blocked",
+      "exit_code": 1,
+      "file": "app/market_data/clock.py",
+      "mutation": "R4_MUT_CLOCK_REWIND",
+      "output": "F                                                                        [100%]\n=================================== FAILURES ===================================\n______________________ test_medium1_clock_rewind_blocked _______________________\n\n    def test_medium1_clock_rewind_blocked():\n        replay = HistoricalReplay((make_tick(T, sequence=1),), start=T, end=END)\n        engine = make_engine()\n        replay._process_one(engine)\n        now = replay.replay_clock.now()\n>       with pytest.raises(ValueError, match=\"cannot move backwards\"):\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE       Failed: DID NOT RAISE ValueError\n\ntests/test_f3_r4_replay_integrity.py:274: Failed\n=========================== short test summary info ============================\nFAILED tests/test_f3_r4_replay_integrity.py::test_medium1_clock_rewind_blocked\n1 failed in 0.03s\n"
+    },
+    {
+      "baseline_exit_code": 0,
+      "changed_targets": 1,
+      "classification": "KILLED",
+      "command": "/Users/akshayborale/.hermes/tools/python-3.14.9+20261021-darwin-arm64/bin/python3 -m pytest -p no:cacheprovider -q tests/test_f3_r4_replay_integrity.py::test_medium2_horizon_expansion_blocked",
+      "exit_code": 1,
+      "file": "app/market_data/engine.py",
+      "mutation": "R4_MUT_HORIZON_EXPANSION",
+      "output": "F                                                                        [100%]\n=================================== FAILURES ===================================\n____________________ test_medium2_horizon_expansion_blocked ____________________\n\n    def test_medium2_horizon_expansion_blocked():\n        replay = HistoricalReplay((make_tick(T, sequence=1), make_tick(T + ONE_HOUR, sequence=2)),\n                                  start=T, end=END)\n        # The out-of-window tick is filtered at construction; nothing beyond end is\n        # ever ingested, and advancing far past the window caps at the end boundary.\n        assert replay.ticks == (make_tick(T, sequence=1),)\n        engine = make_engine()\n>       replay.advance(engine, 3600)\n\ntests/test_f3_r4_replay_integrity.py:199: \n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n\nself = <app.market_data.engine.HistoricalReplay object at 0x10983c580>\nengine = <app.market_data.engine.MarketDataEngine object at 0x109830830>\nelapsed_seconds = 3600\n\n    def advance(self, engine, elapsed_seconds):\n        \"\"\"Advance virtual playback by wall-duration units times the speed multiplier.\"\"\"\n        if getattr(self, \"_failed\", False):\n            raise RuntimeError(\n                \"replay is in terminal failed state; no further advancement permitted\"\n            )\n        if isinstance(elapsed_seconds, bool):\n            raise ValueError(\"elapsed_seconds must be nonnegative numeric\")\n        elapsed = Decimal(str(elapsed_seconds))\n        if not elapsed.is_finite() or elapsed < 0:\n            raise ValueError(\"elapsed_seconds must be nonnegative numeric\")\n        if self.paused or self.stopped or self.replay_clock is None:\n            return ()\n        virtual_microseconds = int((elapsed * self.speed * Decimal(1_000_000)).to_integral_value(rounding=ROUND_FLOOR))\n        target = self.replay_clock.now() + timedelta(microseconds=virtual_microseconds)\n        outcomes = []\n        while self.index < len(self.records):\n            _, next_tick = self.records[self.index]\n            if isinstance(next_tick, MarketTick) and next_tick.source_timestamp > target:\n                break\n            outcomes.append(self._process_one(engine))\n        self.replay_clock.set(max(self.replay_clock.now(), target))\n        self.replay_time = self.replay_clock.now()\n        # Explicit runtime invariant: replay_time cannot exceed the authorized\n        # end boundary (defense in depth beyond the frozen horizon attributes).\n        if self.replay_time > self.end_time:\n>           raise ValueError(\"replay time exceeds authorized end boundary\")\nE           ValueError: replay time exceeds authorized end boundary\n\napp/market_data/engine.py:967: ValueError\n=========================== short test summary info ============================\nFAILED tests/test_f3_r4_replay_integrity.py::test_medium2_horizon_expansion_blocked\n1 failed in 0.04s\n"
+    },
+    {
+      "baseline_exit_code": 0,
+      "changed_targets": 1,
+      "classification": "KILLED",
+      "command": "/Users/akshayborale/.hermes/tools/python-3.14.9+20261021-darwin-arm64/bin/python3 -m pytest -p no:cacheprovider -q tests/test_f3_r4_replay_integrity.py::test_medium2_late_tick_rejected",
+      "exit_code": 1,
+      "file": "app/market_data/engine.py",
+      "mutation": "R4_MUT_LATE_TICK",
+      "output": "F                                                                        [100%]\n=================================== FAILURES ===================================\n_______________________ test_medium2_late_tick_rejected ________________________\n\n    def test_medium2_late_tick_rejected():\n        replay = HistoricalReplay((make_tick(T),), start=T, end=END)\n        replay.records = ((0, make_tick(T + ONE_HOUR, sequence=99)),)\n        replay.index = 0\n        engine = StubEngine()\n>       with pytest.raises(ValueError, match=\"exceeds authorized replay end\"):\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE       AssertionError: Regex pattern did not match.\nE         Expected regex: 'exceeds authorized replay end'\nE         Actual message: 'replay time exceeds authorized end boundary'\n\ntests/test_f3_r4_replay_integrity.py:316: AssertionError\n=========================== short test summary info ============================\nFAILED tests/test_f3_r4_replay_integrity.py::test_medium2_late_tick_rejected\n1 failed in 0.03s\n"
+    },
+    {
+      "baseline_exit_code": 0,
+      "changed_targets": 1,
+      "classification": "KILLED",
+      "command": "/Users/akshayborale/.hermes/tools/python-3.14.9+20261021-darwin-arm64/bin/python3 -m pytest -p no:cacheprovider -q tests/test_f3_r4_replay_integrity.py::test_medium2_tick_before_start_rejected",
+      "exit_code": 1,
+      "file": "app/market_data/engine.py",
+      "mutation": "R4_MUT_TICK_BEFORE_START",
+      "output": "F                                                                        [100%]\n=================================== FAILURES ===================================\n___________________ test_medium2_tick_before_start_rejected ____________________\n\n    def test_medium2_tick_before_start_rejected():\n        # A tick preceding the authorized start is never ingested, even if the\n        # replay clock is wound forward past it.\n        replay = HistoricalReplay((make_tick(T - ONE_SECOND, sequence=1),), start=T, end=END)\n        replay.records = ((0, make_tick(T - ONE_SECOND, sequence=1)),)\n        replay.index = 0\n        engine = StubEngine()\n>       with pytest.raises(ValueError, match=\"precedes authorized replay start\"):\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE       Failed: DID NOT RAISE ValueError\n\ntests/test_f3_r4_replay_integrity.py:164: Failed\n=========================== short test summary info ============================\nFAILED tests/test_f3_r4_replay_integrity.py::test_medium2_tick_before_start_rejected\n1 failed in 0.03s\n"
+    },
+    {
+      "baseline_exit_code": 0,
+      "changed_targets": 1,
+      "classification": "KILLED",
+      "command": "/Users/akshayborale/.hermes/tools/python-3.14.9+20261021-darwin-arm64/bin/python3 -m pytest -p no:cacheprovider -q tests/test_f3_r4_replay_integrity.py::test_medium2_candle_completion_exception_terminal",
+      "exit_code": 1,
+      "file": "app/market_data/engine.py",
+      "mutation": "R4_MUT_CANDLE_TERMINAL",
+      "output": "F                                                                        [100%]\n=================================== FAILURES ===================================\n______________ test_medium2_candle_completion_exception_terminal _______________\n\n    def test_medium2_candle_completion_exception_terminal():\n        engine = StubEngine(fail_candles_on=1)\n        replay = HistoricalReplay((make_tick(T, sequence=1),), start=T, end=END)\n        with pytest.raises(RuntimeError, match=\"candle completion failure\"):\n            replay._process_one(engine)\n        assert replay.index == 0\n        assert replay._failed is True\n>       assert any(r[1] == \"CANDLE_COMPLETION_EXCEPTION\" for r in replay.results)\nE       assert False\nE        +  where False = any(<generator object test_medium2_candle_completion_exception_terminal.<locals>.<genexpr> at 0x109547440>)\n\ntests/test_f3_r4_replay_integrity.py:329: AssertionError\n=========================== short test summary info ============================\nFAILED tests/test_f3_r4_replay_integrity.py::test_medium2_candle_completion_exception_terminal\n1 failed in 0.03s\n"
+    },
+    {
+      "baseline_exit_code": 0,
+      "changed_targets": 1,
+      "classification": "KILLED",
+      "command": "/Users/akshayborale/.hermes/tools/python-3.14.9+20261021-darwin-arm64/bin/python3 -m pytest -p no:cacheprovider -q tests/test_f3_r4_replay_integrity.py::test_medium2_result_recording_exception_terminal",
+      "exit_code": 1,
+      "file": "app/market_data/engine.py",
+      "mutation": "R4_MUT_RESULT_TERMINAL",
+      "output": "F                                                                        [100%]\n=================================== FAILURES ===================================\n_______________ test_medium2_result_recording_exception_terminal _______________\n\n    def test_medium2_result_recording_exception_terminal():\n        engine = StubEngine()\n        replay = HistoricalReplay((make_tick(T, sequence=1),), start=T, end=END)\n        replay.results = _FailingList(fail_first=True)\n        with pytest.raises(RuntimeError, match=\"result recording failure\"):\n            replay._process_one(engine)\n        assert replay.index == 0\n>       assert replay._failed is True\n               ^^^^^^^^^^^^^^\nE       AttributeError: 'app.market_data.engine.HistoricalReplay' object has no attribute '_failed'\n\ntests/test_f3_r4_replay_integrity.py:340: AttributeError\n=========================== short test summary info ============================\nFAILED tests/test_f3_r4_replay_integrity.py::test_medium2_result_recording_exception_terminal\n1 failed in 0.04s\n"
+    },
+    {
+      "baseline_exit_code": 0,
+      "changed_targets": 1,
+      "classification": "KILLED",
+      "command": "/Users/akshayborale/.hermes/tools/python-3.14.9+20261021-darwin-arm64/bin/python3 -m pytest -p no:cacheprovider -q tests/test_f3_r4_replay_integrity.py::test_high1_no_resume_after_terminal_failure",
+      "exit_code": 1,
+      "file": "app/market_data/engine.py",
+      "mutation": "R4_MUT_FAILED_GUARD",
+      "output": "F                                                                        [100%]\n=================================== FAILURES ===================================\n_________________ test_high1_no_resume_after_terminal_failure __________________\n\n    def test_high1_no_resume_after_terminal_failure():\n        replay = failed_replay()\n        engine = StubEngine()\n        for method in (lambda: replay._process_one(engine), lambda: replay.step(engine),\n                       lambda: replay.advance(engine, 60)):\n>           with pytest.raises(RuntimeError, match=\"terminal failed state\"):\n                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE           Failed: DID NOT RAISE RuntimeError\n\ntests/test_f3_r4_replay_integrity.py:129: Failed\n=========================== short test summary info ============================\nFAILED tests/test_f3_r4_replay_integrity.py::test_high1_no_resume_after_terminal_failure\n1 failed in 0.03s\n"
+    },
+    {
+      "baseline_exit_code": 0,
+      "changed_targets": 1,
+      "classification": "KILLED",
+      "command": "/Users/akshayborale/.hermes/tools/python-3.14.9+20261021-darwin-arm64/bin/python3 -m pytest -p no:cacheprovider -q tests/test_f3_r4_replay_integrity.py::test_high1_no_duplicate_relabel_after_failed_tick",
+      "exit_code": 1,
+      "file": "app/market_data/engine.py",
+      "mutation": "R4_MUT_SEEN_FULL_ORDERING",
+      "output": "F                                                                        [100%]\n=================================== FAILURES ===================================\n______________ test_high1_no_duplicate_relabel_after_failed_tick _______________\n\n    def test_high1_no_duplicate_relabel_after_failed_tick():\n        replay = failed_replay()\n        # A failed tick is recorded honestly as a failure, never as a duplicate,\n        # and its fingerprint is not marked seen so it cannot be relabelled later.\n        assert any(not r[0] and r[1] == \"ENGINE_EXCEPTION\" for r in replay.results)\n        assert not any(r[1] == \"DUPLICATE_TICK\" for r in replay.results)\n        stream = (\"S\", \"EURUSD\")\n        fp = engine_fp = (make_tick(T).source, make_tick(T).symbol, make_tick(T).source_sequence)\n>       assert fp not in replay._seen_full[stream]\nE       AssertionError: assert ('S', 'EURUSD', 1) not in {('S', 'EURUSD', 1)}\n\ntests/test_f3_r4_replay_integrity.py:143: AssertionError\n=========================== short test summary info ============================\nFAILED tests/test_f3_r4_replay_integrity.py::test_high1_no_duplicate_relabel_after_failed_tick\n1 failed in 0.03s\n"
+    },
+    {
+      "baseline_exit_code": 0,
+      "changed_targets": 1,
+      "classification": "KILLED",
+      "command": "/Users/akshayborale/.hermes/tools/python-3.14.9+20261021-darwin-arm64/bin/python3 -m pytest -p no:cacheprovider -q tests/test_f3_r4_replay_integrity.py::test_high1_engine_exception_after_partial_mutation",
+      "exit_code": 1,
+      "file": "app/market_data/engine.py",
+      "mutation": "R4_MUT_ENGINE_TERMINAL",
+      "output": "F                                                                        [100%]\n=================================== FAILURES ===================================\n______________ test_high1_engine_exception_after_partial_mutation ______________\n\n    def test_high1_engine_exception_after_partial_mutation():\n        # First tick succeeds (partial state mutation), second tick's engine fault\n        # must enter terminal state without advancing past the failing tick.\n        engine = StubEngine(fail_ingest_on=2)\n        replay = HistoricalReplay(\n            (make_tick(T, sequence=1), make_tick(T + ONE_SECOND, sequence=2)),\n            start=T,\n            end=END,\n        )\n        first = replay._process_one(engine)\n        assert first == (True, \"OK\")\n        assert replay.index == 1\n        assert engine.calls == 1\n        with pytest.raises(RuntimeError, match=\"engine failure on ingest call 2\"):\n            replay._process_one(engine)\n        assert replay.index == 1  # not advanced past the failing tick\n        assert replay._failed is True\n>       assert any(not r[0] and r[1] == \"ENGINE_EXCEPTION\" for r in replay.results)\nE       assert False\nE        +  where False = any(<generator object test_high1_engine_exception_after_partial_mutation.<locals>.<genexpr> at 0x10bdcf440>)\n\ntests/test_f3_r4_replay_integrity.py:187: AssertionError\n=========================== short test summary info ============================\nFAILED tests/test_f3_r4_replay_integrity.py::test_high1_engine_exception_after_partial_mutation\n1 failed in 0.03s\n"
+    },
+    {
+      "baseline_exit_code": 0,
+      "changed_targets": 1,
+      "classification": "KILLED",
+      "command": "/Users/akshayborale/.hermes/tools/python-3.14.9+20261021-darwin-arm64/bin/python3 -m pytest -p no:cacheprovider -q tests/test_f3_r4_replay_integrity.py::test_medium2_subclass_cannot_widen_horizon",
+      "exit_code": 1,
+      "file": "app/market_data/engine.py",
+      "mutation": "R4_MUT_SUBCLASS",
+      "output": "F                                                                        [100%]\n=================================== FAILURES ===================================\n__________________ test_medium2_subclass_cannot_widen_horizon __________________\n\n    def test_medium2_subclass_cannot_widen_horizon():\n        class SubReplay(HistoricalReplay):\n            pass\n    \n        replay = SubReplay((make_tick(T),), start=T, end=END)\n        for name in (\"_end_time\", \"end_time\", \"_start_time\", \"start_time\", \"_horizon\", \"replay_clock\"):\n>           with pytest.raises(AttributeError):\n                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE           Failed: DID NOT RAISE AttributeError\n\ntests/test_f3_r4_replay_integrity.py:351: Failed\n=========================== short test summary info ============================\nFAILED tests/test_f3_r4_replay_integrity.py::test_medium2_subclass_cannot_widen_horizon\n1 failed in 0.06s\n"
+    },
+    {
+      "baseline_exit_code": 0,
+      "changed_targets": 1,
+      "classification": "KILLED",
+      "command": "/Users/akshayborale/.hermes/tools/python-3.14.9+20261021-darwin-arm64/bin/python3 -m pytest -p no:cacheprovider -q tests/test_f3_r4_replay_integrity.py::test_medium2_frozen_initialized_mutation_blocked",
+      "exit_code": 1,
+      "file": "app/market_data/engine.py",
+      "mutation": "R4_MUT_INITIALIZED_REASSIGN",
+      "output": "F                                                                        [100%]\n=================================== FAILURES ===================================\n_______________ test_medium2_frozen_initialized_mutation_blocked _______________\n\n    def test_medium2_frozen_initialized_mutation_blocked():\n        replay = HistoricalReplay((make_tick(T),), start=T, end=END)\n        with pytest.raises(AttributeError, match=\"is immutable after replay construction\"):\n            replay._frozen = False\n>       with pytest.raises(AttributeError, match=\"is immutable after replay construction\"):\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE       Failed: DID NOT RAISE AttributeError\n\ntests/test_f3_r4_replay_integrity.py:296: Failed\n=========================== short test summary info ============================\nFAILED tests/test_f3_r4_replay_integrity.py::test_medium2_frozen_initialized_mutation_blocked\n1 failed in 0.03s\n"
+    }
+  ]
+}

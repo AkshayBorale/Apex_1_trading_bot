@@ -27,13 +27,14 @@ PROTECTED_HASHES = {
     "app/risk_engine.py": "3aa5e1fc3b85ed43cf4dd1e721d8e0e814707f5aca369b3b84bf5aa9121e47fb",
     "app/symbol_validator.py": "2b04d70f384fe1be6dfc81360b3f06260aabc8219282f59300084a78f0d71089",
     "app/market_data/__init__.py": "5fd5c81a44318bd5101efebee2cfacccf2a7984abfdcdf598bdcea312c242f05",
-    "app/market_data/clock.py": "f81ea613accd7683ee00f200d02bfa9bc85246ec6a7f35167ad8ec48d33289cf",
+    "app/market_data/clock.py": "44a9bfac3ff12e790a5350fd711716057d28d672b600ba7380ed09d311d7a45a",
     "app/market_data/config.py": "e97e24cc29d78c7334136ac8e5731e86344623c9decc1449a19538c65ca79c87",
-    "app/market_data/engine.py": "42434123c16a01a2bcfa77f8e6b72ef517ea7517a3dae7a93ec1ce51c55bc261",
+    "app/market_data/engine.py": "7d2b0cb283ba940381d2b64fba8eb373b93ec099814af5f9893fdad439f459e2",
     "app/market_data/models.py": "ae3dc40e1bc112514c4e03d5c2a7efc4f898cfe044a7888d9cebb4c90182bf14",
     "app/market_data/providers.py": "177573aeffbdd77abd31cf0952f4fb7a74020df382574f79b5dd0d6c0c94aae4",
     "app/market_data/repository.py": "2fe027ca9ae4131e0964a812a31477ada104dc721af58063da234068727f1d78",
     "app/market_data/validation.py": "f89071695468302c230970800da4cb691509633bf0987f0d5b876e85a735b522",
+    "app/strategy/replay.py": "9d053b8d947e3a5f49aa24de7189f17935def663f1d146c48734132040b6b21a",
 }
 
 

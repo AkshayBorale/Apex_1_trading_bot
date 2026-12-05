@@ -85,14 +85,25 @@ def build_market_data_engine(
     config,
     provider,
     clock,
+    start: datetime,
+    end: datetime,
     metadata_by_symbol: Optional[Mapping[str, SymbolMetadata]] = None,
 ) -> MarketDataEngine:
     """Build a `MarketDataEngine` and ingest all ticks from `provider`.
 
-    `provider` must expose `.ticks() -> Iterable[MarketTick]`.  Ticks are
-    ingested against their own source timestamps (replay mode), then candles
-    are completed up to the provider's latest tick time.  Deterministic: the
-    same provider/seed always yields the same engine state.
+    `provider` must expose `.ticks() -> Iterable[MarketTick]`. `clock` must
+    be a `ReplayClock`; it advances monotonically to each record's source time
+    and is the reference passed to replay ingestion. Candles are completed at
+    the final virtual replay time. Deterministic: the same provider/seed and
+    initial replay time yield the same engine state.
+
+    The authorized replay window (`start`, `end`) is mandatory: both must be
+    timezone-aware datetimes and are normalized to UTC before any tick is
+    ingested.  The window is inclusive: ticks with `source_timestamp < start`
+    are rejected as `BEFORE_REPLAY_START` and ticks with `source_timestamp >
+    end` are rejected as `AFTER_REPLAY_END`.  Rejected ticks are never
+    ingested and never advance the replay clock.  Candle completion is capped
+    at `end`.
 
     If `metadata_by_symbol` is supplied, each `SymbolMetadata` is registered
     before ingestion so tick/candle prices validate against it (needed for a
@@ -103,16 +114,67 @@ def build_market_data_engine(
     """
     from ..market_data.clock import ReplayClock
 
+    if not isinstance(clock, ReplayClock):
+        raise ValueError("build_market_data_engine requires an explicit ReplayClock")
+
+    # The authorized replay window is mandatory: validate and normalize it
+    # before the engine is created and before any tick is ingested.  A missing
+    # boundary raises TypeError at call time; a naive or non-datetime value,
+    # or a reversed interval, raises ValueError before ingestion begins.
+    start = require_utc(start)
+    end = require_utc(end)
+    if start > end:
+        raise ValueError("replay start must not exceed end")
+
     engine = MarketDataEngine(config, clock=clock)
     if metadata_by_symbol:
         for meta in metadata_by_symbol.values():
             engine.set_metadata(meta)
+
     ticks = list(provider.ticks())
+    accepted_tick_timestamps: list[datetime] = []
+
     for tick in ticks:
-        engine.ingest_replay_tick(tick, tick.source_timestamp)
-    if ticks:
-        end_time = max(tick.source_timestamp for tick in ticks)
-        engine.complete_replay_candles(end_time)
+        ts = require_utc(tick.source_timestamp)
+
+        # Reject ticks before the authorized replay start; they never advance
+        # the clock and are never ingested.
+        if ts < start:
+            engine.record_replay_rejection(tick.symbol, "BEFORE_REPLAY_START", ts)
+            continue
+
+        # Reject ticks after the authorized replay end; they never advance
+        # the clock and are never ingested.
+        if ts > end:
+            engine.record_replay_rejection(tick.symbol, "AFTER_REPLAY_END", ts)
+            continue
+
+        # Ingest each tick at its own source timestamp (event time), not at
+        # the shared clock.  The clock and the event timestamp are separate
+        # concepts: the clock tracks monotonic replay progression, while the
+        # source timestamp is the time of the original market observation.
+        ok, _reason = engine.ingest_replay_tick(tick, ts)
+
+        if ok:
+            # Advance the monotonic clock only for accepted ticks.  Rejected
+            # ticks do not influence replay-time state.
+            clock.set(max(clock.now(), ts))
+            accepted_tick_timestamps.append(ts)
+        # Rejected ticks do not advance the clock; the engine already recorded
+        # the rejection with its own provenance and classification.
+
+    # Candle completion at the max accepted tick timestamp.  When the initial
+    # clock is ahead of all accepted ticks (e.g., a future-initial clock),
+    # completion uses the actual replay data time, not the arbitrary clock
+    # value.  When no ticks were accepted, completion uses the clock's current
+    # time.  Completion is capped at the authorized replay end when set.
+    if accepted_tick_timestamps:
+        completion_time = max(accepted_tick_timestamps)
+    else:
+        completion_time = clock.now()
+    completion_time = min(completion_time, end)
+
+    engine.complete_replay_candles(completion_time)
     return engine
 
 
@@ -433,12 +495,9 @@ class PipelineOrchestrator:
             approval = self._build_approval(
                 signal, entry_equity, run_id, approved_at=entry_time,
             )
-            # Validate before registering: only genuine RiskApproval objects
-            # are recorded in portfolio_approvals. Invalid factory returns
-            # are still returned to the simulator (which rejects them with
-            # the appropriate rejection code) but never registered, so result
-            # construction cannot crash on approval.signal_id for an
-            # unregistered/invalid entry.
+            # Only genuine approvals enter the result-construction registry.
+            # Invalid factory returns are still passed to the simulator so it can
+            # reject them, but cannot masquerade as an approval in audit output.
             if isinstance(approval, RiskApproval):
                 portfolio_approvals[signal.signal_id] = approval
             return approval
@@ -552,8 +611,6 @@ class PipelineOrchestrator:
                 results.append(PipelineResult(
                     run_id=run_id, run_mode=self.config.execution_mode.name,
                     symbol=symbol, evaluation_time=evaluation_time, state=state,
-                    # Market data and strategy passed; the rejection occurred
-                    # later in the shared simulation stage.
                     market_data_status="VALID",
                     snapshot_identity=snapshot_identity,
                     snapshot_quality=getattr(getattr(snapshot, "quality", None), "state", None),
@@ -562,8 +619,6 @@ class PipelineOrchestrator:
                     signal_ids=(signal.signal_id,),
                     approval_ids=(approval.signal_id,) if approval is not None else (),
                     approval_origin=approval_origin,
-                    # Retain the shared portfolio result for auditability while
-                    # keeping this symbol's executed outcomes empty.
                     simulation_result=sim_result,
                     trade_outcomes=(),
                     rejection_reasons=rejection_reasons,
@@ -749,12 +804,16 @@ class PipelineOrchestrator:
             intent_id=signal.signal_id,
         )
         try:
+            metadata = self._metadata_by_symbol(
+                self.market_data_engine, signal, run_id,
+            )[signal.symbol]
+            account_currency = metadata.account_currency or metadata.profit_currency
             return build_research_approval(
                 signal=signal,
                 decision=decision,
-                volume=Decimal("0.01"),
+                volume=metadata.volume_min,
                 equity=equity,
-                account_currency="USD",
+                account_currency=account_currency,
                 approved_at=issue_time,
                 policy=ResearchApprovalPolicy(),
                 source=self.config.approval_source,
