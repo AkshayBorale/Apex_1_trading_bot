@@ -1,6 +1,6 @@
 # APEX-1M — B-18 Recovery and Publication Protocol Specification
 
-**Status:** Architecture specification draft v1.2 — witness-backed append reservation and explicit business-state hash boundary incorporated; independent adversarial review required  
+**Status:** Architecture specification draft v1.5 — witness-backed append reservation, fenced takeover event model and restart reconciliation incorporated; adversarial review required  
 **Repository:** `AkshayBorale/Apex_1_trading_bot`  
 **Classification:** Documentation only. No implementation or runtime behavior is asserted.
 
@@ -1019,6 +1019,21 @@ The protocol MUST define and test (after separate implementation authorization):
 
 At every point, either exactly one current fenced writer may progress or the service remains FAILED_CLOSED. A stale writer must never be able to alter the journal.
 
+### 23.1.7 Takeover barrier — ordering witness revocation and storage fencing
+
+Witness lease expiry alone does not instantly fence a process that already holds a local writer handle. Takeover therefore uses an explicit two-stage barrier:
+
+1. **Prepare epoch:** The witness atomically expires/revokes the old attempt's right to renew and issues a unique candidate fencing_epoch to the new attempt in a PENDING_FENCE state. The old epoch is no longer renewable. The new attempt is not yet authorized to write.
+2. **Install fence:** The new coordinator presents the authenticated candidate epoch to the qualified journal-writer boundary. The writer atomically serializes this operation against all append operations, durably advances its accepted epoch, and thereafter rejects every lower epoch. Any old-epoch append already linearized before the fence installation may have completed; no old-epoch append may linearize after it.
+3. **Confirm takeover:** The coordinator obtains authenticated durable readback proving the writer's accepted epoch and journal head/offset. It then completes the witness compare-and-append transition from PENDING_FENCE to ACTIVE for the new attempt, recording the fence receipt and observed journal state.
+4. **Begin continuation:** Only after both storage fence installation and witness ACTIVE confirmation may the new attempt append RESTORE_RESUMED/RESTORE_STARTED and write the exact remaining suffix. It MUST re-read and re-verify the local journal after the fence barrier because the old attempt may have completed an exact append immediately before fencing.
+5. **Ambiguous outcome:** If the fence installation or witness activation response is lost, the new coordinator performs authenticated readback using the same candidate epoch and idempotency key. It MUST NOT issue another epoch or write until the outcome is resolved. If the writer's accepted epoch cannot be proven, remain FAILED_CLOSED.
+
+The old process may finish only operations that the writer linearized before the fence installation. It cannot write after the barrier, even if it resumes with an old lease or token. The new process cannot write before the barrier and witness activation complete. This establishes a non-overlapping handoff rather than assuming that a witness event alone fences a separate filesystem.
+
+The journal-writer boundary MUST persist the highest accepted fencing_epoch in rollback-resistant state appropriate to the qualified deployment. On restart or failover it MUST recover that epoch before accepting any append. If the epoch store is missing, stale, rolled back or inconsistent with witness state, the writer rejects all writes and the service remains FAILED_CLOSED. Provider/writer disaster recovery must preserve the epoch high-water mark as well as the journal stream head.
+
+
 ### 23.2 AR-11 — one immutable journal identity and one sequence namespace per stream
 
 A stream has exactly one immutable journal_id. That identity is established by the authenticated stream enrollment record, not supplied as a free namespace by an append caller.
@@ -1061,17 +1076,157 @@ AR-01 remains OPEN / CRITICAL. AR-06 remains OPEN / HIGH. B-17, B-18 and G1 rema
 No source implementation, tests/code changes, schema migration, provider integration, deployment, Phase B, Phase 2.3, DEMO, live execution, broker/MT5/XM connectivity, VPS/SSH/Wine/systemd changes, or changes to PR #1 / PR #3 are authorized by this amendment.
 
 
+---
 
-### 23.1.7 Takeover barrier — ordering witness revocation and storage fencing
+## 24. Normative v1.5 amendment — fenced-attempt event model and restart reconciliation
 
-Witness lease expiry alone does not instantly fence a process that already holds a local writer handle. Takeover therefore uses an explicit two-stage barrier:
+**Precedence:** This section completes the event/state/idempotency rules for the v1.4 fencing design in §23.1. It does not change the selected two-stage takeover barrier, deployment profiles, stream identity, sequence namespace, D1–D5, or OD-01–OD-08. If a general restoration-event rule in §22.3 conflicts with this section for attempt/fencing events, this section controls. This remains a documentation-only architecture specification.
 
-1. **Prepare epoch:** The witness atomically expires/revokes the old attempt's right to renew and issues a unique candidate fencing_epoch to the new attempt in a PENDING_FENCE state. The old epoch is no longer renewable. The new attempt is not yet authorized to write.
-2. **Install fence:** The new coordinator presents the authenticated candidate epoch to the qualified journal-writer boundary. The writer atomically serializes this operation against all append operations, durably advances its accepted epoch, and thereafter rejects every lower epoch. Any old-epoch append already linearized before the fence installation may have completed; no old-epoch append may linearize after it.
-3. **Confirm takeover:** The coordinator obtains authenticated durable readback proving the writer's accepted epoch and journal head/offset. It then completes the witness compare-and-append transition from PENDING_FENCE to ACTIVE for the new attempt, recording the fence receipt and observed journal state.
-4. **Begin continuation:** Only after both storage fence installation and witness ACTIVE confirmation may the new attempt append RESTORE_RESUMED/RESTORE_STARTED and write the exact remaining suffix. It MUST re-read and re-verify the local journal after the fence barrier because the old attempt may have completed an exact append immediately before fencing.
-5. **Ambiguous outcome:** If the fence installation or witness activation response is lost, the new coordinator performs authenticated readback using the same candidate epoch and idempotency key. It MUST NOT issue another epoch or write until the outcome is resolved. If the writer's accepted epoch cannot be proven, remain FAILED_CLOSED.
+### 24.1 Canonical event envelope
 
-The old process may finish only operations that the writer linearized before the fence installation. It cannot write after the barrier, even if it resumes with an old lease or token. The new process cannot write before the barrier and witness activation complete. This establishes a non-overlapping handoff rather than assuming that a witness event alone fences a separate filesystem.
+Every attempt/fencing event MUST be an immutable witness event with this canonical envelope:
 
-The journal-writer boundary MUST persist the highest accepted fencing_epoch in rollback-resistant state appropriate to the qualified deployment. On restart or failover it MUST recover that epoch before accepting any append. If the epoch store is missing, stale, rolled back or inconsistent with witness state, the writer rejects all writes and the service remains FAILED_CLOSED. Provider/writer disaster recovery must preserve the epoch high-water mark as well as the journal stream head.
+| Field | Requirement |
+|---|---|
+| `event_schema_version` | Explicit version; unknown versions rejected |
+| `stream_id`, `journal_id` | Exact immutable enrolled identities |
+| `reservation_id`, `sequence` | Exact unresolved reservation and its sequence |
+| `attempt_id` | Attempt to which the event applies |
+| `prior_attempt_id` | Required for supersession/takeover; otherwise explicit null |
+| `fencing_epoch` | Current or candidate epoch as defined by event type |
+| `event_type` | One of the event types in §24.2 |
+| `event_idempotency_key` | Deterministic key defined in §24.3 |
+| `canonical_payload_digest` | Digest of the complete canonical event payload |
+| `expected_witness_head` | Compare-and-append predecessor |
+| `witness_generation`, `witness_time` | Witness-assigned monotonic generation and authoritative time |
+| `coordinator_identity` | Authenticated enrolled coordinator identity |
+| `writer_identity` | Required for writer/fence events; otherwise explicit null |
+| `previous_event_hash` | Hash of the preceding event in the one immutable stream |
+| `key_id`, `event_authentication` | Authenticated event envelope under the qualified witness trust model |
+
+All fields, null encodings, integer encodings, string normalization, digest algorithm, domain separators and signature input MUST be frozen in a versioned canonical encoding before implementation. No caller-supplied timestamp or generation is authoritative. Missing, unknown, duplicate, non-canonical or contradictory fields fail closed.
+
+### 24.2 Normative event types and payloads
+
+The following events are append-only. Each event MUST bind the complete envelope in §24.1 and the event-specific fields below.
+
+1. **ATTEMPT_ACQUIRED**
+   - Binds a newly unique `attempt_id`, its initial fencing epoch, lease duration/expiry as assigned by the witness, and the reservation's exact frame digest/length and current observed journal head/offset.
+   - Legal only when the reservation is unresolved and no other attempt/candidate is active.
+   - A retry returns the original acquisition result; it does not create a second attempt or extend the lease.
+
+2. **LEASE_RENEWED**
+   - Binds the same attempt and epoch, prior lease generation, new witness-assigned lease generation/expiry, and the expected witness head.
+   - Legal only for the currently ACTIVE attempt before expiry and before any FENCE_PREPARED event.
+   - Renewal is compare-and-append. A lost response is resolved by readback of the same deterministic event key; the caller MUST NOT submit a new renewal with altered payload.
+
+3. **LEASE_EXPIRED**
+   - Is a witness-authored immutable event or a witness-authenticated immutable expiry observation, not a caller assertion.
+   - Binds the last lease generation/expiry, witness time/generation proving expiry, attempt ID and epoch.
+   - Expiry alone does not authorize a replacement writer or permit a storage write. It only permits the witness to begin the §23.1.7 fencing barrier.
+
+4. **FENCE_PREPARED** (the normative event for PENDING_FENCE / supersession)
+   - Atomically supersedes the prior attempt and creates exactly one candidate attempt/epoch.
+   - Binds prior attempt ID/epoch, candidate attempt ID/epoch, the expiry or authenticated operator-takeover basis, reservation/frame binding, last known witness head, and the unique candidate-fence operation ID.
+   - The old attempt cannot renew after this event. The candidate attempt is PENDING_FENCE and MUST NOT write.
+   - There may be only one unresolved candidate fence for the reservation/stream. A new candidate epoch is prohibited until the existing candidate is resolved by activation or a separately authenticated safe abort under §24.6.
+
+5. **FENCE_INSTALLED**
+   - Records the authenticated writer's durable fence receipt after the writer has atomically installed the candidate epoch at the actual append boundary.
+   - MUST bind: writer identity; stream ID; enrolled journal ID; reservation ID; sequence; prior attempt ID/epoch; candidate attempt ID/epoch; candidate-fence operation ID; writer's previous accepted epoch; newly accepted epoch; observed journal head hash/sequence and byte offset; journal file/storage identity; durable epoch-record identity/version; fence receipt digest; and writer authentication.
+   - The receipt MUST prove that all appends linearized before fence installation are reflected in the observed head/offset and that no lower epoch can linearize afterward.
+   - A coordinator assertion or ordinary file readback without the qualified writer's authenticated durable receipt is insufficient.
+
+6. **ATTEMPT_ACTIVATED**
+   - Is a witness compare-and-append transition from PENDING_FENCE to ACTIVE.
+   - Binds the exact FENCE_PREPARED event hash, exact FENCE_INSTALLED event hash and receipt digest, candidate attempt/epoch, writer identity, observed head/offset, and the witness head on which activation is based.
+   - Legal only for the exact candidate tuple prepared by the currently unresolved FENCE_PREPARED event. No substitution of attempt, epoch, writer, reservation, journal, stream or observed head is permitted.
+   - Only after this event is durably confirmed may the candidate coordinator continue restoration, and it MUST re-read/re-verify the local journal after the fence barrier before writing.
+
+7. **FENCE_BLOCKED**
+   - Records an immutable fail-closed reason when proof is insufficient or state conflicts.
+   - Does not release the reservation, reactivate the prior attempt, authorize candidate writes, or permit a new epoch.
+
+8. **FENCE_ABORTED**
+   - Is permitted only if the witness and qualified writer jointly prove that the candidate epoch was never installed, no write under that candidate epoch occurred, and the old epoch remains the writer's accepted epoch.
+   - Binds authenticated writer readback, witness state, candidate operation ID and reason.
+   - It MUST NOT be used after candidate epoch installation or whenever installation outcome is ambiguous. Following a valid abort, the old attempt is not automatically reactivated; any later attempt requires a fresh acquisition and a new reviewed transition after the prior candidate is terminally resolved.
+
+No generic status update, mutable attempt row, caller timestamp, or local database flag substitutes for these immutable events.
+
+### 24.3 Deterministic idempotency and uniqueness
+
+The event idempotency key MUST be deterministic and domain-separated over:
+
+`(canonical_payload_version, stream_id, reservation_id, attempt_id, fencing_epoch, event_type, transition_operation_id)`.
+
+For events that supersede or fence another attempt, the canonical payload MUST additionally bind `prior_attempt_id` and `prior_fencing_epoch`. The transition operation ID is created once for the logical transition and is retained across retries.
+
+Normative constraints:
+
+1. `(stream_id, event_idempotency_key)` is unique across the complete witness stream.
+2. `(stream_id, reservation_id, candidate_fencing_epoch)` is unique for FENCE_PREPARED.
+3. At most one unresolved FENCE_PREPARED candidate exists for a reservation/stream.
+4. `(stream_id, reservation_id, attempt_id, fencing_epoch, event_type)` has at most one canonical event, except where a separately versioned event explicitly defines a monotonically increasing lease generation.
+5. Same key plus byte-identical canonical payload returns the original event and original result.
+6. Same key plus any different payload, digest, predecessor head or event type is a security conflict and MUST fail closed.
+7. A timeout or lost response is not permission to mint a new transition operation ID, event key, attempt ID or candidate epoch. The caller MUST perform authenticated readback using the original key and exact payload.
+8. If readback is unavailable or cannot prove whether the event committed, the state remains unresolved and FAILED_CLOSED. No speculative retry with a new key is allowed.
+9. The witness MUST enforce uniqueness and transition legality atomically at its authoritative append boundary; client-side checks are insufficient.
+
+### 24.4 Legal attempt/fencing state machine
+
+The only legal state progression is:
+
+```text
+ABSENT
+  -> ACTIVE(attempt A, epoch E)
+  -> LEASE_RENEWED*(A, E)
+  -> EXPIRED(A, E)
+  -> PENDING_FENCE(prior A/E, candidate B/E+1)
+  -> FENCE_INSTALLED(B/E+1, authenticated writer receipt)
+  -> ACTIVE(B, E+1)
+```
+
+A valid FENCE_ABORTED may resolve PENDING_FENCE only under §24.2(8); it does not itself restore ACTIVE authority to the prior attempt. FENCE_BLOCKED is terminal for automated progress and leaves the reservation unresolved. A later attempt after a safe abort requires a new acquisition transition and must not reuse the aborted candidate epoch.
+
+Additional invariants:
+
+- Epochs are strictly increasing within the one enrolled stream and writer identity domain; no epoch reuse or wraparound is permitted.
+- An attempt has exactly one epoch. A candidate attempt cannot be ACTIVE before its exact fence receipt is durably installed and ATTEMPT_ACTIVATED is durably committed by the witness.
+- The prior attempt is superseded at FENCE_PREPARED and can never be renewed or reactivated.
+- The writer's accepted epoch is authoritative at the append boundary. The witness's logical state alone does not authorize a write.
+- The witness's ACTIVE state alone does not prove the writer is correctly fenced; the exact authenticated FENCE_INSTALLED receipt is a required predecessor.
+- A reservation cannot be released and no later sequence can be reserved until restoration, publication, manifest/anchor verification and Tx2 finalization meet the existing §22.5 release gate.
+- Any illegal transition, duplicate candidate, forked witness head, epoch rollback, missing receipt or identity mismatch produces FAILED_CLOSED.
+
+### 24.5 Mandatory startup reconciliation matrix
+
+Before any append is accepted after restart, the coordinator MUST obtain authenticated, fresh readbacks from both the witness and the qualified journal writer. It MUST compare the exact stream, journal, reservation, attempt, epoch, writer identity, journal head and offset. The following matrix is normative:
+
+| Witness state | Writer state | Required action |
+|---|---|---|
+| PENDING_FENCE for candidate B/E+1; no FENCE_INSTALLED event | Writer still accepts E; authenticated readback proves E+1 was never installed and no candidate write occurred | Re-submit the same fence-install operation for B/E+1 using the same operation ID and payload. Do not create a new epoch. |
+| PENDING_FENCE for candidate B/E+1; no FENCE_INSTALLED event | Writer reports E+1 installed or installation outcome is uncertain | Do not write or issue another epoch. Obtain the writer's durable authenticated fence receipt and append/read back the exact FENCE_INSTALLED event using the original event key. If receipt cannot be obtained or verified, FAILED_CLOSED. |
+| PENDING_FENCE for candidate B/E+1; valid FENCE_INSTALLED event exists | Writer durably accepts E+1 and receipt exactly matches stream/journal/reservation/attempt/epoch/head/offset | Append or read back ATTEMPT_ACTIVATED for that exact candidate using its original deterministic key. Only after authenticated confirmation may B continue, following a fresh journal read/verification. |
+| ACTIVE for candidate B/E+1; valid FENCE_INSTALLED event exists | Writer durably accepts E+1 and exact receipt/head/offset agree | Resume only as B/E+1 after fresh local journal and reservation proof. Existing reservation/sequence is retained. |
+| ACTIVE for B/E+1 | Writer accepts E, accepts an epoch greater than E+1, has missing/rolled-back epoch state, or receipt/head/offset differs | FAILED_CLOSED; no append, no automatic epoch repair, no fallback to E. |
+| PENDING_FENCE for B/E+1 | Writer reports an unrelated epoch, different writer identity, different journal identity, missing durable epoch record, rollback, fork or conflicting head/offset | FAILED_CLOSED; preserve evidence; no new candidate. |
+| No unresolved witness candidate | Writer epoch is ahead of witness state, witness history is missing, or writer cannot authenticate its current high-water mark | FAILED_CLOSED; no automatic witness reconstruction from local journal bytes. |
+| FENCE_ABORTED for candidate B/E+1 | Writer proves old epoch E remains installed and candidate was never installed; witness confirms terminal abort | Candidate B remains permanently unusable. A new attempt requires a fresh acquisition and strictly higher epoch; prior A is not reactivated. |
+
+A row may be followed only when every stated identity and proof predicate is satisfied. Partial matches are mismatches. The coordinator MUST NOT infer “writer old epoch” from a missing response; it requires authenticated writer readback. A writer that cannot provide a durable monotonic epoch proof is unavailable and the service remains FAILED_CLOSED.
+
+### 24.6 Safe abort, blocked state and operator recovery
+
+- FENCE_ABORTED is allowed only on affirmative, authenticated proof from the writer that candidate epoch installation did not occur, the accepted epoch remains exactly the prior epoch, and no candidate-epoch append was accepted. Absence of a FENCE_INSTALLED witness event is not proof.
+- If candidate installation may have occurred, or the writer is unreachable, do not abort. Keep PENDING_FENCE unresolved and FAILED_CLOSED until the exact receipt/state can be recovered or an independently authenticated operator recovery procedure resolves it.
+- FENCE_BLOCKED is append-only and preserves the conflicting evidence. It never releases the one-outstanding-reservation gate.
+- Operator recovery authority, identity, dual-control requirements, evidence preservation, and any manual storage-fencing procedure remain unqualified B-17/B-18 prerequisites. This section grants no operator authority.
+- No local edit, truncation, epoch reset, journal replacement, witness re-enrollment or new stream is permitted as a shortcut around an unresolved fence candidate.
+
+### 24.7 AR-12 closure criteria and remaining status
+
+AR-12 is addressed at the specification-design level only when an adversarial reviewer confirms that the event schema, deterministic idempotency, legal transitions and restart matrix are internally consistent with §§22–23. It is not closed by this text alone. Implementation closure would additionally require separately authorized provider/writer integration and dynamic crash, lost-response, stale-process, epoch rollback, concurrency and failover evidence.
+
+AR-01 remains OPEN / CRITICAL. AR-06 remains OPEN / HIGH. B-17, B-18 and G1 remain BLOCKED. Operating mode remains SHADOW_SIM ONLY. Implementation readiness remains NOT READY. No source implementation, tests/code changes, schema migration, provider integration, deployment, Phase B, Phase 2.3, DEMO, live execution, broker/MT5/XM connectivity, VPS/SSH/Wine/systemd changes, or changes to PR #1 / PR #3 are authorized.
