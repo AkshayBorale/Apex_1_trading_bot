@@ -65,8 +65,8 @@ A separate follow-up hardens the clock writer boundary without changing the exis
 
 - A `HistoricalReplay` now constructs its `ReplayClock` with an immutable owner reference.
 - Public `ReplayClock.set()`, direct `_now` assignment, and deletion are rejected for an owned clock.
-- `HistoricalReplay._set_clock_time()` is the single supported writer and checks owner identity, UTC validity, monotonicity, and the immutable end horizon before updating the clock and `replay_time` together.
+- `HistoricalReplay._set_clock_time()` is the single supported writer and checks owner identity, terminal/paused/stopped state, UTC validity, clock-to-`replay_time` consistency, monotonicity, and the immutable end horizon before updating both values together. `replay_time` is read-only after construction.
 - Standalone `ReplayClock` instances retain their public monotonic `set()` behavior for non-owned uses such as the pipeline builder.
-- Regression coverage verifies direct-write rejection, owner-mediated advancement, and standalone compatibility.
+- Regression coverage verifies direct-write rejection, owner-mediated advancement, terminal-state refusal, read-only `replay_time`, and standalone compatibility.
 
 This follow-up is submitted separately for exact-head CI and independent review. It does not claim acceptance until those gates pass. It does not change host time, Chrony/NTS configuration, broker connectivity, MT5/XM, VPS services, or live execution.
