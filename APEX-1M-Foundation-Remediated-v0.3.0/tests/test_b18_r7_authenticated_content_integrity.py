@@ -75,6 +75,15 @@ def isolated_identity(monkeypatch, tmp_path):
     return tmp_path
 
 
+def test_identity_integrity_lock_is_reentrant_and_private(isolated_identity):
+    with di.identity_integrity_lock():
+        with di.identity_integrity_lock():
+            pass
+    lock_path = di._CONFIG_DIR / "identity_integrity.lock"
+    assert lock_path.is_file()
+    assert lock_path.stat().st_mode & 0o777 == 0o600
+
+
 # ── Helpers ──
 
 
