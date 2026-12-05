@@ -63,7 +63,7 @@ This specification tightens ambiguous edges under approved D1–D5. It does not 
 - **I-05 Append-order sequence:** complete valid journal frames consume a contiguous global append sequence, even if acknowledgement is lost.
 - **I-06 Per-DB order:** later same-database transitions cannot overtake unresolved earlier transitions.
 - **I-07 Manifest subordination:** manifest is a signed projection/checkpoint of verified journal state, never a source of new authority.
-- **I-08 No silent repair:** ambiguity fails closed; only a proven incomplete final frame receives the narrow tail treatment in §10.
+- **I-08 No silent repair:** every incomplete or ambiguous journal tail fails closed; no automatic truncation or sequence reuse is permitted.
 - **I-09 Startup gate:** no normal request is accepted before successful recovery.
 - **I-10 Lock order:** locks are acquired strictly ascending and released in reverse.
 - **I-11 Rank-6 limitation:** rank 6 serializes recovery instances; it does not exclude mutations unless every mutation path participates.
@@ -120,9 +120,10 @@ Rules:
 2. Operation ID and nonce bind to exactly one issued authorization and database scope.
 3. Receipt binds identity, role, operation, transaction and predecessor/successor.
 4. Signature covers every immutable field, including key ID and schema version.
-5. Mutable consumption/finalization state must not be silently included in an immutable signature. It requires a separately authenticated lifecycle record or an explicitly versioned signed state transition. This is an open schema detail.
+5. Mutable lifecycle state is never trusted as an unauthenticated column. Tx2 inserts one separately authenticated, append-only terminal lifecycle record as defined in §5.5; the immutable Tx1 receipt signature is not rewritten.
 6. Journal sequence is not allocated in Tx1.
-7. Receipt rows are excluded from protected business-state hash to avoid self-reference; they are independently authenticated.
+7. Tx1 also inserts the durable authorization-consumption row defined in §5.6 in the same SQLite transaction as the business mutation and receipt.
+8. Receipt rows are excluded. from protected business-state hash to avoid self-reference; they are independently authenticated.
 
 ### 5.2 Journal entry
 
@@ -141,6 +142,31 @@ Manifest is a signed projection of verified journal state. It cannot create a re
 ### 5.4 Protected-state hash
 
 Hash only the defined protected business-state tables in deterministic schema/table/row/column order. Freeze table allowlist, canonical type encoding, NULL representation, numeric rules, UTF-8 validation, schema binding and hash version. Receipts, journal, manifest and SQLite sidecars are excluded from business-state hash but independently authenticated. Schema/serialization changes require a versioned continuity procedure.
+
+### 5.5 Authenticated Tx2 lifecycle record
+
+Tx2 inserts exactly one immutable terminal lifecycle record. Logical fields: unique lifecycle record ID; receipt ID; operation ID and nonce; database identity and role; fixed terminal state `FINALIZED`; hash of the exact immutable Tx1 receipt; journal sequence and entry hash; manifest generation and hash; key ID and signature over every preceding immutable field.
+
+Rules:
+1. Tx2 inserts this record and commits it atomically. CONSUMED and FINALIZED are one durable terminal transition, not separate mutable flags.
+2. Unique constraints require exactly one terminal record per receipt and operation.
+3. The record is append-only; no update/delete. Terminal state is derived from the verified record, not a mutable receipt column.
+4. A retry verifies the receipt, journal entry and manifest binding. Exactly one valid terminal record means return cached result; no record means Tx2 may be retried; duplicates, malformed records or mismatches fail closed.
+5. A crash during Tx2 COMMIT is resolved by a fresh trusted read. If exactly one valid terminal record exists, Tx2 committed. If none exists and DB integrity/identity are fully verified, retry Tx2 only. If the read or commit outcome is uncertain, remain FAILED_CLOSED.
+6. Lifecycle signing key and trust remain subject to B-17/key-custody review. This schema does not claim production authenticity.
+
+### 5.6 Durable authorization-consumption record
+
+Tx1 inserts one immutable authorization-consumption record in the same SQLite transaction as the business mutation and receipt. Logical fields: issuer ID, authorization ID, nonce, operation ID, database identity/role, authorization-scope hash, expiry, receipt ID, Tx1 transaction identity, key ID and signature. Unique key: (issuer ID, nonce, database identity); operation ID and authorization ID are also unique within their defined issuer/database scope.
+
+Rules:
+1. Rank-1 nonce lock is a concurrency guard, not durable evidence.
+2. ACCEPTED is an in-memory admission state only. It does not consume the nonce and is not represented as durable state.
+3. Durable nonce consumption occurs only when Tx1 commits the business mutation, receipt and authorization-consumption record together.
+4. A retry with the same operation ID resolves to the existing receipt/result and never re-executes the mutation. A different operation using the same issuer/nonce/database identity is rejected.
+5. Tx1 rollback leaves no durable consumption record; retry is allowed only after trusted evidence proves the transaction did not commit.
+6. If Tx1 commit outcome or DB read is uncertain, do not release/reuse the nonce for a new operation. Fail closed.
+7. Cross-database nonce reuse is scoped according to the issuer's explicit database scope. If authorization is globally single-use across databases, a separately durable global issuer ledger is required; per-DB uniqueness does not provide global uniqueness.
 
 ## 6. State machines
 
@@ -163,31 +189,31 @@ READY -> STOPPING -> STOPPED
 ### 6.2 Operation lifecycle
 
 ```text
-ISSUED -> ACCEPTED -> EXECUTING -> COMMITTED -> VERIFIED
-       -> JOURNALED -> MANIFEST_PUBLISHED -> CONSUMED -> FINALIZED
+ISSUED -> ACCEPTED (volatile admission only)
+       -> EXECUTING -> COMMITTED -> VERIFIED
+       -> JOURNALED -> MANIFEST_PUBLISHED -> FINALIZED
 ```
 
 | State | Durable evidence | Mutation allowed? | Restart action |
 |---|---|---:|---|
-| ISSUED | Valid authorization | No | Validate and accept if still valid |
-| ACCEPTED | Authenticated request/nonce reservation | No | Revalidate durable authorization |
-| EXECUTING | Tx1 uncommitted | Only this Tx1 | Rollback; retry only if non-commit proven |
-| COMMITTED | Tx1 mutation + receipt committed | No | Verify/publish; never re-execute |
+| ISSUED | Valid authorization | No | Validate and admit if still valid |
+| ACCEPTED | None; volatile only under rank-1 lock | No | Discard volatile state; resolve durable receipt/consumption before any retry |
+| EXECUTING | Tx1 uncommitted | Only this Tx1 | Rollback; retry only if non-commit is proven |
+| COMMITTED | Tx1 mutation + receipt + authorization-consumption record committed atomically | No | Verify/publish; never re-execute |
 | VERIFIED | Fresh recomputed hash equals receipt | No | Continue journal reconciliation |
 | JOURNALED | Exactly one valid journal entry | No | Reuse entry |
-| MANIFEST_PUBLISHED | Manifest publishes verified journal tail | No | Verify/republish idempotently |
-| CONSUMED | Tx2 lifecycle state committed | No | Verify terminal lifecycle |
-| FINALIZED | Durable terminal operation record | No | Return cached terminal result |
+| MANIFEST_PUBLISHED | Manifest publishes verified journal tail | No | Verify exact generation/hash |
+| FINALIZED | Exactly one authenticated Tx2 terminal lifecycle record | No | Return cached terminal result |
 
-Absence of a receipt is not proof of rollback if DB identity, open/read, integrity or rollback validation failed. Uncertain commit outcome fails closed.
+There is no durable ACCEPTED state. Nonce consumption is part of Tx1. Absence of a receipt/consumption record is not proof of rollback if DB identity, open/read, integrity or rollback validation failed. Uncertain commit outcome fails closed.
 
 ### 6.3 Two transaction boundaries
 
-**Tx1:** business mutation + receipt in one SQLite transaction. Commit is the business mutation commit point; rank 3 releases at commit.
+**Tx1:** business mutation + immutable transition receipt + durable authorization-consumption record in one SQLite transaction. Commit is the business mutation and nonce-consumption commit point; rank 3 releases at commit.
 
-**External publication:** fresh read verifies successor; journal append/fsync; manifest atomic replace and directory fsync. These are not atomic with Tx1.
+**External publication:** fresh read verifies successor; journal append/fsync; manifest publication and anti-rollback-anchor transition. These are not atomic with Tx1.
 
-**Tx2:** after rank 4 and rank 5 are released, reacquire rank 3 to mark consumption/finalization. Tx2 never re-executes the business mutation.
+**Tx2:** after journal and manifest publication have been verified and ranks 4/5 are released, reacquire rank 3 and insert the authenticated terminal lifecycle record from §5.5. Tx2 never re-executes the business mutation. CONSUMED and FINALIZED become true atomically at Tx2 commit.
 
 ## 7. Lock hierarchy and lifecycle
 
@@ -259,8 +285,8 @@ Any lock timeout fails closed. Release acquired locks in reverse. Do not partial
 7. Revalidate predecessor and authorization-relevant state inside Tx1.
 8. Execute exactly the authorized mutation.
 9. Compute successor protected-state hash and sequence = predecessor + 1.
-10. Construct/sign immutable receipt.
-11. Insert receipt in Tx1 with unique receipt/operation/nonce constraints.
+10. Construct/sign immutable receipt and authorization-consumption record.
+11. Insert both in Tx1 with unique receipt/operation/nonce constraints.
 12. Commit Tx1; release rank 3.
 13. Fresh-read verify receipt, authorization and recomputed successor hash.
 14. Acquire rank 4; complete journal verification and D1 dedup:
@@ -269,7 +295,7 @@ Any lock timeout fails closed. Release acquired locks in reverse. Do not partial
     - duplicate/mismatch/incomplete scan/non-tail corruption: fail closed.
 15. For a new entry, write complete frame, fsync, reread and verify; release rank 4.
 16. Acquire rank 5; derive manifest from verified journal, write temp, fsync temp, atomic rename, fsync directory, reopen/verify; release rank 5.
-17. Reacquire rank 3 only after ranks 4/5 released; Tx2 marks consumed/finalized; commit/release rank 3.
+17. Reacquire rank 3 only after ranks 4/5 are released; insert the authenticated terminal lifecycle record bound to the verified journal entry and manifest; commit/release rank 3.
 18. Release ranks 2 then 1.
 19. Acknowledge operation/receipt IDs, successor hash/sequence and journal sequence.
 
@@ -281,12 +307,12 @@ After Tx1 commit, every restart must complete publication or fail closed. It mus
 
 Before dedup lookup establish trusted genesis/checkpoint; complete framing/canonical decoding; valid signatures/key status; contiguous global sequence; correct previous hash; no duplicate sequence or receipt ID; no missing/altered middle frame; and valid per-DB predecessor/successor continuity.
 
-A scan that cannot establish complete retained history across archives/checkpoints is incomplete and cannot authorize append.
+A scan that cannot establish complete retained history across archives/checkpoints is incomplete and cannot authorize append. An incomplete tail is also incomplete history and fails closed under §10.3.
 
 ### 9.2 Dedup algorithm
 
 For committed receipt R:
-1. Verify R signature, authorization binding, DB identity/role, transaction identity and current protected-state relationship.
+1. Verify R signature, the Tx1 authorization-consumption record, DB identity/role, transaction identity and current protected-state relationship.
 2. Scan complete verified journal for `receipt_id == R.receipt_id`.
 3. Exactly one entry: verify every receipt-bound field, sequence/hash-chain position and per-DB transition; reuse sequence, do not append.
 4. Zero entries: ensure no later same-DB entry makes R unreconcilable; allocate next global sequence under rank 4; append.
@@ -310,19 +336,23 @@ Self-delimiting frame: fixed-format length prefix, canonical serialized payload,
 - Complete valid authenticated frame consumes sequence even if acknowledgement is lost.
 - Gaps, duplicates, forks or reuse of a sequence present in a complete valid frame fail closed.
 
-### 10.3 Torn final frame classification
+### 10.3 Incomplete or ambiguous final frame — fail closed
 
-**A — Complete valid frame:** framing, checksum, canonical decode, signature, sequence and previous hash all pass. It consumes sequence; dedup by receipt ID.
+An incomplete final frame is not automatically truncatable. Current bytes alone cannot prove that the frame was never previously complete and durable: a complete frame may have been fsynced and subsequently lost/truncated before the manifest advanced. The manifest may legitimately lag the journal during publication, so it is not an independent witness of the latest durable append.
 
-**B — Incomplete final frame:** file ends before declared frame is complete and all preceding bytes form a complete valid chain. Truncate only the incomplete final bytes to the exact prior verified boundary, fsync journal, then reconcile receipt. If valid committed receipt exists, append a complete new frame using next sequence after last complete frame. If no committed receipt exists, do not recreate it. The incomplete frame did not consume a sequence because no complete valid frame existed.
+Therefore:
+- Any incomplete final frame, partial prefix, incomplete payload or ambiguous tail causes FAILED_CLOSED.
+- Do not truncate, rewrite, skip or reuse a sequence automatically.
+- Preserve journal bytes, active manifest, temporary files, DB receipts, authorization-consumption records, file metadata and hashes for operator review.
+- Do not append any new journal frame or proceed to Tx2 while the tail is unresolved.
+- Recovery requires a separate authenticated operator procedure and independently trustworthy evidence sufficient to establish the last consumed sequence. If such evidence is unavailable, the journal remains unavailable; do not manufacture a new baseline.
+- Complete-length invalid frames and non-tail corruption also fail closed.
 
-**C — Complete-length invalid frame:** all declared bytes exist but checksum, signature, canonical encoding, sequence or previous hash fails. Do not automatically truncate; fail closed.
-
-**D — Non-tail corruption:** any invalid/missing/reordered middle frame fails closed; never silently repair.
+This deliberately sacrifices automatic availability to preserve D2 sequence non-reuse. A future design using an independent append high-water witness would require its own trust, atomicity and crash-boundary specification and a new adversarial review; it is not assumed here.
 
 ### 10.4 Durability boundary
 
-Append is durably published only after complete write, successful journal fsync, and reread/verification of the complete frame/signature/sequence/chain position. Crash after fsync but before acknowledgement: recover the complete entry and dedup; never append duplicate. Filesystem guarantees require target qualification.
+A journal append is eligible for acknowledgement only after complete write, successful journal fsync, reread and verification of the complete frame/signature/sequence/chain position. A crash after fsync but before acknowledgement is recovered by scanning and reusing the complete valid entry. If the tail is incomplete or ambiguous, fail closed under §10.3; do not infer that the last sequence was unused.
 
 ### 10.5 Global vs per-DB order
 
@@ -352,27 +382,31 @@ Verified journal is append history. Manifest is an authenticated projection/chec
 | Missing manifest or journal | Do not initialize trusted replacement from current DB alone; require authenticated genesis/checkpoint or explicit recovery authority |
 | Temp manifest after crash | Verify active manifest/journal; discard temp only if proven incomplete/unpublished and not sole valid copy; otherwise fail closed |
 
-### 11.3 Publication algorithm
+### 11.3 Manifest and independent-anchor publication protocol
+
+The manifest is published first; the independent monotonic anchor is advanced only after the manifest has been durably replaced and reread/verified. The anchor provider must support an authenticated monotonic compare-and-set operation bound to manifest generation, journal ID, tail sequence and tail hash.
 
 1. Hold rank 5.
-2. Verify active manifest and anti-rollback anchor.
-3. Verify complete journal and tail.
-4. Verify new receipts and per-DB chains.
-5. Derive manifest only from authenticated evidence.
-6. Canonically serialize and sign.
-7. Write unique temp in same directory/filesystem.
-8. fsync temp.
-9. Atomic rename over active manifest.
-10. fsync containing directory.
-11. Reopen/verify active manifest bytes, signature, generation and journal tail.
-12. Update/verify independent monotonic anchor under its separately approved protocol.
-13. Release rank 5.
+2. Read and authenticate the current manifest and independent anchor.
+3. Require exact agreement between active manifest generation/tail and anchor generation/tail before starting. Any pre-existing disagreement fails closed.
+4. Verify complete journal and tail. An incomplete/ambiguous tail fails closed under §10.3.
+5. Verify new receipts and per-DB chains; derive candidate manifest only from authenticated evidence.
+6. Canonically serialize and sign candidate manifest at generation G+1.
+7. Write a unique temp file in the same directory/filesystem; fsync the temp file.
+8. Atomically rename over the active manifest; fsync the containing directory.
+9. Reopen and verify active manifest bytes, signature, generation G+1 and journal tail.
+10. Advance the independent monotonic anchor from exactly (G, old tail) to exactly (G+1, new tail) using provider-enforced compare-and-set; read back and verify exact new value.
+11. Release rank 5 only after both manifest and anchor agree.
 
-Failure means do not mark published or proceed to Tx2. Restart compares active manifest, temp, journal and anchor; never select by mtime.
+**Crash/restart rule:** if the process crashes after step 8/9 but before step 10 completes, the manifest is ahead of the anchor. Startup MUST fail closed. It must not automatically advance the anchor merely because the new manifest is correctly signed; that would erase the distinction between interrupted publication and rollback/substitution. An authenticated operator recovery must inspect preserved evidence and the anchor provider's audit/history, then explicitly authorize completion or rejection. If the anchor is ahead of the manifest, or same generation with different tail/hash, fail closed as rollback/substitution. No automatic rollback of the manifest and no automatic anchor reset are permitted.
 
-### 11.4 Rollback
+If the anchor provider cannot guarantee monotonic compare-and-set and independent readback, this protocol cannot claim rollback resistance and remains not implementation-ready.
 
-A correctly signed old manifest is still stale if anchor records later generation/tail. Reject rollback. Missing/resettable/malformed/inconsistent anchor fails closed. Signature proves content authenticity, not freshness.
+### 11.4 Rollback and publication ambiguity
+
+A correctly signed old manifest is stale if the independent anchor records a later generation/tail. Reject it. A manifest ahead of the anchor is an interrupted or substituted publication and is indistinguishable without external evidence; fail closed. An anchor ahead of the manifest or equal generation with a different journal tail/hash also fails closed. Missing, resettable, malformed or unavailable anchor fails closed.
+
+The normal publication order is manifest durable first, anchor monotonic compare-and-set second. There is intentionally no automatic recovery for the manifest-ahead/anchor-behind window. This avoids treating a valid signature as proof that a newer manifest is the legitimate successor. Availability can be restored only through a separately authenticated operator recovery using evidence independent of the manifest file itself.
 
 ## 12. Startup-only recovery (D5)
 
@@ -383,15 +417,17 @@ A correctly signed old manifest is still stale if anchor records later generatio
 3. Verify singleton ownership/process identity.
 4. Keep listener closed or reject all normal mutations.
 5. Enter RECOVERY_RUNNING.
-6. Verify trust roots, key status, anti-rollback anchor, DB identities/roles, journal genesis/checkpoint and manifest signature.
-7. Recover DBs in canonical identity order.
-8. Reconcile receipts, journal and manifest.
-9. Verify protected-state hashes, per-DB sequences and global tail.
-10. Confirm no pending receipt, duplicate, gap, fork, stale manifest or incomplete marker remains.
-11. Persist required recovery completion record.
-12. Transition READY and only then accept normal requests.
+6. Verify trust roots, key status, anti-rollback anchor, fixed enrolled-database inventory, DB identities/roles, journal genesis/checkpoint and manifest signature.
+7. Acquire required rank-2 locks in canonical identity order.
+8. Reconcile all committed receipts and authorization-consumption records across the complete enrolled-database inventory. Append only when the journal is complete and unambiguous; any incomplete/ambiguous tail fails closed.
+9. Verify every per-DB predecessor/successor chain and the global journal sequence/hash chain.
+10. Publish one manifest projection covering the complete enrolled-database inventory; advance and verify the independent monotonic anchor under §11.3.
+11. Verify every Tx2 terminal lifecycle record. Insert missing terminal records idempotently only after exact receipt, journal entry and manifest/anchor binding have been verified.
+12. Verify all enrolled DBs, receipts, journal, manifest, anchor and terminal lifecycle records. No unresolved receipt or partial state may remain.
+13. Release locks in reverse order; persist/verify startup completion evidence.
+14. Transition READY and only then accept normal requests.
 
-Any failure -> FAILED_CLOSED. Do not accept mutations, create fresh trust roots, reset counters, initialize replacement manifest or silently repair evidence.
+Any failure -> FAILED_CLOSED. Do not accept mutations, create fresh trust roots, reset counters, initialize replacement manifest or silently repair evidence. A partial recovery may have appended valid journal entries, but it must not publish a manifest that implies global readiness. On restart, re-scan and reuse those entries; do not re-execute committed mutations.
 
 ### 12.2 Singleton and rank 6
 
@@ -409,36 +445,33 @@ All rows are expected behavior, not executed tests.
 
 | # | Crash boundary | Evidence/restart action | Re-execute mutation? |
 |---:|---|---|---:|
-| 1 | Before request acceptance | Revalidate authorization; accept fresh request if valid | Yes, if no Tx1 commit |
-| 2 | After nonce reservation, before Tx1 | Prove no committed receipt; release stale in-memory reservation | Only if no receipt and authorization valid |
-| 3 | During Tx1 before commit | SQLite rollback; verify no committed receipt | Yes, if rollback proven |
-| 4 | After mutation SQL, before receipt | Tx1 rollback | Yes, if rollback proven |
-| 5 | After receipt insert, before commit | Tx1 rollback | Yes, if rollback proven |
-| 6 | During Tx1 COMMIT | Fresh DB read; verify receipt/signature/successor; ambiguity fails closed | Only if non-commit proven |
+| 1 | Before request acceptance | Revalidate authorization; accept fresh request if valid | Yes, if no Tx1 commit is proven |
+| 2 | After volatile ACCEPTED, before Tx1 | Discard in-memory admission; verify DB integrity and absence of committed receipt/consumption record | Only if non-commit proven |
+| 3 | During Tx1 before commit | SQLite rollback; verify no committed receipt/consumption record | Yes, if rollback proven |
+| 4 | After mutation SQL, before receipt/consumption insert | Tx1 rollback | Yes, if rollback proven |
+| 5 | After receipt/consumption insert, before commit | Tx1 rollback | Yes, if rollback proven |
+| 6 | During Tx1 COMMIT | Fresh trusted DB read; verify receipt, consumption record and successor; ambiguity fails closed | Only if non-commit proven |
 | 7 | After Tx1 commit, before verification | Verify committed receipt and recompute hash | No |
 | 8 | During verification | Repeat read-only verification | No |
-| 9 | After verification, before journal | Dedup; append only if absent and chain permits | No |
+| 9 | After verification, before journal | Dedup; append only if journal complete and chain permits | No |
 | 10 | After rank 4 acquired, before sequence allocation | Rescan verified tail and dedup | No |
-| 11 | After in-memory sequence allocation, before write | Recompute tail; allocate under lock again | No |
-| 12 | During prefix write | Classify incomplete tail per §10.3 | No |
-| 13 | During payload/checksum/signature write | Complete valid frame consumes seq; incomplete tail narrowly truncated; invalid complete-length fails closed | No |
-| 14 | After full write, before fsync | Inspect; complete valid frame consumed, incomplete tail per §10.3 | No |
-| 15 | After fsync, before ack | Verify and reuse entry; no duplicate append | No |
-| 16 | After journal, before manifest | Rebuild manifest from verified journal | No |
-| 17 | During temp manifest write | Verify active manifest/journal; discard incomplete temp only if safe | No |
-| 18 | After temp fsync, before rename | Verify candidate and publish deterministically from journal | No |
-| 19 | During rename | Verify active path against journal/anchor; republish if old; accept if new and valid | No |
-| 20 | After rename, before dir fsync | Verify; if durability uncertain, fail closed or republish from journal | No |
-| 21 | After dir fsync, before reread | Reopen/verify manifest | No |
-| 22 | After publication, before Tx2 | Execute Tx2 only | No |
-| 23 | During Tx2 before commit | Roll back Tx2; verify unconsumed; retry Tx2 | No |
-| 24 | During Tx2 commit | Fresh read; consumed -> finalize idempotently; unconsumed -> retry Tx2; mismatch fails | No |
-| 25 | After Tx2 commit, before ack | Return cached terminal result | No |
-| 26 | During startup recovery | Re-run deterministic reconciliation | No for committed receipt |
-| 27 | After checks, before READY | Repeat final invariant check; only then READY | No |
-| 28 | After READY, before first request | Accept normal authorized requests | Normal request only |
+| 11 | After in-memory sequence allocation, before write | Allocation was not durable; rescan under rank 4; append only if no ambiguous tail | No |
+| 12 | During prefix/payload/checksum/signature write | Any incomplete/ambiguous tail -> FAILED_CLOSED; preserve bytes; no truncation/reuse | No |
+| 13 | Complete valid frame written and fsynced, before acknowledgement | Verify and reuse exact entry; no duplicate append | No |
+| 14 | Complete valid frame exists but manifest not yet published | Rebuild candidate only after full journal/receipt/DB-chain verification | No |
+| 15 | After manifest durable, before anchor update | Manifest ahead of anchor -> FAILED_CLOSED; authenticated operator recovery only | No |
+| 16 | Anchor update outcome ambiguous | Read independent anchor; exact new value means completed; exact old value or any mismatch -> FAILED_CLOSED/operator recovery | No |
+| 17 | After manifest and anchor agree, before Tx2 | Verify publication binding; execute Tx2 only | No |
+| 18 | During Tx2 before commit | Roll back Tx2; verify no terminal record; retry Tx2 only | No |
+| 19 | During Tx2 commit | Fresh trusted read; exactly one valid terminal record means committed; none means retry only if DB integrity is certain; ambiguity fails closed | No |
+| 20 | After Tx2 commit, before ack | Return cached terminal result | No |
+| 21 | During multi-DB startup recovery after one DB's journal append | Keep service FAILED_CLOSED; preserve append; next startup rescans and reuses it | No |
+| 22 | During multi-DB startup recovery before global manifest | No partial-ready manifest; resume from verified journal on next startup | No |
+| 23 | During terminal Tx2 finalization across DB inventory | Keep service FAILED_CLOSED; verify/retry missing terminal records without repeating mutations | No |
+| 24 | After checks, before READY | Repeat final inventory-wide invariant check; only then READY | No |
+| 25 | After READY, before first request | Accept normal authorized requests | Normal request only |
 
-**Critical:** “No receipt found” alone is not proof of rollback if DB open/read, identity, integrity or rollback validation failed. Re-execution is permitted only when trustworthy evidence proves Tx1 did not commit.
+**Critical:** “No receipt found” alone is not proof of rollback if DB open/read, identity, integrity or rollback validation failed. Re-execution is permitted only when trustworthy evidence proves Tx1 did not commit. An incomplete journal tail is never automatically truncated or reused.
 
 ## 14. Concurrency/interleaving matrix
 
@@ -449,8 +482,10 @@ All rows are expected behavior, not executed tests.
 | A acquires rank 2 before B | B waits; after A, B re-reads predecessor and must match A successor |
 | A commits Tx1; B arrives before publication | A retains rank 2 through publication/Tx2; B cannot commit successor first |
 | A crashes after Tx1 | Locks release; startup recovery publishes A before READY; B admitted afterward |
-| Same nonce used by A and B | Unique nonce/lock allows one; other rejected |
-| A retries after lost ack | Return cached result; no second Tx1 |
+| Same issuer/nonce used by A and B for same DB | Rank-1 lock serializes admission; Tx1 unique consumption record allows one committed operation; different operation is rejected |
+| A retries after lost ack | Resolve existing receipt/consumption record; return cached result; no second Tx1 |
+| Tx1 rolls back with trusted proof | Nonce remains unconsumed; same authorized operation may retry |
+| Tx1 outcome uncertain | Nonce is not reusable; fail closed |
 | Stale predecessor | Reject before mutation |
 | State changes between pre-check and Tx1 | Revalidate inside Tx1; abort if changed |
 
@@ -462,17 +497,19 @@ All rows are expected behavior, not executed tests.
 | A and B contend for rank 4 | Global lock serializes append; sequence follows actual append order |
 | B appends before A despite A earlier Tx1 | Permitted globally; per-DB order still mandatory |
 | A holds rank 4 while B waits | B rescans verified tail after lock acquired |
-| One DB has unresolved receipt | Default: whole service remains FAILED_CLOSED; no READY until all required DBs reconcile |
-| Multi-DB recovery | Acquire rank-2 locks in canonical identity order |
+| One enrolled DB has unresolved receipt | Whole service remains FAILED_CLOSED; no READY |
+| Recovery appends valid entries for only a subset before another DB fails | Journal progress may persist; no global manifest/READY publication; next startup reuses verified entries |
+| Global manifest publication | Only after all enrolled DBs reconcile; manifest contains full fixed inventory |
+| Multi-DB recovery | Acquire rank-2 locks in canonical identity order; release in reverse |
 
 ### 14.3 Replay/duplicate cases
 
-Duplicate receipt ID, same ID/different payload, same operation/different receipt, nonce reused for another operation, journal entry without receipt, mismatched identity/role/predecessor/successor/operation/nonce, or replayed complete frame all fail closed. A finalized retry returns cached result or terminal rejection; it never executes mutation again.
+Duplicate receipt ID, same ID/different payload, same operation/different receipt, issuer/nonce reused for another operation within the same DB scope, journal entry without receipt, mismatched identity/role/predecessor/successor/operation/nonce, duplicate authorization-consumption record or duplicate terminal lifecycle record all fail closed. A finalized retry returns cached result or terminal rejection; it never executes mutation again.
 
 ## 15. Failure and operator recovery
 
 ### 15.1 Automatic fail-closed conditions
-Invalid/unknown/revoked key; invalid signature; malformed record; identity/role mismatch; missing/invalid anti-rollback anchor; journal gap/duplicate/fork/chain break; duplicate receipt ID; receipt/journal mismatch; manifest ahead; per-DB gap/fork; successor hash mismatch; DB advanced beyond pending receipt without unique chain; uncertain Tx1/Tx2 outcome; lock/singleton/gate failure; filesystem durability failure; or any unclassified state.
+Invalid/unknown/revoked key; invalid signature; malformed record; identity/role mismatch; missing/invalid anti-rollback anchor; journal gap/duplicate/fork/chain break; any incomplete/ambiguous journal tail; duplicate receipt ID; receipt/journal mismatch; manifest/anchor disagreement; per-DB gap/fork; successor hash mismatch; DB advanced beyond pending receipt without unique chain; duplicate/missing/conflicting nonce-consumption or terminal lifecycle evidence; uncertain Tx1/Tx2 outcome; lock/singleton/gate failure; filesystem durability failure; incomplete enrolled-DB inventory; or any unclassified state.
 
 ### 15.2 Operator recovery
 Must be a separate authenticated procedure. Preserve originals, hashes and metadata; identify trust anchor; determine last verified journal/manifest/DB state; document proposed repair. Never reset counters, regenerate keys, bless current DB as a new baseline, delete conflicting evidence or rewrite journal merely to make startup pass. No repair command or authority is implemented/authorized here.
@@ -485,7 +522,9 @@ All mandatory; evidence must identify exact reviewed commit.
 - [ ] Unique constraints for receipt ID and operation/nonce idempotency.
 - [ ] Full immutable receipt authentication and canonical encoding.
 - [ ] Mutation and receipt share Tx1.
-- [ ] Tx2 is distinct and cannot execute business mutation.
+- [ ] Tx2 is distinct, inserts exactly one authenticated terminal lifecycle record and cannot execute business mutation.
+- [ ] Tx1 commits authorization-consumption record atomically with mutation and receipt.
+- [ ] ACCEPTED is volatile only; durable nonce consumption is tied to Tx1.
 - [ ] Journal parser rejects malformed, oversized and non-canonical frames.
 - [ ] Sequence allocation only under rank 4 after verified-tail scan.
 - [ ] Receipt-ID dedup enforced.
@@ -497,7 +536,7 @@ All mandatory; evidence must identify exact reviewed commit.
 - [ ] No broker/MT5/XM/live-order capability introduced.
 
 ### 16.2 Crash injection
-Inject process termination and storage failure at every §13 boundary, including every SQLite statement/commit, journal write segment/fsync, manifest temp write/file fsync/rename/directory fsync, Tx2 commit and READY transition. Prove:
+Inject process termination and storage failure at every §13 boundary, including every SQLite statement/commit, journal write segment/fsync, manifest temp write/file fsync/rename/directory fsync, independent-anchor compare-and-set/readback, Tx2 commit and READY transition. Include deliberate post-fsync journal-tail truncation/rollback before manifest publication. Prove:
 - restart matches matrix;
 - committed mutation never re-executes;
 - no duplicate receipt entry;
@@ -515,7 +554,7 @@ Inject process termination and storage failure at every §13 boundary, including
 - Request-gate tests prove no mutation before recovery success.
 
 ### 16.4 Corruption/adversarial
-Test partial prefix/payload/checksum; complete-length bad checksum; invalid signature/unknown/revoked key; middle-frame deletion/alteration/reorder/duplication; sequence gap/duplicate/fork; manifest ahead/behind/same-seq-different-hash; missing manifest/journal; reset anchor; duplicate receipt; receipt/journal mismatch; stale/forked DB chain; path alias/symlink/identity substitution; malformed high-water/rollback; lock timeout/stale PID/singleton contention; fsync/rename failure.
+Test partial prefix/payload/checksum and verify automatic fail-closed/no truncation; post-fsync tail truncation before manifest publication; complete-length bad checksum; invalid signature/unknown/revoked key; middle-frame deletion/alteration/reorder/duplication; sequence gap/duplicate/fork; manifest ahead/behind/same-seq-different-hash; every manifest/anchor crash permutation; missing manifest/journal; reset anchor; duplicate receipt; receipt/journal mismatch; duplicate nonce-consumption and terminal lifecycle records; Tx2 commit ambiguity; stale/forked DB chain; partial multi-DB recovery and restart; path alias/symlink/identity substitution; malformed high-water/rollback; lock timeout/stale PID/singleton contention; fsync/rename failure.
 
 ### 16.5 Evidence/report
 Exact commit, environment, commands, counts/failures; actual crash injection not hypothetical matrix; controlled concurrency plus repeated stress; static audit of every lock path; trace each original B-18 finding to tests/evidence; independent clean-checkout reproduction. No finding closes by documentation alone.
@@ -532,13 +571,13 @@ Reviewer must challenge:
 7. Exact receipt/journal binding including key/schema IDs.
 8. Complete-length invalid tail always fails closed.
 9. Target filesystem append/fsync/rename/directory-fsync guarantees.
-10. Sequence reuse after proven incomplete tail is safe.
+10. Incomplete/ambiguous journal tail always fails closed; no automatic truncation or sequence reuse.
 11. No append acknowledged before reread/verification.
 12. Manifest derived only from verified journal and DB chain.
-13. Stale signed manifest detected by independent monotonic anchor.
+13. Every manifest/anchor crash boundary fails closed unless exact monotonic compare-and-set completion is proven.
 14. Pending receipt reconciled after DB advanced without guessing.
-15. Multi-DB partial progress and READY semantics unambiguous.
-16. Tx2 idempotent and independent of business mutation.
+15. Fixed enrolled-DB inventory, partial recovery, manifest publication and global READY semantics are unambiguous.
+16. Tx2 terminal lifecycle record is authenticated, unique and idempotent; nonce consumption is atomic with Tx1.
 17. Fail-closed paths preserve evidence and never reset sequence/nonce.
 18. SQLite/filesystem assumptions verified.
 19. Strict SHADOW_SIM with no broker/live execution.
@@ -554,30 +593,31 @@ Reviewer must challenge:
 | D4 manifest reconciliation | §§5, 11, 13, 15, 16 | Manifest never outruns verified journal; conflicts fail closed |
 | D5 startup-only recovery | §§6, 7, 12, 13, 16 | Singleton + closed request gate before recovery; READY only after proof |
 
-## 19. Open specification questions before implementation
+## 19. Remaining specification questions before implementation
 
-These do not reverse approved D1–D5; they require resolution and independent review:
-1. **Receipt lifecycle authentication:** how mutable consumed/finalized state is authenticated without invalidating immutable Tx1 receipt signature.
-2. **Journal event model:** approve append-only post-verification/commit-confirmation event representation; no in-place journal rewrite.
-3. **Archive/checkpoint semantics:** full-journal dedup and sequence continuity across rotation/checkpoints.
-4. **Manifest multi-DB projection:** whether READY requires all enrolled DBs; this draft defaults to whole-service fail-closed.
-5. **Anti-rollback anchor:** identify independent provider, enrollment, monotonic update and recovery. If absent, rollback-sensitive startup fails closed.
-6. **Tx1 ambiguity:** exact SQLite evidence for ambiguous commit and trustworthy proof of receipt absence before retry.
-7. **Filesystem qualification:** supported platform/filesystem and durability validation.
-8. **Lock implementation:** ownership, process-death behavior, FD lifetime, path identity and multiprocess semantics.
-9. **Service gate:** listener ordering and prevention of alternate request-path bypass.
-10. **Retention/key rotation:** archive retention, key retirement/revocation and old-key verification.
+The five adversarial-review findings AR-01 through AR-05 are addressed at the protocol-design level in this revision using conservative fail-closed choices. They are not closed security findings and have not been validated by implementation or tests. The following remain prerequisites to any implementation-ready approval:
 
-No implementation may begin while these remain unresolved unless the owner explicitly approves a final implementation-ready specification. This document does not grant that authorization.
+1. **Independent trust and key custody:** identify/approve actual receipt, journal, manifest and lifecycle signing identities, enrollment/rotation/revocation, and an independent monotonic-anchor provider. B-17 remains unresolved.
+2. **Operator recovery authority:** define independent operator identity, approval workflow, evidence retention and audit trail for an incomplete journal tail or manifest/anchor disagreement. No automatic recovery is permitted for these conditions.
+3. **Journal archive/checkpoint semantics:** define complete-history verification, retention, checkpoint signatures and dedup across rotation; absence of retained history must fail closed.
+4. **Filesystem qualification:** specify supported platform/filesystem and prove append/fsync/rename/directory-fsync durability, including controller-cache behavior.
+5. **SQLite commit ambiguity:** define exact trusted evidence for Tx1/Tx2 commit outcome and prove that a failed/unavailable read cannot be interpreted as non-commit.
+6. **Schema and canonical encoding:** freeze SQL constraints, record serialization, signature input, hash versioning and migration compatibility.
+7. **Lock and singleton implementation:** prove OS primitive, FD lifetime, process-death behavior, canonical identity binding and that no alternate request path bypasses startup gating.
+8. **Authorization scope:** confirm whether nonce uniqueness is per issuer/database scope or globally single-use. Global single-use requires a separate durable issuer ledger.
+9. **Key retirement and historical verification:** define how old signatures remain verifiable after routine key retirement while compromised/revoked keys remain rejected.
+10. **Independent dynamic evidence:** implement only after separate authorization, then run crash injection, corruption, concurrency and clean-checkout reproduction against exact commit.
+
+No implementation may begin while these prerequisites remain unresolved unless the owner explicitly approves a final implementation-ready specification. This document does not grant implementation authorization.
 
 ## 20. Verdict and next gate
 
 **Architecture direction:** aligned with owner-approved D1–D5.  
-**Protocol completeness:** materially specified, but not accepted; §19 and independent review remain.  
+**Protocol completeness:** revised to resolve AR-01–AR-05 conservatively at the design level; independent review and §19 prerequisites remain.  
 **Implementation readiness:** NOT READY.  
 **B-18:** BLOCKED; no finding closed.  
 **G1:** BLOCKED.  
 **Operating restriction:** SHADOW_SIM ONLY.  
 **Not authorized:** implementation, tests/code, schema migration, Phase B, Phase 2.3, DEMO, live execution, broker/MT5/XM connectivity, VPS/SSH/Wine/systemd changes.
 
-**Next gate:** independent adversarial review of this specification, resolution of §19, and explicit owner approval of a final implementation-ready specification. A separate implementation authorization is required afterward.
+**Next gate:** independent adversarial review of this revised specification, resolution of §19, and explicit owner approval of a final implementation-ready specification. A separate implementation authorization is required afterward.
