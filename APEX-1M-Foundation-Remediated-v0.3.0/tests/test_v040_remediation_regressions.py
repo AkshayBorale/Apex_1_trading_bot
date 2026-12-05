@@ -177,19 +177,17 @@ def test_submitted_claim_requires_evidence_and_releases_atomically(tmp_path):
     with pytest.raises(ValueError, match="broker_ts"):
         release_reservation_after_reconciliation("stuck", "snapshot-1", True, str(path),
                                                  expected_role=DB_ROLE_PRODUCTION)
+    # Production fails closed: a caller-supplied reference never releases a
+    # submitted/open reservation (G1 BLOCKED).
     assert release_reservation_after_reconciliation("stuck", "broker-snapshot-2026-01-05", TS + 60, str(path),
-                                                    expected_role=DB_ROLE_PRODUCTION) is True
+                                                    expected_role=DB_ROLE_PRODUCTION) is False
     assert release_reservation_after_reconciliation("stuck", "broker-snapshot-2026-01-05", TS + 61, str(path),
                                                     expected_role=DB_ROLE_PRODUCTION) is False
     with ApexDB(str(path)) as conn:
-        assert conn.execute("SELECT 1 FROM position_reservations WHERE slot=1").fetchone() is None
-        assert verify_audit_log(conn)
-        event = conn.execute("SELECT * FROM broker_audit_log WHERE event_type='RESERVATION_RECONCILED'").fetchone()
-    assert event["intent_id"] == "stuck"
-    assert "broker-snapshot-2026-01-05" in event["detail"]
-    # The freed slot is usable by the next proposal once the claim is gone.
-    decision = evaluate_risk_proposal(proposal(), **valid_args(path))
-    assert decision.approved is True
+        assert conn.execute("SELECT 1 FROM position_reservations WHERE slot=1").fetchone() is not None
+    # The slot remains occupied: a second reservation is rejected.
+    assert reserve_apex_position("second", "XAUUSD", "BUY", "fp2", D1, TS + 100, TS + 130, str(path),
+                                 expected_role=DB_ROLE_PRODUCTION) is False
 
 
 def test_only_dispatched_claims_go_through_reconciliation(tmp_path):

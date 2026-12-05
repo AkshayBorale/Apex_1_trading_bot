@@ -281,7 +281,7 @@ CREATE TABLE IF NOT EXISTS logical_trade_outcomes (
 
 
 # ── Schema Initialization ───────────────────────────────────────────────────
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 
 
 def _run_migrations(conn: sqlite3.Connection) -> None:
@@ -379,6 +379,16 @@ def _run_migrations(conn: sqlite3.Connection) -> None:
                 WHERE opened_broker_trade_date IS NULL""")
             version = 8
             conn.execute("PRAGMA user_version=8")
+        if version < 9:
+            # v9: replay-protection ledger for reconciliation evidence. A reference
+            # consumed for one intent cannot be reused to release another.
+            conn.execute("""CREATE TABLE IF NOT EXISTS reservation_reconciliation_evidence (
+                reference TEXT PRIMARY KEY,
+                intent_id TEXT NOT NULL,
+                consumed_ts REAL NOT NULL
+            )""")
+            version = 9
+            conn.execute("PRAGMA user_version=9")
         cursor = conn.cursor()
         cursor.execute("SELECT COUNT(*) FROM daily_risk_state WHERE id=1")
         if cursor.fetchone()[0] == 0:
@@ -535,25 +545,40 @@ def reconcile_on_restart(db_path: str = None, conn: sqlite3.Connection = None, b
             for intent_id in absent_ids:
                 if not isinstance(intent_id, str) or not intent_id.strip():
                     raise ValueError("broker_confirmed_absent_intents must contain non-empty intent ids")
-            owns_release_transaction = not conn.in_transaction
-            if owns_release_transaction:
-                conn.execute("BEGIN IMMEDIATE")
-            for intent_id in absent_ids:
-                claim = conn.execute("SELECT * FROM position_reservations WHERE intent_id=?",
-                                     (intent_id,)).fetchone()
-                if claim is None or claim["state"] == "reserved":
-                    continue
-                log_audit_event(conn, "RESERVATION_RECONCILED", claim["asset"], None, "SUCCESS",
-                                detail="broker-confirmed absent (%s): %s" % (claim["state"],
-                                                                             reconciliation_reference.strip()),
-                                intent_id=intent_id,
-                                expected_role=expected_role)
-                conn.execute("DELETE FROM position_reservations WHERE intent_id=?", (intent_id,))
-                released_reservations.append(intent_id)
-            if owns_release_transaction:
-                conn.execute("COMMIT")
-            # Publish externally after commit (separate persistence resource).
-            _advance_integrity_baseline(effective_path, role, compute_integrity_hash(conn))
+            # Production fails closed: caller-supplied absent-intent lists are
+            # never trusted as broker evidence (G1 BLOCKED).
+            if role == DB_ROLE_PRODUCTION or expected_role == DB_ROLE_PRODUCTION:
+                released_reservations = []
+            else:
+                owns_release_transaction = not conn.in_transaction
+                if owns_release_transaction:
+                    conn.execute("BEGIN IMMEDIATE")
+                for intent_id in absent_ids:
+                    claim = conn.execute("SELECT * FROM position_reservations WHERE intent_id=?",
+                                         (intent_id,)).fetchone()
+                    if claim is None or claim["state"] == "reserved":
+                        continue
+                    # Replay protection for reused references across intents.
+                    prior = conn.execute(
+                        "SELECT intent_id FROM reservation_reconciliation_evidence WHERE reference=?",
+                        (reconciliation_reference.strip(),)).fetchone()
+                    if prior is not None and prior["intent_id"] != intent_id:
+                        raise ValueError("reconciliation_reference replayed for a different intent")
+                    log_audit_event(conn, "RESERVATION_RECONCILED", claim["asset"], None, "SUCCESS",
+                                    detail="broker-confirmed absent (%s): %s" % (claim["state"],
+                                                                                 reconciliation_reference.strip()),
+                                    intent_id=intent_id,
+                                    expected_role=expected_role)
+                    conn.execute("DELETE FROM position_reservations WHERE intent_id=?", (intent_id,))
+                    conn.execute("""INSERT OR REPLACE INTO reservation_reconciliation_evidence
+                                    (reference, intent_id, consumed_ts) VALUES (?,?,?)""",
+                                (reconciliation_reference.strip(), intent_id,
+                                 float(broker_ts) if broker_ts is not None else 0.0))
+                    released_reservations.append(intent_id)
+                if owns_release_transaction:
+                    conn.execute("COMMIT")
+                # Publish externally after commit (separate persistence resource).
+                _advance_integrity_baseline(effective_path, role, compute_integrity_hash(conn))
         # Broker trade date is the only valid day key; caller must supply it.
         # Restart recovery never compares against local or UTC wall-clock dates.
         cursor.execute(
@@ -1374,11 +1399,16 @@ def release_reservation_after_reconciliation(intent_id: str, reconciliation_refe
                                              *, expected_role: str) -> bool:
     """Release a dispatched (submitted/open) claim only on explicit trusted broker evidence.
 
-    A timeout must never free a dispatched claim. This is the supported liveness path for
-    restart reconciliation: the caller must hold an authenticated broker snapshot proving
-    that no order, position or deal exists for the intent, and must name that evidence in
-    reconciliation_reference. Both the release and its evidence are written to the
-    append-only audit log in the same transaction.
+    A timeout must never free a dispatched claim. Caller-supplied strings,
+    UUIDs, references, booleans or assertions are NEVER treated as broker
+    evidence on the production path: production has no authorized broker
+    evidence source (G1 BLOCKED) and this function fails closed there.
+
+    In SHADOW_SIM the release remains available as an explicitly synthetic,
+    simulation-only path; it is never presented as broker-authenticated.
+
+    Replay protection: a reconciliation_reference consumed for one intent
+    cannot be reused for a different intent.
     """
     if not isinstance(intent_id, str) or not intent_id.strip():
         raise ValueError("intent_id must be a non-empty string")
@@ -1394,6 +1424,10 @@ def release_reservation_after_reconciliation(intent_id: str, reconciliation_refe
         _require_current_schema(conn)
         conn.execute("BEGIN IMMEDIATE")
         role = verify_integrity_baseline(conn, db_path, expected_role=expected_role)
+        # Production fails closed: no broker evidence source exists (G1 BLOCKED).
+        if role == DB_ROLE_PRODUCTION or expected_role == DB_ROLE_PRODUCTION:
+            conn.execute("ROLLBACK") if conn.in_transaction else None
+            return False
         row = conn.execute("SELECT * FROM position_reservations WHERE intent_id=?", (intent_id,)).fetchone()
         if row is None:
             result = False
@@ -1401,11 +1435,20 @@ def release_reservation_after_reconciliation(intent_id: str, reconciliation_refe
             raise RuntimeError("only submitted/open claims require broker reconciliation; "
                                "use release_unsubmitted_reservation for an unsubmitted claim")
         else:
+            # Replay protection: reference already consumed for a different intent.
+            prior = conn.execute(
+                "SELECT intent_id FROM reservation_reconciliation_evidence WHERE reference=?",
+                (reconciliation_reference.strip(),)).fetchone()
+            if prior is not None and prior["intent_id"] != intent_id:
+                raise ValueError("reconciliation_reference replayed for a different intent")
             log_audit_event(conn, "RESERVATION_RECONCILED", row["asset"], None, "SUCCESS",
                             detail="broker-confirmed absent (%s): %s" % (row["state"], reconciliation_reference.strip()),
                             tick_broker_ts=float(broker_ts), intent_id=intent_id,
                             expected_role=expected_role)
             conn.execute("DELETE FROM position_reservations WHERE intent_id=?", (intent_id,))
+            conn.execute("""INSERT OR REPLACE INTO reservation_reconciliation_evidence
+                            (reference, intent_id, consumed_ts) VALUES (?,?,?)""",
+                        (reconciliation_reference.strip(), intent_id, float(broker_ts)))
             new_hash = compute_integrity_hash(conn)
             result = True
     if new_hash is not None:
@@ -1430,9 +1473,43 @@ def get_unresolved_logical_trades(conn: sqlite3.Connection, *,
     return [_row_to_dict(cursor, row) for row in rows]
 
 
+# ── Future broker evidence boundary (G1 BLOCKED) ─────────────────────────────
+# A genuine broker-originated position snapshot. A Pydantic model or locally
+# signed snapshot is NOT proof of broker provenance. The production verifier
+# below fails closed until an authorized, genuine broker evidence source
+# exists. SHADOW_SIM never uses this as proof.
+@dataclass(frozen=True)
+class BrokerPositionSnapshot:
+    """Future broker evidence contract (G1 BLOCKED)."""
+    account_id: str
+    intent_id: str
+    symbol: str
+    magic: int
+    position_ticket: Optional[int] = None
+    open_volume: float = 0.0
+    broker_ts: float = 0.0
+    provenance: str = ""
+
+
+def verify_broker_position_snapshot(snapshot: Any, *, expected_role: str = None) -> bool:
+    """Verify broker-originated evidence. Fails closed in all cases until G1.
+
+    No locally fabricated HMAC, UUID, reference, boolean or Pydantic model
+    is accepted as proof of broker origin.
+    """
+    if not isinstance(snapshot, BrokerPositionSnapshot):
+        raise ValueError("broker evidence must be a BrokerPositionSnapshot")
+    # G1 remains BLOCKED: no genuine broker evidence source exists.
+    raise ValueError(
+        "broker position snapshot verifier is not implemented; "
+        "G1 broker integration remains BLOCKED"
+    )
+
+
 __all__ = ["ApexDB", "init_db", "reconcile_on_restart", "make_intent_id", "intent_exists",
            "insert_intent", "log_audit_event", "verify_audit_log", "get_connection",
            "get_daily_risk_state", "update_daily_equity_only", "record_executed_trade",
            "record_closed_trade_outcome", "reserve_apex_position",
            "transition_position_reservation", "release_unsubmitted_reservation",
-           "release_reservation_after_reconciliation", "get_unresolved_logical_trades"]
+           "release_reservation_after_reconciliation", "get_unresolved_logical_trades",
+           "BrokerPositionSnapshot", "verify_broker_position_snapshot"]
