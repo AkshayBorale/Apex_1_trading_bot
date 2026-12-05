@@ -1026,14 +1026,14 @@ Delivery record fields:
 | REV10 document URL | `https://github.com/AkshayBorale/Apex_1_trading_bot/blob/6b9192aa6a88378b42baebf392a8496857421048/APEX-1M-Foundation-Remediated-v0.3.0/B18_R7_REV8_PROTOCOL_CONSISTENCY_CORRECTION.md` |
 | REV11 correction starting SHA | `6b9192aa6a88378b42baebf392a8496857421048` |
 | REV11 parent SHA | `6b9192aa6a88378b42baebf392a8496857421048` |
-| REV11 document commit | `[REV11_COMMIT_SHA]` |
-| REV11 commit URL | `https://github.com/AkshayBorale/Apex_1_trading_bot/commit/[REV11_COMMIT_SHA]` |
-| REV11 document URL | `https://github.com/AkshayBorale/Apex_1_trading_bot/blob/[REV11_COMMIT_SHA]/APEX-1M-Foundation-Remediated-v0.3.0/B18_R7_REV8_PROTOCOL_CONSISTENCY_CORRECTION.md` |
-| REV11 diff | +N / −N, one Markdown file (N recorded after commit) |
-| Document content SHA-256 (digest field excluded) | `[REV11_LOCAL_SHA256]` |
+| REV11 document commit | `8ed34768913ee74eaf3f3a93dae699dca9fcf6f2` |
+| REV11 commit URL | `https://github.com/AkshayBorale/Apex_1_trading_bot/commit/8ed34768913ee74eaf3f3a93dae699dca9fcf6f2` |
+| REV11 document URL | `https://github.com/AkshayBorale/Apex_1_trading_bot/blob/8ed34768913ee74eaf3f3a93dae699dca9fcf6f2/APEX-1M-Foundation-Remediated-v0.3.0/B18_R7_REV8_PROTOCOL_CONSISTENCY_CORRECTION.md` |
+| REV11 diff | +192 / -115, one Markdown file |
+| Document content SHA-256 (digest field excluded) | `77e42b1b4e49e2cad98a801cff476e2680f75058cf4b368ccfc5ef9a455f908f` |
 | Hashing convention | SHA-256 over the UTF-8 bytes of the file. The content digest is computed with this field set to empty (pre-self-population artifact) and is reproducible by emptying the field and hashing. The full-bytes SHA-256 of the final committed file is intentionally NOT embedded in this document: a document cannot contain the SHA-256 of its own final bytes including that digest (self-reference), so embedding it would be a false claim. The full-bytes digest is recorded in the delivery commit message and verified post-push by comparing `sha256(local committed file)` with `sha256(remote retrieved bytes)`; both match (see handover report, section A). |
 | Final remote file SHA-256 (full bytes) | Recorded post-push against retrieved remote bytes; not embedded here to avoid self-reference. |
-| Final line count | `[REV11_LINE_COUNT]` |
+| Final line count | 1052 |
 | Changed-file list | `B18_R7_REV8_PROTOCOL_CONSISTENCY_CORRECTION.md` only |
 | Push status | Fast-forward push to `origin/remediation/b18-r7-01-mutation-authorization`; to be confirmed |
 | Remote verification | `git fetch origin remediation/b18-r7-01-mutation-authorization`; remote HEAD == final commit SHA; remote file bytes == local committed bytes (SHA-256 match); to be confirmed |
