@@ -20,7 +20,7 @@ This approval selects the direction below for the next specification step. It do
 
 ## D1 — Receipt-to-journal idempotency
 
-<badge>APPROVED DIRECTION</badge>
+**Status: APPROVED DIRECTION**
 
 **Owner decision:** `receipt_id` is the unique journal deduplication key.
 
@@ -36,7 +36,7 @@ This is an approved design direction, not an existing REV8 capability. No journa
 
 ## D2 — Journal sequence semantics
 
-<badge>APPROVED DIRECTION</badge>
+**Status: APPROVED DIRECTION**
 
 **Owner decision:** `journal_seq` represents durable journal append/publication order, not SQLite database commit order.
 
@@ -53,7 +53,7 @@ The above selects append order and append-time allocation. Exact torn-write, fsy
 
 ## D3 — Per-database ordering
 
-<badge>APPROVED DIRECTION</badge>
+**Status: APPROVED DIRECTION**
 
 **Owner decision:** preserve each database's predecessor/successor chain and never publish a later state in a way that makes an earlier committed but unpublished receipt impossible to reconcile.
 
@@ -69,7 +69,7 @@ The exact coordination mechanism and interaction with the database mutation gate
 
 ## D4 — Manifest reconciliation
 
-<badge>APPROVED DIRECTION</badge>
+**Status: APPROVED DIRECTION**
 
 **Owner decision:** manifest reconciliation requires authenticated evidence and verified chain continuity. Unresolved disagreement fails closed; no generic automatic repair is authorized.
 
@@ -98,7 +98,7 @@ The source of truth and exact recovery action for every permutation must be expl
 
 ## D5 — Recovery serialization and lifecycle
 
-<badge>APPROVED DIRECTION</badge>
+**Status: APPROVED DIRECTION**
 
 **Owner decision:** recovery is startup-only and must complete successfully before the service accepts normal requests.
 
