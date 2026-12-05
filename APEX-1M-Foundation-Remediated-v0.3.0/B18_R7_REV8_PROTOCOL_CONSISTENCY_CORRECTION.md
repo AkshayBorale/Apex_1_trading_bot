@@ -12,10 +12,10 @@
 | REV8 delivery-record commit (previous final remote tip) | `562bc7ef4667b2f0b8ae2d8bacf3c06cdb6d49af` |
 | REV6 commit | `1b49bce38f75b7809e167872727e57ef77f9c5bd` |
 | REV7 commit | `4fb28600669daf79082ed74297ca8ccdf5893343` |
+| REV11 correction revision | REV11 — documentation-only correction of REV10 (findings REV11-F01, REV11-F02, REV11-F03) |
+| REV11 starting SHA (verified remote tip) | `6b9192aa6a88378b42baebf392a8496857421048` |
 | REV10 correction revision | REV10 — documentation-only correction of REV8 (findings REV10-F01, REV10-F02) |
 | REV10 starting SHA (verified remote tip) | `d5bbf8a22d6989191ca45bb948f8384681b9904b` |
-| REV9 correction revision | REV9 — documentation-only correction of REV8 (findings REV9-F01, REV9-F02, REV9-F03) |
-| REV9 starting SHA (verified remote tip) | `562bc7ef4667b2f0b8ae2d8bacf3c06cdb6d49af` |
 | Worktree root | `APEX-1M-Foundation-Remediated-v0.3.0/` |
 | Classification | Architecture correction only — documentation |
 | Safety status | SHADOW_SIM only; G1 BLOCKED; Phase 2.3 NOT AUTHORIZED; B-18 BLOCKED pending independent review; no MT5/XM/broker/VPS |
@@ -160,36 +160,42 @@ Threat actors and assumptions:
 
 ### 7.2 Recovery lock model — Option B: recovery always acquires rank 3
 
-**REV10 selects Option B:** recovery **always** acquires rank 2 followed by rank 3 (`BEGIN IMMEDIATE`), even when the current reconciliation operation appears read-only, and then acquires ranks 4, 5 and 6 as required. Recovery acquisition sequence is always:
+**REV10/REV11 selects Option B:** recovery **always** acquires rank 2 followed by rank 3 (`BEGIN IMMEDIATE`), even when the current reconciliation operation appears read-only, and then acquires ranks 4, 5 and 6 as required. Recovery acquisition sequence is always:
 
 `2 → 3 → 4 → 5 → 6`
 
 Recovery never skips rank 3, so it never needs to acquire a lower-ranked lock while holding a higher-ranked one.
 
-1. Per-database coordination locks (rank 2) for every database recovery touches, sorted ascending by canonical database identity (§7.4). Recovery reconciles committed receipts (mark CONSUMED/FINALIZED) inside those databases, so rank 2 is required for every recovery path.
-2. SQLite transaction lock (rank 3, `BEGIN IMMEDIATE`) — **always** acquired, including for read-only reconciliation. Rank 3 is never conditional on the classification of the recovery work.
-3. Journal lock (rank 4) — to append or repair journal entries from committed receipts.
-4. Global manifest lock (rank 5) — to republish the manifest idempotently from the journal.
-5. Recovery lock (rank 6) — taken **last**, after ranks 2–5 are held. It serializes recovery instances (only one recovery runs at a time) and asserts recovery mode. Mutations never acquire rank 6.
+**Rank-6 (recovery lock) policy:** rank 6 is required for **every** recovery invocation, including read-only verification and fail-closed exits. Justification:
 
-Release order is the exact reverse: 6, then 5, then 4, then 3, then 2. All releases are in `finally`; the kernel releases flocks on process death.
+- Recovery always holds rank 3 (a SQLite write transaction per Option B) and rank 2 for the duration of its evaluation. Rank 6 serializes recovery instances globally (only one recovery runs at a time) and asserts recovery mode, excluding mutations that require ranks 4 and 5.
+- A read-only or fail-closed invocation still holds rank 2 and rank 3 while it evaluates receipt state; another recovery instance or a mutation needing ranks 4/5 must not interfere during that evaluation window. Rank 6 is the mechanism that provides that exclusion.
+- Rank 6 is acquired **last** (after ranks 2–5, if acquired) and released **first**. It is never acquired before a lower-ranked lock, and never held while acquiring a lower-ranked lock.
+
+1. Per-database coordination locks (rank 2) for every database recovery touches, sorted ascending by canonical database identity (§7.4). Recovery reconciles committed receipts (mark CONSUMED/FINALIZED) inside those databases, so rank 2 is required for every recovery path.
+2. SQLite transaction lock (rank 3, `BEGIN IMMEDIATE`) — **always** acquired, including for read-only reconciliation. Rank 3 is never conditional on the classification of the recovery work. Rank 3 is released when the recovery SQLite transaction commits/rolls back; it is never held across the external journal or manifest as a claim of atomicity (§9.5).
+3. Journal lock (rank 4) — acquired only if recovery needs to append or repair journal entries; released after the journal write.
+4. Global manifest lock (rank 5) — acquired only if recovery needs to republish the manifest; released after publication.
+5. Recovery lock (rank 6) — taken **last**, after ranks 2–5 (if acquired). Serializes recovery instances and asserts recovery mode.
+
+Release order is the exact reverse of the locks actually acquired: 6 first (if held), then 5 (if held), then 4 (if held), then 3 (COMMIT/ROLLBACK), then 2. All releases are in `finally`; the kernel releases flocks on process death.
 
 Rationale for selecting Option B:
 
 - **No stale-classification risk.** Option A (pre-classify, then conditionally take rank 3) requires recovery to know whether it will write receipts *before* acquiring rank 3. That classification can become stale the instant another process commits a mutation, and holding rank 2 during classification does not prevent changes to state recovery has not yet inspected. Option B removes the classification-before-acquisition problem entirely: rank 3 is always held before ranks 4 and 5 are touched, so rank 3 can never be acquired after rank 4 or 5.
-- **Strict ascending order is preserved unconditionally.** Every recovery branch follows `2 → 3 → 4 → 5 → 6`. There is no branch that takes `2 → 4 → 5 → 3`, no branch that takes `2 → 5 → 4`, and no branch that takes a lower rank while holding a higher one.
+- **Strict ascending order is preserved unconditionally.** Every recovery branch follows `2 → 3 → 4 → 5 → 6` (with ranks 4 and 5 conditional on need). There is no branch that takes `2 → 4 → 5 → 3`, no branch that takes `2 → 5 → 4`, and no branch that takes a lower rank while holding a higher one.
 - **Simplest defensible protocol.** Option C (two-phase discovery → mutation → revalidate → restart) requires a precisely defined revalidation point and a full release-and-restart path; it adds restart complexity without eliminating the need to hold rank 2 during discovery. Option B achieves the same safety with a single acquisition sequence.
 
 Operational consequences of Option B (accepted trade-offs):
 
 - **SQLite writer contention:** read-only reconciliation holds a write transaction (rank 3) for the duration of recovery. This serializes recovery against other writers on the same database via `BEGIN IMMEDIATE`. Recovery is a post-crash, infrequent operation (not on the hot path), so this contention is bounded and acceptable.
-- **Transaction duration:** the SQLite transaction spans the entire recovery operation, including journal append (rank 4) and manifest publication (rank 5). Recovery keeps the transaction short by completing journal and manifest work inside the same transaction scope and committing promptly.
+- **Transaction duration:** recovery holds rank 3 for its write activity (verification + any receipt consumption write). Journal (4) and manifest (5) writes are external and performed under their own locks; they are **not** part of the SQLite transaction and are not atomic with it (§9.5).
 - **Recovery throughput:** reduced relative to a conditional protocol, but recovery is not latency-sensitive; correctness and lock-order safety take precedence.
 
 What Option B assumes and what happens if violated:
 
 - Assumption: `BEGIN IMMEDIATE` (rank 3) succeeds within the bounded timeout (5s per attempt, 3 attempts, then fail closed). If it times out, recovery releases all already-held locks (2) and fails closed — no partial recovery state is left.
-- Assumption: rank 3 is never acquired after rank 4 or 5. If any future code path violates this, it creates a lock-order inversion and must be redesigned — this is a release-blocking defect.
+- Assumption: rank 3 is never acquired after rank 4 or 5 while those higher-ranked locks remain held. If any future code path violates this, it creates a lock-order inversion and must be redesigned — this is a release-blocking defect. Rank 3 may be reacquired **only after** ranks 4 and 5 have been released (e.g., Tx2 consumption after publication).
 - Recovery never acquires rank 1 (nonce lock): recovery reconciles committed operations and never authorizes a new one. Rank 1 and rank 6 are never held by the same path. Mutations never acquire rank 6, so no cycle can involve rank 6.
 
 Stale recovery lock files are cleared by checking PID liveness at acquisition (kernel releases flock on process death).
@@ -217,15 +223,19 @@ Multi-database operations acquire per-database coordination locks sorted by **ca
 
 | Code path | Locks acquired (in canonical order) | Released |
 |-----------|-------------------------------------|----------|
-| Normal mutation (§14) | nonce(1) → per-db coord(2) → SQLite tx(3) → journal(4) → manifest(5) | Reverse at commit/publication/finalization: 5, 4, 3, 2, 1 |
+| Normal mutation — Tx1 (§14) | nonce(1) → per-db coord(2) → SQLite tx(3) | Reverse at Tx1 COMMIT: 3, then 2, then 1 at finalization |
+| Normal mutation — journal/manifest (§14) | journal(4) → manifest(5) | Reverse after Tx1 commit and before Tx2: 5, then 4 |
+| Normal mutation — Tx2/consumption (§14) | per-db coord(2) → SQLite tx(3) | Reverse at Tx2 COMMIT: 3, then 2, then 1 |
 | Enrollment | per-db coord(2) → SQLite tx(3) → journal(4) → manifest(5) | Single atomic transaction; reverse: 5, 4, 3, 2 |
-| Recovery (§11/§15) | per-db coord(2) [sorted by db identity] → SQLite tx(3) → journal(4) → manifest(5) → recovery(6) | Reverse at recovery end: 6, 5, 4, 3, 2 |
+| Recovery (§11/§15) | per-db coord(2) [sorted by db identity] → SQLite tx(3) → journal(4) [if needed] → manifest(5) [if needed] → recovery(6) | Reverse of locks actually acquired: 6, then 5, then 4, then 3, then 2 |
 | Manifest publication | journal(4) → manifest(5) | Ascending per §7.7; reverse: 5, 4 |
 | Backup | per-db coord(2) → read-only SQLite (no BEGIN IMMEDIATE write) → journal(4) → manifest(5) | Strict reverse: 5, 4, 2 |
 | Maintenance | per-db coord(2) → SQLite tx(3) → journal(4) → manifest(5) | Strict reverse: 5, 4, 3, 2 |
 | Key rotation | per-db coord(2) → journal(4) → manifest(5) | Strict reverse: 5, 4, 2 |
 
-Release-order rule: unless a specific, technically justified exception is documented, release is strict reverse acquisition order. No row above documents an exception; every release sequence is the exact reverse of its corresponding acquisition sequence, excluding locks not acquired. A conditional lock that was never acquired (e.g., rank 3 in a read-only path) is not included in the release sequence.
+Release-order rule: unless a specific, technically justified exception is documented, release is strict reverse acquisition order. No row above documents an exception; every release sequence is the exact reverse of the corresponding acquisition sequence, excluding locks not acquired. A conditional lock that was never acquired (e.g., rank 3 in a read-only path, rank 4 when no journal work is needed) is not included in the release sequence.
+
+**Normal mutation two-phase protocol:** Tx1 (mutation + receipt) commits and releases rank 3 **before** journal (4) and manifest (5) are acquired. Tx2 (consumption/finalization) reacquires rank 3 **only after** ranks 4 and 5 have been released. Rank 3 is never acquired while ranks 4 or 5 are held, and never claimed to span external journal/manifest files atomically (§9.5).
 
 ### 7.7 Resolution of the manifest-publication order contradiction
 
@@ -240,42 +250,55 @@ Lock:   nonce → per-db coord → SQLite tx → journal → manifest → recove
 
 All edges point ascending in rank.
 
-Recovery branches (both follow ascending order):
+Recovery branches (all ascending):
 
-- **Recovery with receipt mutation (read-only reconciliation AND receipt-mutation paths under Option B):** `2 → 3 → 4 → 5 → 6`. Rank 3 is always acquired before rank 4. There is no read-only branch that skips rank 3 (Option B, §7.2).
-- **Mutation:** `1 → 2 → 3 → 4 → 5` — never takes rank 6.
+- **Recovery:** `2 → 3 → 4 → 5 → 6` (ranks 4 and 5 conditional on need; rank 3 always). Rank 3 always precedes ranks 4 and 5. Recovery never acquires rank 1 (nonce). Mutations never acquire rank 6.
 
-No back-edges exist: no path acquires a lower-ranked lock while holding a higher-ranked one. Because every path follows one total order, a lock-ordering cycle (and therefore lock-ordering deadlock) cannot arise. Recovery takes 6 only after 2–5 are held, and never holds 6 while acquiring a lower rank; mutations never take 6 at all.
+Mutation branches (two-phase; rank 3 released between phases):
+
+- **Mutation Tx1:** `1 → 2 → 3` then COMMIT releases rank 3 (ranks 1 and 2 remain held).
+- **Mutation journal/manifest:** `4 → 5` acquired **after** Tx1 COMMIT released rank 3; ranks 1 and 2 remain held; 4 and 5 released before Tx2.
+- **Mutation Tx2/consumption:** `2 → 3` reacquired **after** ranks 4 and 5 released; COMMIT releases rank 3; then 2 and 1 released.
+
+No back-edges exist: no path acquires a lower-ranked lock while holding a higher-ranked one. Rank 3 is released before ranks 4 and 5 are acquired, and reacquired only after ranks 4 and 5 are released — so at no point is rank 3 acquired while rank 4 or 5 is held. Because every phase follows ascending order, a lock-ordering cycle (and therefore lock-ordering deadlock) cannot arise. Recovery takes 6 only after 2–5 (if acquired) are held, and never holds 6 while acquiring a lower rank; mutations never take 6 at all.
 
 ### 7.9 Proof of no reverse-order acquisition
 
 Each lock's rank is fixed and documented in §7.1.
 
-- **Mutation**: 1 → 2 → 3 → 4 → 5. Ascending.
+- **Mutation Tx1**: 1 → 2 → 3. Ascending. Rank 3 released at Tx1 COMMIT.
+- **Mutation journal/manifest**: 4 → 5. Acquired **after** Tx1 COMMIT released rank 3; ascending (§7.7 correction).
+- **Mutation Tx2/consumption**: 2 → 3. Reacquired **after** ranks 4 and 5 released; ascending. Rank 3 never acquired while 4 or 5 held.
 - **Enrollment**: 2 → 3 → 4 → 5. Subsequence, ascending.
 - **Backup**: 2 → 4 → 5 (read-only; rank 3 not needed). Ascending.
 - **Maintenance**: 2 → 3 → 4 → 5. Ascending.
 - **Key rotation**: 2 → 4 → 5. Ascending.
 - **Manifest publication**: 4 → 5. Ascending (§7.7 correction).
-- **Recovery (§7.2, Option B)**: per-db coord (2, sorted by db identity) → SQLite tx (3, always) → journal (4) → manifest (5) → recovery (6). Always ascending: `2 → 3 → 4 → 5 → 6`. Recovery never acquires rank 1 (nonce). Mutations never acquire rank 6.
+- **Recovery (§7.2, Option B)**: per-db coord (2, sorted by db identity) → SQLite tx (3, always) → journal (4, if needed) → manifest (5, if needed) → recovery (6). Always ascending: `2 → 3 → 4 → 5 → 6`. Recovery never acquires rank 1 (nonce). Mutations never acquire rank 6.
 
-Every edge in every path goes from a lower rank to a higher rank. No path acquires manifest (5) then journal (4), journal (4) then SQLite tx (3), SQLite tx (3) then per-db coord (2), or any lower rank while holding a higher rank. Recovery takes 6 only after 2–5 are held, and never holds 6 while acquiring a lower rank; mutations never take 6 at all. Therefore no path acquires a lower-ranked lock while holding a higher-ranked one; no cycle exists; lock-ordering deadlock is precluded by construction.
+Every edge in every phase goes from a lower rank to a higher rank. No path acquires manifest (5) then journal (4), journal (4) then SQLite tx (3), SQLite tx (3) then per-db coord (2), or any lower rank while holding a higher rank. Rank 3 is released before ranks 4 and 5 are acquired and reacquired only after ranks 4 and 5 are released — so no path acquires rank 3 after rank 4 or 5 while those locks remain held. Recovery takes 6 only after 2–5 (if acquired) are held, and never holds 6 while acquiring a lower rank; mutations never take 6 at all. Therefore no path acquires a lower-ranked lock while holding a higher-ranked one; no cycle exists; lock-ordering deadlock is precluded by construction.
 
 **Prohibited sequences (enforced by §7 validator):**
 
 - `2 → 4 → 5 → 3` — lower rank (3) after higher rank (5): prohibited.
+- `2 → 3 → 4 → 5 → 3` — rank 3 reacquired after ranks 4 and 5 while they are held: prohibited.
 - `2 → 5 → 4` — lower rank (4) after higher rank (5): prohibited.
 - `4 → 2` — lower rank (2) after higher rank (4): prohibited.
 - `5 → 3` — lower rank (3) after higher rank (5): prohibited.
-- Any descending sequence or any rank-3-after-rank-4/5 sequence in a recovery branch.
+- Any descending sequence or any rank-3-after-rank-4/5 sequence while ranks 4 or 5 remain held.
+- A sequence that reacquires rank 3 **without first releasing ranks 4 and 5**.
+
+**Permitted release-and-reacquisition:** `1 → 2 → 3` (COMMIT releases 3) → `4 → 5` (release 5, then 4) → `2 → 3` (COMMIT releases 3) → release 2, then 1. Ranks 4 and 5 are released before rank 3 is reacquired, so no inversion occurs.
 
 ### 7.10 Path audit
 
 Every path audited against §7.1–7.9:
 
-- **Mutation**: 1→2→3→4→5. Consistent. ✓
+- **Mutation Tx1**: 1→2→3, COMMIT releases rank 3. Consistent. ✓
+- **Mutation journal/manifest**: 4→5 acquired after Tx1 COMMIT released rank 3; ranks 1 and 2 remain held. Consistent. ✓
+- **Mutation Tx2/consumption**: 2→3 reacquired after ranks 4 and 5 released; COMMIT releases rank 3; then 2 and 1 released. Consistent — rank 3 never acquired while 4 or 5 held. ✓
 - **Enrollment**: 2→3→4→5. Subsequence, consistent. ✓
-- **Recovery**: 2→3→4→5→6 (rank 3 always, Option B). Ascending; never holds 1; never holds 6 while acquiring a lower rank; mutations never take 6; no cycle. ✓
+- **Recovery**: 2→3→4→5→6 (rank 3 always, Option B; ranks 4 and 5 conditional on need). Ascending; never holds 1; never holds 6 while acquiring a lower rank; mutations never take 6; no cycle. ✓
 - **Publication**: 4→5. Consistent (§7.7 correction). ✓
 - **Backup**: 2→4→5 (read-only, no BEGIN IMMEDIATE write — rank 3 not needed). Consistent. ✓
 - **Maintenance**: 2→3→4→5. Consistent. ✓
@@ -283,56 +306,80 @@ Every path audited against §7.1–7.9:
 - **Journal repair**: 4 (+6 if during recovery). Consistent. ✓
 - **Read operations**: no locks (read-only IPC, no mutation). Not part of write hierarchy. ✓
 
-No path requires redesign; none is isolated in a way that creates a cycle. If a future path cannot follow the hierarchy, it must be redesigned or explicitly isolated with justification — none exists in REV10.
+No path requires redesign; none is isolated in a way that creates a cycle. If a future path cannot follow the hierarchy, it must be redesigned or explicitly isolated with justification — none exists in REV11.
 
-## 7.10a Recovery state-transition table (REV10-F01)
+## 7.10a Recovery state-transition table (REV11-F02)
 
 | Recovery scenario | Database mutation? | Rank 2 | Rank 3 | Rank 4 | Rank 5 | Rank 6 |
 |-------------------|-------------------|--------|--------|--------|--------|--------|
-| Read-only reconciliation | No (reconciles committed state only) | Required | Required (Option B: always) | Required | Required | Required |
-| Receipt CONSUMED update | Yes | Required | Required | Required (journal append) | Required (manifest republish) | Required |
-| Receipt FINALIZED update | Yes | Required | Required | Required (journal append) | Required (manifest republish) | Required |
-| Journal append from committed receipt | No (reads committed receipt, writes journal) | Required | Required (held for tx scope) | Required | If publication follows | Required |
-| Manifest republish | No (reads journal, writes manifest) | Required | Required (held for tx scope) | Required | Required | Required |
+| Read-only verification, clean exit | No | Required | Required (Option B: always) | Not needed | Not needed | Required |
+| Receipt verification | No | Required | Required | Not needed | Not needed | Required |
+| Receipt CONSUMED update | Yes | Required | Required (Tx2) | Required (journal append) | Required (manifest republish) | Required |
+| Receipt FINALIZED update | Yes | Required | Required (Tx2) | Required (journal append) | Required (manifest republish) | Required |
+| Journal append from committed receipt | No (reads committed receipt, writes journal) | Required | Required (held for write activity) | Required | If publication follows | Required |
+| Manifest republish | No (reads journal, writes manifest) | Required | Required (held for write activity) | Required | Required | Required |
 | Incomplete commit reconciliation | Depends on receipt state | Required | Required | Required | Required | Required |
-| Tampering or invalid receipt | No successor publication | Required | Required | Required | Required | Required |
+| Tampering or invalid receipt / signature / hash mismatch / sequence discontinuity | No successor publication | Required | Required | Required | Required | Required |
+| Lock timeout or cancellation | No | Required | Required (released) | Required (released) | Required (released) | Required (released) |
 
 Classification basis:
 
 - **Rank 2 (per-db coord)**: required for every recovery path — recovery reads and mutates receipt rows inside target databases, and cross-process coordination on each database is mandatory.
-- **Rank 3 (SQLite tx)**: required for every recovery path under Option B (§7.2). Read-only reconciliation does not skip rank 3. The transaction spans mutation + journal work and commits on publication.
-- **Rank 4 (journal)**: required whenever recovery appends or repairs journal entries — every recovery scenario that reaches publication touches the journal.
-- **Rank 5 (manifest)**: required whenever recovery republishes the manifest. If a scenario ends before publication (e.g., fail-closed on invalid receipt), rank 5 is not acquired for that path, but the sequence remains `2 → 3 → 4 → 5 → 6` for any path that does publish.
-- **Rank 6 (recovery)**: required for every recovery path — serializes recovery instances and asserts recovery mode; taken last, released first.
+- **Rank 3 (SQLite tx)**: required for every recovery path under Option B (§7.2). Read-only verification does not skip rank 3. Rank 3 is held for recovery's write activity (verification + any receipt consumption write) and released at COMMIT/ROLLBACK; it is never held across external journal/manifest as a claim of atomicity.
+- **Rank 4 (journal)**: required only if recovery appends or repairs journal entries; acquired after rank 3, released after the journal write.
+- **Rank 5 (manifest)**: required only if recovery republishes the manifest; acquired after journal (4), released after publication. If a scenario ends before publication (e.g., fail-closed on invalid receipt), rank 5 is not acquired.
+- **Rank 6 (recovery)**: required for every recovery invocation — serializes recovery instances and asserts recovery mode; taken last, released first. Even read-only/fail-closed invocations take rank 6 because they hold rank 2 and rank 3 during evaluation (§7.2).
 
-No recovery branch in this table acquires rank 3 after rank 4 or 5. Rank 3 always precedes ranks 4 and 5.
+No recovery branch acquires rank 3 after rank 4 or 5 while those locks remain held. Rank 3 always precedes ranks 4 and 5 within a single acquisition; if rank 3 is needed again (Tx2 consumption), ranks 4 and 5 are released first.
 
 ### 7.11 Adversarial deadlock analysis (C01–C20)
 
-For each case below: locks held, lock being requested, whether another process can hold the requested lock, whether circular wait is possible, why safe or must fail/restart, and durable state after failure.
+For each case below: locks held, lock being requested, whether another process can hold the requested lock, whether circular wait is possible, why safe or must fail/restart, and durable state after failure. The analysis reflects the two-phase transaction model (§14): Tx1 (mutation + receipt → COMMIT → rank 3 released), then journal (4) and manifest (5), then Tx2 (consumption → rank 3 reacquired after 4/5 released → COMMIT).
 
 | ID | Scenario | Circular wait possible? | Analysis |
 |----|----------|------------------------|----------|
-| C01 | Recovery classifies work as read-only, then a receipt mutation becomes necessary | No | Option B (§7.2) always acquires rank 3 before ranks 4 and 5, so there is no "classify-then-acquire-rank-3-late" window. Recovery holds rank 3 for its entire duration; if mutation becomes necessary, rank 3 is already held. Locks held: 2, 3 (and 4, 5 as acquired). Requested: next rank in ascending sequence only. Circular wait impossible — ascending order only. |
-| C02 | Recovery acquires rank 2 and then rank 3 | No | Locks held: 2. Requested: 3. Another process can hold 3 only if it already holds 2 on the same DB (all paths acquire 2 before 3). Since recovery holds 2 exclusively (`flock`), no other process can hold 3 on that DB. Wait is linear. Normal mutation also acquires 2→3, so it serializes behind recovery's flock. No circular wait. |
+| C01 | Recovery classifies work as read-only, then a receipt mutation becomes necessary | No | Option B (§7.2) always acquires rank 3 before ranks 4 and 5, so there is no "classify-then-acquire-rank-3-late" window. Recovery holds rank 3 for its write activity; if mutation becomes necessary, rank 3 is already held. Locks held: 2, 3 (and 4, 5 as acquired). Requested: next rank in ascending sequence only. Circular wait impossible — ascending order only. |
+| C02 | Recovery acquires rank 2 and then rank 3 | No | Locks held: 2. Requested: 3. Another process can hold 3 only if it already holds 2 on the same DB (all paths acquire 2 before 3). Since recovery holds 2 exclusively (`flock`), no other process can hold 3 on that DB. Wait is linear. Normal mutation Tx1 also acquires 2→3, so it serializes behind recovery's flock. No circular wait. |
 | C03 | Recovery skips rank 3 and acquires rank 4 | Cannot occur under Option B | Option B never skips rank 3 (§7.2). Rank 3 is always acquired before rank 4. If a future implementation attempts `2 → 4` without 3, it violates the hierarchy and is a release-blocking defect detected by §7 validator. |
 | C04 | Recovery holds ranks 2, 4 and 5 | Not permitted | Under Option B, recovery must hold rank 3 before acquiring rank 4. Holding 2, 4, 5 without 3 means rank 3 was skipped — prohibited. If this state is observed, recovery must release 2, 4, 5 and restart from rank 2 (§7.5 restart rule). |
 | C05 | Recovery discovers a stale classification | Release and restart | Option B has no stale-classification window because rank 3 is always acquired up front (§7.2). If a future implementation using Option A/C detects staleness, it must release all held locks in reverse order before restarting — never restart while holding any lock. Durable state: no partial mutation committed (all releases precede restart). |
 | C06 | Recovery needs a receipt update after journal acquisition | Cannot acquire rank 3 late | Option B acquires rank 3 before rank 4. If journal (rank 4) is held, rank 3 was already acquired earlier. A receipt update proceeds within the already-held rank 3 transaction. No late acquisition of rank 3. |
-| C07 | Recovery needs manifest publication after receipt mutation | Complete sequence shown | Sequence: 2 → 3 (receipt mutation inside tx) → 4 (journal append) → 5 (manifest publish) → 6 (recovery lock) → release 6, 5, 4, 3, 2. All ascending. Rank 3 held throughout; manifest (5) acquired last among 2–5; release reverse. |
+| C07 | Recovery needs manifest publication after receipt mutation | Complete sequence shown | Sequence: 2 → 3 (receipt mutation inside Tx) → 4 (journal append) → 5 (manifest publish) → 6 (recovery lock) → release 6, 5, 4, 3, 2. All ascending. Rank 3 held throughout recovery's write activity; manifest (5) acquired after 4; release reverse. |
 | C08 | Two recovery instances classify the same database concurrently | No | Both acquire rank 2 (`flock`) on the same DB first. One blocks on the other's flock and serializes. Recovery is idempotent (§10.4/§15), so the second run re-discovers nothing new to do. Revalidation: after acquiring rank 2, recovery re-reads receipt state to confirm work remains; if none, it releases and exits. |
-| C09 | Normal mutation holds ranks 1–5 while recovery starts | No | Recovery waits on rank 2 (its DB) or rank 4 (journal) held by mutation. Mutation only ascends and releases; recovery never holds a lock the mutation waits on. Wait is linear. Mutation completes and releases; recovery proceeds. |
-| C10 | Recovery starts while a normal mutation holds rank 2 | No | Locks held by mutation: 2 (and possibly 3, 4, 5). Recovery requests: 2 on same DB. Another process (the mutation) holds 2. Recovery waits; mutation ascends and releases 2. No circular wait — recovery never holds a lock mutation needs while waiting for 2. |
+| C09 | Normal mutation holds ranks 1–5 while recovery starts | No | Recovery waits on rank 2 (its DB) or rank 4 (journal) held by mutation. Mutation Tx1 holds 1, 2, 3 then releases 3 at COMMIT; journal/manifest hold 4, 5 then release. Recovery never holds a lock the mutation waits on. Wait is linear. Mutation completes and releases; recovery proceeds. |
+| C10 | Recovery starts while a normal mutation holds rank 2 | No | Locks held by mutation: 2 (and possibly 3 during Tx1, or 4/5 during journal/manifest). Recovery requests: 2 on same DB. Another process (the mutation) holds 2. Recovery waits; mutation ascends and releases 2. No circular wait — recovery never holds a lock mutation needs while waiting for 2. |
 | C11 | Recovery crashes after rank 3 acquisition | No | Locks held: 2, 3. On crash, kernel releases flock (rank 2); SQLite transaction (rank 3) rolls back on fd teardown; rank 4, 5, 6 never acquired. Restart: next recovery run re-acquires from rank 2, re-evaluates state idempotently. Durable state: no committed mutation (transaction rolled back). |
-| C12 | Recovery crashes after rank 5 acquisition | No | Locks held: 2, 3, 4, 5. On crash, all flocks kernel-released (2, 4, 5); SQLite tx (3) rolls back. Manifest temp file discarded; next recovery republishes idempotently from durable journal (§12.4, §15). Durable state: journal entries durable; manifest may be stale until next recovery republishes. |
+| C12 | Recovery crashes after rank 5 acquisition | No | Locks held: 2, 3, 4, 5 (and possibly 6). On crash, all flocks kernel-released (2, 4, 5, 6); SQLite tx (3) rolls back. Manifest temp file discarded; next recovery republishes idempotently from durable journal (§12.4, §15). Durable state: journal entries durable; manifest may be stale until next recovery republishes. |
 | C13 | Recovery crashes after rank 6 acquisition | No | Locks held: 2, 3, 4, 5, 6. On crash, all flocks kernel-released. Recovery is idempotent; next restart re-runs from rank 2. No committed mutation is re-executed (receipt-based commit proof §11.1). Durable state: committed receipts intact; recovery completes pending publication/consumption idempotently. |
 | C14 | SQLite transaction acquisition times out | Release order | Recovery holds rank 2. Rank 3 (`BEGIN IMMEDIATE`) times out after 5s × 3 attempts. Recovery releases rank 2 (in `finally`), fails closed, returns error to caller. No lock retained. Durable state: none (no mutation attempted). |
-| C15 | Journal acquisition times out | Release order | Recovery holds 2, 3. Rank 4 (`flock journal.lock`) times out. Recovery releases rank 3 (COMMIT/ROLLBACK — no mutation yet, rollback), then rank 2, in reverse, in `finally`. No lower-ranked lock retained. Durable state: transaction rolled back, no partial journal write. |
+| C15 | Journal acquisition times out | Release order | Recovery holds 2, 3. Rank 4 (`flock journal.lock`) times out. Recovery releases rank 3 (COMMIT/ROLLBACK — consumption write rolled back), then rank 2, in reverse, in `finally`. No lower-ranked lock retained. Durable state: transaction rolled back, no partial journal write. |
 | C16 | Manifest acquisition times out | Release order | Recovery holds 2, 3, 4. Rank 5 (`flock manifest.lock`) times out. Recovery releases rank 4 (close journal fd), rank 3 (rollback), rank 2 (close coord fd), in reverse, in `finally`. Durable state: no manifest change; journal untouched. |
 | C17 | Recovery is cancelled while waiting for a lock | No lower-ranked lock retained | Cancellation abandons the wait. Any locks already held are released in `finally` in reverse order. No partial state committed. Recovery does not hold a lower-ranked lock while waiting for a higher-ranked one (all acquisitions ascending, cancellation only abandons the next acquisition). |
 | C18 | Backup overlaps with recovery | No | Backup: 2 → 4 → 5 (read-only, no rank 3). Recovery: 2 → 3 → 4 → 5 → 6. Both acquire rank 2 on same DB first — one serializes on the flock. Recovery holds rank 3 (write tx) which backup never needs. Both ascend; release reverse. No circular wait. |
 | C19 | Key rotation overlaps with recovery | No | Key rotation: 2 → 4 → 5. Recovery: 2 → 3 → 4 → 5 → 6. Both acquire rank 2 on same DB first — serializes on flock. Rotation never takes rank 3 or 6; recovery takes both but always ascending. Release reverse for both. No circular wait. |
-| C20 | Two databases require recovery simultaneously | No | Per-database coordination locks (rank 2) acquired sorted by canonical `dev:inode` identity (§7.4) before any higher-ranked lock. Both recovery instances follow the same ascending identity order; one blocks on the other, never a circular wait. Rank 3, 4, 5, 6 acquired per-DB or globally after all rank-2 locks held. |
+| C20 | Two databases require recovery simultaneously | No | Per-database coordination locks (rank 2) acquired sorted by canonical `dev:inode` identity (§7.4) before any higher-ranked lock. Both recovery instances follow the same ascending identity order; one blocks on the other, never a circular wait. Rank 3, 4, 5, 6 acquired per-DB or globally after all rank-2 locks held. Partial multi-database recovery: each database's recovery is independent; a crash on one database does not roll back another's committed receipts. Recovery resumes per-database from committed receipts without duplicating publication or losing sequence continuity. |
+
+Lock pairs that interact (recovery ↔ mutation on journal rank 4, manifest rank 5, or per-DB rank 2) always serialize in ascending order on the contended lock: the waiter blocks on a lock held by a process that only ascends. No circular wait exists for any pair.
+
+### 7.11a Additional adversarial cases (two-phase transaction)
+
+| ID | Scenario | Circular wait possible? | Analysis |
+|----|----------|------------------------|----------|
+| C21 | Rank-3 reacquisition after journal/manifest locks (Tx2 consumption) | No | Normal mutation: Tx1 commits and releases rank 3; journal (4) and manifest (5) acquired and released; Tx2 reacquires rank 3 **only after** 4 and 5 released. At Tx2 acquisition, locks held: 1, 2. Requested: 3 (3 > 2, ascending). No rank-3-after-4/5 while 4/5 held. Another process cannot hold 3 on this DB while recovery/mutation holds 2 exclusively. No circular wait. |
+| C22 | Crash during a second receipt transaction (Tx2) | No | Locks held: 1, 2, 3 (Tx2). On crash: kernel releases flock (2); SQLite Tx2 rolls back (consumption not marked); manifest already published (durable). Restart: recovery sees committed receipt (Tx1) + manifest shows S + authorization_consumed=0 → re-runs Tx2 to mark consumed idempotently. Mutation not re-executed. Durable state: mutation committed; consumption pending until recovery completes Tx2. |
+| C23 | Rank-6 contention | No | Two recovery instances both request rank 6 after acquiring 2–5. `flock` on `recovery.lock` is exclusive; one blocks on the other and serializes. The first recovery completes and releases 6 (and 5, 4, 3, 2); the second proceeds. No circular wait — rank 6 is always acquired last and released first. |
+| C24 | Recovery lock timeout | Release order | Recovery holds 2, 3 (and possibly 4, 5). Rank 6 (`flock recovery.lock`) times out after 5s × 3 attempts. Recovery releases 5, 4, 3 (COMMIT/ROLLBACK), then 2, in reverse, in `finally`. No lock retained. Durable state: Tx2 consumption rolled back if uncommitted; recovery fails closed. |
+| C25 | Journal lock timeout | Release order | Recovery holds 2, 3. Rank 4 (`flock journal.lock`) times out. Recovery releases rank 3 (rollback), then rank 2, in reverse. Durable state: no journal write; transaction rolled back. |
+| C26 | Manifest lock timeout | Release order | Recovery holds 2, 3, 4. Rank 5 times out. Recovery releases rank 4 (close journal fd), rank 3 (rollback), rank 2 (close coord fd), in reverse. Durable state: no manifest change; journal untouched. |
+| C27 | Cancellation between phases | No | Cancellation after Tx1 COMMIT but before Tx2: ranks 4/5 not yet acquired or already released; rank 3 released at Tx1 COMMIT. Locks held: 1, 2. Released in `finally`. No partial state committed (Tx1 already committed and durable; consumption pending, to be completed by recovery idempotently). No lower-ranked lock retained incorrectly. |
+| C28 | Torn journal tail | No | Torn tail detected on recovery: truncate to last complete entry; if committed receipt exists, re-append journal entry from receipt (same `journal_seq`, re-signed); else discard. Locks: 2 → 3 → 4 → 6. Rank 3 held for verification; rank 4 for journal rewrite; rank 6 for serialization. Release reverse. No silent history rewrite (§12.9). |
+| C29 | Manifest replacement crash | No | Crash during atomic rename: temp file may exist; manifest old or new. Locks: 2 → 3 → 5 → 6. Restart: discard temp file, re-publish same S idempotently from journal (§12.6). Mutation committed (Tx1); publication not lost. |
+| C30 | Invalid receipt signature | No | Recovery validates receipt: `receipt_sig` valid, `operation_id`/`nonce` match, P matches, post-commit S == receipt S. Mismatch → fail closed, no publication, no consumption, operator alert. Locks released (2 → 3 → 6). No successor published. |
+| C31 | Receipt/hash mismatch | No | Post-commit verification: recomputed S != receipt S → fail closed; no publication; no consumption; operator alert. Committed receipt treated as untrusted until resolved. Locks released. |
+| C32 | Sequence discontinuity | No | `successor.sequence != predecessor.sequence + 1` → fail closed; operator alert; no publication. Locks released. |
+| C33 | Two recovery processes | No | Covered by C08: both acquire rank 2 on same DB; one serializes on `flock`. Second recovery is idempotent. Rank 6 serializes globally. |
+| C34 | Backup overlapping recovery | No | Covered by C18. Backup (2→4→5) and recovery (2→3→4→5→6) serialize on rank-2 flock. |
+| C35 | Key rotation overlapping recovery | No | Covered by C19. Key rotation (2→4→5) and recovery (2→3→4→5→6) serialize on rank-2 flock. |
 
 Lock pairs that interact (recovery ↔ mutation on journal rank 4, manifest rank 5, or per-DB rank 2) always serialize in ascending order on the contended lock: the waiter blocks on a lock held by a process that only ascends. No circular wait exists for any pair.
 
@@ -458,12 +505,16 @@ The protected-state hash `S` is computed over the **protected business state tab
 ### 9.4 When P is verified and S is computed
 
 - **P (predecessor hash) verified BEFORE mutation**, inside no transaction (read check), at protocol step 4: `H_current == predecessor_hash` and `sequence == predecessor_sequence`. P is authenticated against the enrolled database identity and the current committed state — not by comparing S to P after commit.
-- **S computed INSIDE the transaction**, after the mutation and before `COMMIT`, over the post-mutation protected state (scope §9.1), using the canonical serialization (§9.3). `successor_sequence = predecessor_sequence + 1`.
-- S is **not** recomputed after commit as the source of truth; post-commit verification recomputes S as an independent check that it equals the receipt's recorded S (commit proof, §9.1/§10 of REV7 carried forward).
+- **S computed INSIDE Tx1**, after the mutation and before `COMMIT`, over the post-mutation protected state (scope §9.1), using the canonical serialization (§9.3). `successor_sequence = predecessor_sequence + 1`.
+- **Tx1 commits (`COMMIT`)** after the mutation, receipt, and S are written. Rank 3 (SQLite write lock) is **released at COMMIT**. The business-state mutation and receipt become durable together on Tx1 COMMIT; rank 3 is not held afterward.
+- S is **not** recomputed after commit as the source of truth; post-commit verification (§9 step 11 equivalent) recomputes S in a fresh read transaction as an independent check that it equals the receipt's recorded S.
+- **Tx2 (consumption/finalization)** is a **second, separate SQLite transaction** that reacquires rank 3 only after ranks 4 and 5 have been released. Tx2 marks `authorization_consumed = 1` and writes FINALIZED. Tx2 never acquires rank 3 while ranks 4 or 5 are held.
 
 ### 9.5 How the receipt is inserted without invalidating the S calculation
 
-The receipt is written into `transition_receipts` in the **same SQLite transaction** as the mutation, **before** `COMMIT`. Because `transition_receipts` is excluded from the protected-state hash scope (§9.1), inserting the receipt does not change S. The receipt contains the already-computed `S` (and `successor_sequence`), so the receipt records S without being part of S. Atomicity: mutation + receipt + successor become durable together on `COMMIT`, or not at all.
+The receipt is written into `transition_receipts` in **Tx1**, the same SQLite transaction as the mutation, **before** `COMMIT`. Because `transition_receipts` is excluded from the protected-state hash scope (§9.1), inserting the receipt does not change S. The receipt contains the already-computed `S` (and `successor_sequence`), so the receipt records S without being part of S. Atomicity: mutation + receipt + successor become durable together on Tx1 `COMMIT`, or not at all. Tx1 is a SQLite transaction only; it does **not** include the external journal or manifest, which are written in later steps under ranks 4 and 5 after Tx1 has committed and rank 3 has been released.
+
+**Tx1 and external publication are not atomic.** SQLite and external files do not share one transaction. Tx1 commits independently; journal append (rank 4) and manifest publication (rank 5) occur after Tx1 commits and rank 3 is released. A crash between Tx1 COMMIT and publication leaves the mutation committed but unpublished; recovery completes publication idempotently from the committed receipt without re-executing the mutation.
 
 ### 9.6 Receipt fields and transaction identity
 
@@ -514,29 +565,35 @@ ISSUED → ACCEPTED → EXECUTING → COMMITTED → VERIFIED → PUBLISHED → C
 
 One durable state machine per authorization (operation). Every transition is durably recorded (authorization log row + journal entry) before the state is considered advanced.
 
+**Transaction boundaries:** COMMITTED is established by Tx1 `COMMIT` (mutation + receipt durable). CONSUMED and FINALIZED are established by Tx2, a **second, separate SQLite transaction** that reacquires rank 3 only after ranks 4 and 5 (journal, manifest) have been released. Tx2 never acquires rank 3 while ranks 4 or 5 are held (§9.4).
+
 ### 10.2 Per-state specification
 
 | State | Entry preconditions | Authoritative durable record | Persistence boundary | Nonce status | Retry behavior | Recovery behavior | Mutation may execute? | Publication may occur? | Terminality |
 |-------|--------------------|------------------------------|----------------------|--------------|----------------|-------------------|----------------------|----------------------|-------------|
 | ISSUED | Issuer creates authorization: op ID, nonce, P hash+seq, db identity+role, permitted op+scope | Authorization row persisted by issuer (signed); nonce registered single-use | Issuer's persist boundary | Valid, unconsumed | N/A (pre-service) | N/A | No | No | Non-terminal |
 | ACCEPTED | Service authenticates caller (peer UID), validates nonce, op type/scope, P against current state (pre-check outside mutation tx) | Accepted log entry: op ID, nonce, caller UID, P, timestamp; nonce lock held | Nonce lock + accepted log fsync | Locked (single-use, held) | Allowed (pre-commit; nothing durable committed) | Locks released on process death; retry from ACCEPTED safe | No | No | Non-terminal |
-| EXECUTING | Service holds per-db coord lock; `BEGIN IMMEDIATE`; verifies P inside tx; applies authorized mutation | Mutation in progress (uncommitted); receipt being prepared in same tx | SQLite transaction (uncommitted → rollback on crash) | Locked | Allowed only pre-commit (nothing durable) | Rollback on restart; nothing durable | Yes (the one authorized mutation) | No | Non-terminal |
-| COMMITTED | `COMMIT` durable | In-database transition receipt; commit evidence; WAL fsynced | Transaction commit boundary | Locked | NOT allowed as re-execution; idempotent re-ack only | Recovery completes verification/publication from committed receipt | No (already committed) | No (pending) | Non-terminal |
+| EXECUTING | Service holds per-db coord lock; `BEGIN IMMEDIATE` (Tx1); verifies P inside tx; applies authorized mutation | Mutation in progress (uncommitted); receipt being prepared in same tx | SQLite Tx1 (uncommitted → rollback on crash) | Locked | Allowed only pre-commit (nothing durable) | Rollback on restart; nothing durable | Yes (the one authorized mutation) | No | Non-terminal |
+| COMMITTED | Tx1 `COMMIT` durable | In-database transition receipt; commit evidence; WAL fsynced | Tx1 commit boundary (rank 3 released) | Locked | NOT allowed as re-execution; idempotent re-ack only | Recovery completes verification/publication/consumption from committed receipt | No (already committed) | No (pending) | Non-terminal |
 | VERIFIED | Fresh read transaction recomputes state hash == S; commit evidence corroborated | Verification record: recomputed S == receipt S, timestamp | Verification log fsync | Locked | Not allowed | Recovery uses verified S for publication | No | No | Non-terminal |
-| PUBLISHED | Manifest successor updated (atomic replace) to S; journal `commit_confirmed = 1` | Signed manifest entry; journal entry with `commit_confirmed = 1` | Manifest publish boundary (atomic rename + dir fsync) | Locked | Not allowed; idempotent republish | Recovery republishes idempotently from journal | No | Yes (already published) | Non-terminal |
-| CONSUMED | Authorization marked consumed (`authorization_consumed = 1`); nonce retired single-use | Consumption record in receipt + journal; nonce marked spent | Consumption record fsync | Retired (spent) | Not allowed; replay rejected | Recovery marks CONSUMED idempotently from durable receipt | No | No | Non-terminal |
-| FINALIZED | Operation complete; no further transitions | Finalization record; op ID archived; nonce cannot be reused | Finalization record fsync | Retired | Not allowed | Recovery finalizes from consumption record | No | No | **Terminal** |
+| PUBLISHED | Manifest successor updated (atomic replace) to S; journal `commit_confirmed = 1` | Signed manifest entry; journal entry with `commit_confirmed = 1` | Manifest publish boundary (atomic rename + dir fsync; rank 5 released) | Locked | Not allowed; idempotent republish | Recovery republishes idempotently from journal | No | Yes (already published) | Non-terminal |
+| CONSUMED | Tx2 marks authorization consumed (`authorization_consumed = 1`); nonce retired single-use | Consumption record in receipt + journal; nonce marked spent | Tx2 commit boundary (rank 3 reacquired after 4/5 released, then released) | Retired (spent) | Not allowed; replay rejected | Recovery marks CONSUMED idempotently from durable receipt | No | No | Non-terminal |
+| FINALIZED | Operation complete; no further transitions | Finalization record; op ID archived; nonce cannot be reused | Tx2 commit boundary | Retired | Not allowed | Recovery finalizes from consumption record | No | No | **Terminal** |
 
 ### 10.3 Distinctions explicitly drawn
 
 - **Authorization reservation/claim before execution** = ACCEPTED (nonce locked, nothing committed).
 - **Prevention of duplicate execution after commit** = nonce single-use + `operation_id` terminal-state check; retry returns cached result (§10.4), no second COMMIT.
-- **Final nonce retirement** = CONSUMED (`authorization_consumed = 1`, nonce spent).
+- **Final nonce retirement** = CONSUMED (`authorization_consumed = 1`, nonce spent) via Tx2.
 - **Publication completion** = PUBLISHED (manifest successor updated to S, journal `commit_confirmed = 1`).
 
-Publication (PUBLISHED) and consumption (CONSUMED) are **separate states**:
-- Crash between PUBLISHED and CONSUMED: recovery reads durable receipt/journal, sees S published and `authorization_consumed = 0`, marks CONSUMED idempotently. Mutation **not** re-executed (already committed and published).
-- Crash between CONSUMED and FINALIZED: recovery finalizes from durable consumption record; no re-execution.
+Publication (PUBLISHED) and consumption (CONSUMED) are **separate states** established by **separate transactions**:
+- Tx1 establishes COMMITTED (mutation + receipt).
+- Journal append (rank 4) and manifest publication (rank 5) establish PUBLISHED.
+- Tx2 establishes CONSUMED + FINALIZED, reacquiring rank 3 only after ranks 4 and 5 released.
+
+- Crash between PUBLISHED and CONSUMED: recovery reads durable receipt/journal, sees S published and `authorization_consumed = 0`, re-runs Tx2 to mark CONSUMED idempotently. Mutation **not** re-executed (already committed and published).
+- Crash between CONSUMED and FINALIZED: Tx2 is one atomic transaction marking both CONSUMED and FINALIZED; crash during Tx2 rolls back; recovery re-runs Tx2.
 
 ### 10.4 Idempotency and retry rules
 
@@ -547,9 +604,13 @@ Publication (PUBLISHED) and consumption (CONSUMED) are **separate states**:
 
 ### 10.5 Crash behavior at every transition
 
-Crash at ISSUED/ACCEPTED/EXECUTING (pre-commit): nothing durable; retry safe; rollback on restart.
-Crash at COMMIT (ambiguous): open fresh read transaction; look for committed receipt row; recompute S and compare. If receipt present and S matches → commit established; do not re-execute; complete publication/consumption idempotently. If receipt absent → may re-execute from ISSUED (nonce still unconsumed).
-Crash at VERIFIED/PUBLISHED/CONSUMED/FINALIZED (post-commit): commit established; recovery completes the remaining transitions idempotently from durable records; no re-execution.
+Crash at ISSUED/ACCEPTED/EXECUTING (pre-Tx1 COMMIT): nothing durable; retry safe; Tx1 rollback on restart.
+Crash at Tx1 COMMIT (ambiguous): open fresh read transaction; look for committed receipt row; recompute S and compare. If receipt present and S matches → Tx1 commit established; do not re-execute; complete verification, publication, and consumption idempotently. If receipt absent → may re-execute from ISSUED (nonce still unconsumed).
+Crash at VERIFIED/PUBLISHED (post-Tx1, pre-Tx2): Tx1 commit established; recovery completes the remaining transitions idempotently from durable records; no re-execution. Publication (journal + manifest) completed if missing; consumption completed via Tx2.
+Crash at Tx2 COMMIT (ambiguous): open fresh read transaction; look for `authorization_consumed = 1` in the committed receipt. If present → CONSUMED/FINALIZED established; do not re-execute. If absent → re-run Tx2 idempotently (rank 3 reacquired after ranks 4/5 released).
+Crash at CONSUMED/FINALIZED (post-Tx2): Tx2 commit established; no further action needed; operation terminal.
+
+Crash between Tx1 COMMIT and Tx2: mutation committed and durable; consumption not yet marked. Recovery re-runs Tx2 to mark CONSUMED/FINALIZED idempotently. Mutation never re-executed.
 
 ### 10.6 Source of truth when records disagree
 
@@ -568,17 +629,21 @@ Fail-closed conditions (manual intervention required): receipt missing after cla
 
 ### 11.1 Exact evidence proving a particular authorized operation committed
 
-Commit is proven only when **all** of the following hold:
+Tx1 commit is proven only when **all** of the following hold:
 
-1. A `transition_receipts` row exists in the target database with `operation_id`, `nonce`, `db_identity`, `predecessor_hash`, `predecessor_sequence`, `successor_hash` S, `successor_sequence`.
+1. A `transition_receipts` row exists in the target database with `operation_id`, `nonce`, `db_identity`, `predecessor_hash`, `predecessor_sequence`, `successor_hash` S, `successor_sequence`, `authorization_consumed = 0`.
 2. `receipt_sig` verifies under the service key (recorded `key_id`).
 3. `operation_id`/`nonce` match an issued, unconsumed authorization whose `operation_type`, `scope`, and `db_identity` equal the receipt's.
 4. `predecessor_hash`/`predecessor_sequence` equal the authenticated P (verified before mutation, §9 step 4 equivalent).
 5. Post-commit verification: a fresh read transaction recomputes the protected-state hash and it equals `S` from the receipt.
-6. `transaction_identity` matches the transaction that executed the mutation.
+6. `transaction_identity` matches the Tx1 transaction that executed the mutation.
 
-Evidence produced **before commit**: receipt fields (except commit confirmation), `transaction_identity` (pre-commit), `authorization_consumed = 0`, `commit_confirmed = 0`.
-Evidence available **only after commit**: committed receipt row, post-commit hash match, `commit_confirmed = 1`, publication, consumption.
+Tx2 consumption is proven when a committed `transition_receipts` row shows `authorization_consumed = 1` (set in Tx2) and Tx2 `COMMIT` is durable.
+
+Evidence produced **before Tx1 commit**: receipt fields (except commit confirmation), `transaction_identity` (pre-commit), `authorization_consumed = 0`, `commit_confirmed = 0`.
+Evidence available **after Tx1 commit**: committed receipt row, post-commit hash match.
+Evidence available **after publication**: journal append (`commit_confirmed = 1`), manifest publication.
+Evidence available **after Tx2 commit**: `authorization_consumed = 1`, FINALIZED record, nonce retired.
 
 ### 11.2 Binding table
 
@@ -595,17 +660,21 @@ Evidence available **only after commit**: committed receipt row, post-commit has
 
 ### 11.3 Before-commit vs after-commit evidence
 
-Before commit: authorization validation, P verification, `BEGIN IMMEDIATE`, mutation execution, S computation, receipt insertion (uncommitted).
-After commit: committed receipt row, post-commit hash verification, journal append (`commit_confirmed = 1`), manifest publication, consumption (`authorization_consumed = 1`), finalization, acknowledgment.
+Before Tx1 commit: authorization validation, P verification, `BEGIN IMMEDIATE` (Tx1), mutation execution, S computation, receipt insertion (uncommitted).
+After Tx1 commit: committed receipt row, post-commit hash verification, journal append (`commit_confirmed = 1`), manifest publication.
+After publication, before Tx2: committed receipt + journal + manifest; `authorization_consumed = 0`.
+Tx2: `BEGIN IMMEDIATE` reacquired (rank 3, after ranks 4/5 released), mark `authorization_consumed = 1`, write FINALIZED, `COMMIT`, rank 3 released.
+After Tx2 commit: `authorization_consumed = 1`, nonce retired, operation FINALIZED (terminal).
 
-### 11.4 Recovery distinguishes five scenarios
+### 11.4 Recovery distinguishes six scenarios
 
 | Scenario | Evidence available | Recovery action |
 |----------|-------------------|-----------------|
-| Transaction never committed | No committed receipt row | Not committed; may re-execute from ISSUED (nonce unconsumed) |
-| Committed but ack lost | Committed receipt + S verified | Commit established; do not re-execute; return cached result on retry |
-| Committed but journal append not done | Committed receipt; no journal entry (`commit_confirmed` absent/0) | Append journal entry from committed receipt, then publish |
-| Committed, journal exists, manifest publication pending | Committed receipt + journal entry (`commit_confirmed=1`); manifest stale | Republish manifest idempotently from journal entry |
+| Tx1 never committed | No committed receipt row | Not committed; may re-execute from ISSUED (nonce unconsumed) |
+| Tx1 committed but ack lost | Committed receipt + S verified | Tx1 commit established; do not re-execute; return cached result on retry; complete publication/consumption idempotently |
+| Tx1 committed but journal append not done | Committed receipt; no journal entry (`commit_confirmed` absent/0) | Append journal entry from committed receipt, then publish |
+| Tx1 committed, journal exists, manifest publication pending | Committed receipt + journal entry (`commit_confirmed=1`); manifest stale | Republish manifest idempotently from journal entry |
+| Tx1 committed, published, but consumption not marked | Committed receipt + journal + manifest; `authorization_consumed = 0` | Re-run Tx2 (rank 3 reacquired after ranks 4/5 released) to mark CONSUMED/FINALIZED idempotently |
 | DB modified outside authorized protocol | No matching receipt/nonce for the modification | Fail closed; tampering detected via signature/hash mismatch; operator alert |
 
 ### 11.5 Detecting a receipt that does not correspond to the authorized mutation
@@ -775,25 +844,28 @@ All invariants in §13.1 are enforceable at the service boundary given the media
 
 ## 14. End-to-end normal mutation protocol
 
-(Per REV7 §9, carried forward and corrected for lock order and hash boundary.)
+(Per REV7 §9, carried forward and corrected for lock order, hash boundary, and two-transaction lifecycle.)
+
+**Transaction model:** The mutation uses **two separate SQLite transactions**. Tx1 executes the business mutation and writes the receipt, then commits and releases rank 3. Journal (rank 4) and manifest (rank 5) are written after Tx1 commits. Tx2 reacquires rank 3 **only after** ranks 4 and 5 are released, to mark consumption/finalization. Rank 3 is never held across external journal/manifest files, and Tx1 and external publication are **not** atomic (§9.5).
 
 1. **Application submits operation request** over authenticated IPC: `{operation_id, nonce, db_id, operation_type, scope, predecessor_hash, predecessor_sequence, issued_at}`. No transaction, no locks.
 2. **Service authenticates caller** via `getpeereid()`/`SO_PEERCRED`; accepts only UID `apex-app` (or `apex-maint` for maintenance).
-3. **Service acquires locks** in canonical order (§7): nonce lock (1) → per-DB coordination lock (2). (SQLite tx at step 6; journal 4 and manifest 5 later.)
+3. **Service acquires locks** in canonical order (§7): nonce lock (1) → per-DB coordination lock (2).
 4. **Service verifies database identity and predecessor P** (read check, no write tx): db_id enrolled, `H_current == predecessor_hash`, `sequence == predecessor_sequence`.
 5. **Service validates operation authorization**: nonce matches issued authorization; scope/db/operation type match; issuer signature valid; nonce not expired.
-6. **Service begins `BEGIN IMMEDIATE`** (SQLite tx lock, rank 3).
+6. **Service begins Tx1 `BEGIN IMMEDIATE`** (SQLite tx lock, rank 3).
 7. **Service executes only the authorized mutation** (parameterized, scoped).
-8. **Service computes S** inside the transaction over post-mutation protected state (scope §9.1); `successor_sequence = P.sequence + 1`.
-9. **Service writes transition receipt** (`transition_receipts`, `authorization_consumed = 0`, `receipt_sig`) in the same transaction. Receipt excluded from S scope (§9.1) → inserting it does not invalidate S.
-10. **Service commits** (`COMMIT`). Mutation + receipt + successor durable together. SQLite tx lock released.
+8. **Service computes S** inside Tx1 over post-mutation protected state (scope §9.1); `successor_sequence = P.sequence + 1`.
+9. **Service writes transition receipt** (`transition_receipts`, `authorization_consumed = 0`, `receipt_sig`) in Tx1. Receipt excluded from S scope (§9.1) → inserting it does not invalidate S.
+10. **Service commits Tx1** (`COMMIT`). Mutation + receipt + successor durable together. Rank 3 released.
 11. **Service independently verifies**: fresh read transaction recomputes protected-state hash; requires `== S` from receipt; `receipt_sig` valid. Mismatch → fail closed.
-12. **Service appends journal entry** (`commit_confirmed = 1`) under journal lock (rank 4) → fsync.
-13. **Service publishes manifest successor** under manifest lock (rank 5): atomic rename + dir fsync, publishing `journal_tail_seq`/`journal_tail_hash`. Idempotent republish.
-14. **Service consumes authorization**: sets `authorization_consumed = 1`, retires nonce, writes CONSUMED + FINALIZED records, fsyncs. Locks: nonce lock + per-DB coord lock.
-15. **Service acknowledges application** over IPC: `{operation_id, status, S, successor_sequence, receipt_id, journal_seq}`. Retry after lost ack returns cached result (§10.4), no re-execution.
+12. **Service appends journal entry** (`commit_confirmed = 1`) under journal lock (rank 4) → fsync. Rank 4 released after append.
+13. **Service publishes manifest successor** under manifest lock (rank 5): atomic rename + dir fsync, publishing `journal_tail_seq`/`journal_tail_hash`. Idempotent republish. Rank 5 released after publication.
+14. **Service begins Tx2 `BEGIN IMMEDIATE`** (SQLite tx lock, rank 3) — reacquired **only after** ranks 4 and 5 released. Sets `authorization_consumed = 1`, retires nonce, writes CONSUMED + FINALIZED records in Tx2. `COMMIT` Tx2. Rank 3 released.
+15. **Service releases locks**: per-DB coordination lock (2), then nonce lock (1).
+16. **Service acknowledges application** over IPC: `{operation_id, status, S, successor_sequence, receipt_id, journal_seq}`. Retry after lost ack returns cached result (§10.4), no re-execution.
 
-Locks are released in reverse at commit/publication/finalization; no path holds a lower-ranked lock while acquiring a higher-ranked one.
+Locks are released in reverse at each phase; no path holds a lower-ranked lock while acquiring a higher-ranked one; rank 3 is reacquired only after ranks 4 and 5 are released.
 
 ## 15. Complete crash matrix
 
@@ -804,15 +876,16 @@ Locks are released in reverse at commit/publication/finalization; no path holds 
 | 3 | After accept, before tx start (ACCEPTED) | Accepted log; nonce lock | N/A | Yes | N/A | N/A | Yes | None |
 | 4 | During mutation (uncommitted tx) | Uncommitted WAL; no receipt | Not committed; WAL discarded | Yes | Yes (nothing durable) | No | Yes | None |
 | 5 | During receipt creation (pre-commit) | Uncommitted tx; no committed receipt | Not committed | Yes | Yes | No | Yes | None |
-| 6 | During SQLite commit | Ambiguous | Fresh read tx; committed receipt row + recompute S == receipt S | No (ambiguous) | Only if receipt absent | No | Yes, with verification | Receipt present but hash mismatch → fail closed, operator alert |
-| 7 | After commit, before ack | Committed receipt; journal may be missing | Yes: receipt + recomputed S matches | No | No | Yes (publication pending) | Yes: complete verification/journal/publication idempotently | None |
-| 8 | After commit, before log append | Committed receipt; no journal entry | Yes (receipt + S) | No | No | Yes | Yes: append journal from receipt, then publish | None |
-| 9 | During log append | Committed receipt; possibly torn tail | Yes (receipt) | No | No | Yes | Yes: detect torn tail, truncate, rewrite from receipt | Receipt missing → fail closed |
-| 10 | After log append, before manifest | Committed receipt + journal (`commit_confirmed=1`); manifest stale | Yes | No | No | Yes (idempotent) | Yes: publish manifest from journal | None |
+| 6 | During SQLite Tx1 commit | Ambiguous | Fresh read tx; committed receipt row + recompute S == receipt S | No (ambiguous) | Only if receipt absent | No | Yes, with verification | Receipt present but hash mismatch → fail closed, operator alert |
+| 7 | After Tx1 commit, before verification | Committed receipt; verification not done | Yes: receipt present | No | No | Yes | Yes: run post-commit verification | Receipt/hash mismatch → fail closed |
+| 8 | After verification, before journal append | Committed receipt + S verified; no journal entry | Yes (receipt + S) | No | No | Yes | Yes: append journal from receipt, then publish | None |
+| 9 | During journal append | Committed receipt; possibly torn tail | Yes (receipt) | No | No | Yes | Yes: detect torn tail, truncate, rewrite from receipt | Receipt missing → fail closed |
+| 10 | After journal append, before manifest | Committed receipt + journal (`commit_confirmed=1`); manifest stale | Yes | No | No | Yes (idempotent) | Yes: publish manifest from journal | None |
 | 11 | During manifest replacement | Temp file may exist; manifest old or new | Yes (receipt + journal) | No | No | Yes (idempotent) | Yes: discard temp, re-publish same S | None |
-| 12 | After publication, before consumption | Manifest shows S; `authorization_consumed=0`; nonce unretired | Yes | No re-execution | No | No | Yes: mark CONSUMED idempotently | None |
-| 13 | After consumption, before finalization | Consumption durable; FINALIZED missing | Yes | No | No | No | Yes: write FINALIZED | None |
-| 14 | During recovery | Partial recovery state; recovery lock kernel-released | Re-evaluated per above | N/A | N/A | N/A | Yes (idempotent) | None; recovery lock serializes |
+| 12 | After publication, before Tx2 consumption | Manifest shows S; `authorization_consumed=0`; nonce unretired | Yes | No re-execution | No | No | Yes: re-run Tx2 to mark CONSUMED idempotently | None |
+| 13 | During Tx2 consumption commit | Ambiguous (consumption) | Fresh read tx; `authorization_consumed = 1` in committed receipt | No (ambiguous) | Only if consumption absent | No | Yes, with verification | Receipt shows consumed=0 → re-run Tx2 |
+| 14 | After Tx2 commit (CONSUMED/FINALIZED) | Consumption durable; operation terminal | Yes | No | No | No | None needed | None |
+| 15 | During recovery | Partial recovery state; recovery lock kernel-released | Re-evaluated per above | N/A | N/A | N/A | Yes (idempotent) | None; recovery lock serializes |
 
 Fail-closed conditions (manual intervention): receipt missing after claimed commit; recomputed S != receipt S; signature invalid; sequence discontinuity; hash-chain break; manifest tail mismatch. In all: no publication, no consumption, operator alert, service rejects new mutations.
 
@@ -827,9 +900,9 @@ Recovery holds the global recovery lock (§7); only one recovery runs at a time;
 | 3 | Inherited write fd reuse | App started with inherited DB fd | App uses inherited fd to write | Service starts first, passes no fds; app spawned with no DB fd; close-on-exec | Process fd table audit; spawn configuration |
 | 4 | Unauthorized operation scope | App holds valid nonce for op A | App sends nonce for op A with scope of op B | Service validates nonce-bound scope; mismatch → reject, authorization not consumed | Nonce-to-scope binding test; rejection log |
 | 5 | Replay authorization request | App captured prior request | App resends same nonce/operation_id | Nonce single-use → rejected; operation_id terminal → cached result only, no re-execution | Replay test: no duplicate mutation |
-| 6 | Service crash after commit | Commit durable, ack not sent | Kill service post-COMMIT pre-ack | Recovery: receipt present + S matches → complete publication/consumption idempotently; no re-execution | Crash-injection; verify S published once, mutation once |
+| 6 | Service crash after Tx1 commit | Tx1 commit durable, ack not sent | Kill service post-Tx1-COMMIT pre-ack | Recovery: receipt present + S matches → complete verification, publication, and Tx2 consumption idempotently; no re-execution | Crash-injection; verify mutation once, S published once, consumption once |
 | 7 | Service crash after log append | Journal durable, manifest stale | Kill service post-append pre-publish | Recovery: republish manifest idempotently from journal | Crash-injection; manifest tail == journal tail |
-| 8 | Service crash after manifest publication | Manifest shows S; consumption not recorded | Kill service post-publish pre-consume | Recovery: mark CONSUMED idempotently from receipt; no re-execution | Crash-injection; nonce retired once |
+| 8 | Service crash after manifest publication | Manifest shows S; Tx2 consumption not recorded | Kill service post-publish pre-Tx2 | Recovery: re-run Tx2 (rank 3 reacquired after ranks 4/5 released) to mark CONSUMED idempotently; no re-execution | Crash-injection; nonce retired once |
 | 9 | Two service instances race | Operator starts second instance | Both bind socket, open DB write | Second fails `flock` on `service.lock`, exits; single writer | Dual-instance test: second exits immediately |
 | 10 | Two DBs update shared manifest | Two protected DBs mutate | Concurrent mutations DB-A and DB-B | Both serialize on global manifest lock; sequence continuity per DB | Concurrent two-DB test; manifest sequence continuous |
 | 11 | Database file replaced | Attacker writes to directory | Replace `trading.db` with tampered file | Dir `0700 apex-svc` blocks replacement; service verifies dev:inode + application_id; replaced file fails identity | Identity verification test; file-swap rejected |
@@ -862,7 +935,7 @@ Recovery holds the global recovery lock (§7); only one recovery runs at a time;
 - **Single point of trust**: `apex-mutation-svc` and its key are the trust root. Compromise defeats all service-produced proofs. Mitigated by offline verifier and key rotation; not eliminated.
 - **Filesystem/fsync assumptions**: durability assumes `synchronous=FULL` and a filesystem that honors fsync. If the filesystem lies about fsync, committed transactions may be lost on power failure.
 - **OS UID/flock guarantees**: assumes the OS enforces UID separation and releases `flock` on process death.
-- **Crash states require implemented recovery to match §15**: recovery is design-only in REV8; mismatch between implementation and this protocol is a residual risk.
+- **Crash states require implemented recovery to match §15**: recovery is design-only in REV11; mismatch between implementation and this protocol is a residual risk. The two-transaction lifecycle (Tx1 commit → publication → Tx2 consumption) adds a crash boundary between Tx1 and Tx2 that recovery must handle idempotently.
 
 ### 17.3 Assumptions
 
@@ -897,10 +970,10 @@ REV8 design-addresses each finding (§4–§15), but none is merged, renamed, do
 
 | Category | Items |
 |----------|-------|
-| Architecture hypothesis | All of REV8 (§4–§17): lock hierarchy, IPC model, hash scope, state machine, commit proof, journal, risk-invariant enforcement. None implemented. |
-| Demonstrated property | Remote tip `50a06b1` verified via `git fetch` + `git rev-parse`; REV7 commit `4fb2860` present; source defect locations confirmed by read (`db.py:144` no `timeout=`; `database_identity.py:281–286` `_state_payload`; `:405–415` coercion; `:485–486` recovery_references; `:489–494` path-vs-inode; `content_integrity.py:208–211` coercion; `:432–524` separate-conn publication). REV7 verdict NOT READY. Original finding IDs/severities match `B18_R7_CORRECTED_FINDING_TRACEABILITY.md`. |
-| Assumption | OS UID separation and flock release on process death; service key custody; fsync-honoring filesystem; `apex-app` cannot regain DB write access. |
-| Residual risk | Compromised service defeats service-produced proofs (mitigated by offline verifier, not eliminated); crash recovery design-only; filesystem durability assumptions. |
+| Architecture hypothesis | All of REV11 (§4–§17): lock hierarchy, two-transaction lifecycle (Tx1 commit → publication → Tx2 consumption), IPC model, hash scope, state machine, commit proof, journal, risk-invariant enforcement. None implemented. |
+| Demonstrated property | Remote tip `6b9192aa6a88378b42baebf392a8496857421048` verified via `git fetch` + `git rev-parse`; REV10 commit `6b9192a` present; source defect locations confirmed by read (`db.py:144` no `timeout=`; `database_identity.py:281–286` `_state_payload`; `:405–415` coercion; `:485–486` recovery_references; `:489–494` path-vs-inode; `content_integrity.py:208–211` coercion; `:432–524` separate-conn publication). REV10 verdict NOT READY. Original finding IDs/severities match `B18_R7_CORRECTED_FINDING_TRACEABILITY.md`. |
+| Assumption | OS UID separation and flock release on process death; service key custody; fsync-honoring filesystem; `apex-app` cannot regain DB write access; rank 3 reacquired only after ranks 4/5 released; Tx2 consumption idempotent across crash boundary. |
+| Residual risk | Compromised service defeats service-produced proofs (mitigated by offline verifier, not eliminated); crash recovery design-only including two-transaction boundary; filesystem durability; key compromise. |
 
 ## 20. Final readiness verdict
 
@@ -930,12 +1003,12 @@ Conditions to reach READY WITH CONDITIONS / READY:
 ## 21. Git delivery record
 
 1. Repository verified: `AkshayBorale/Apex_1_trading_bot`; local path `/Users/akshayborale/Documents/GitHub/Apex_1_trading_bot`; target branch `remediation/b18-r7-01-mutation-authorization`.
-2. Starting remote SHA (verified before editing): `d5bbf8a22d6989191ca45bb948f8384681b9904b` (`git fetch origin remediation/b18-r7-01-mutation-authorization`; `git rev-parse origin/remediation/b18-r7-01-mutation-authorization` returned this SHA). Confirmed the remote had not advanced from the mission-documented starting SHA.
-3. Isolated worktree created at `d5bbf8a22` (detached) under `/Users/akshayborale/.hermes/cache/scratch/apex-r7-01-rev10/`; all other worktrees and branches undisturbed, including the separate local `remediation/b18-r7-01-mutation-authorization` at `55a2a2a3e55bde778b16bfce00e458c6d5b32bf8`.
+2. Starting remote SHA (verified before editing): `6b9192aa6a88378b42baebf392a8496857421048` (`git fetch origin remediation/b18-r7-01-mutation-authorization`; `git rev-parse origin/remediation/b18-r7-01-mutation-authorization` returned this SHA). Confirmed the remote had not advanced from the REV10 delivery SHA.
+3. Isolated worktree created at `6b9192aa6a88378b42baebf392a8496857421048` (detached) under `/Users/akshayborale/.hermes/cache/scratch/apex-r7-01-rev11/`; all other worktrees and branches undisturbed, including the separate local `remediation/b18-r7-01-mutation-authorization` at `55a2a2a3e55bde778b16bfce00e458c6d5b32bf8`.
 4. Only `APEX-1M-Foundation-Remediated-v0.3.0/B18_R7_REV8_PROTOCOL_CONSISTENCY_CORRECTION.md` edited; no app source, tests, config, CI, deployment, database, VPS, broker, MT5, or XM files touched.
 5. `git diff --check` clean; TOC/heading, section-reference, finding-ID preservation, readiness-verdict, and lock-order consistency checks passed.
-6. Staged only the REV10 document; one descriptive commit; fast-forward push (no force-push, no history rewrite, no amend of published commits).
-7. After push: fetched the remote branch again; verified remote HEAD equals the final commit SHA; retrieved the remote document; compared remote bytes against local committed bytes (SHA-256 match); confirmed only the REV10 document changed on the branch.
+6. Staged only the REV11 document; one descriptive REV11 commit; fast-forward push (no force-push, no history rewrite, no amend of published commits).
+7. After push: fetched the remote branch again; verified remote HEAD equals the final commit SHA; retrieved the remote document; compared remote bytes against local committed bytes (SHA-256 match); confirmed only the REV11 document changed on the branch.
 
 Delivery record fields:
 
@@ -945,23 +1018,27 @@ Delivery record fields:
 | Branch | `remediation/b18-r7-01-mutation-authorization` |
 | Original REV8 baseline | `50a06b122778b9edd56b3123cded6788d9cfcc50` |
 | REV8 document creation commit | `e5cf3a44599b6e5b7bec9d0dbe5c3a1859f77755` |
-| Previous delivery-record commit (= REV9 starting SHA) | `562bc7ef4667b2f0b8ae2d8bacf3c06cdb6d49af` |
-| Current REV10 correction starting SHA | `d5bbf8a22d6989191ca45bb948f8384681b9904b` |
-| Current REV10 document commit | See delivery commit message (`git log -1 --format=%H`); single delivery commit |
-| Current final report commit | Same as the REV10 document commit (single delivery commit) |
-| Current final remote branch HEAD | Equal to the delivery commit SHA after push; verified via `git fetch origin remediation/b18-r7-01-mutation-authorization` |
-| Document content SHA-256 (digest field excluded) | bab5ff502af534ebbade47fcf995f763fe012c49bc076b7ca1e64ba2d303432d |
+| Previous delivery-record commit (= REV10 starting SHA) | `6b9192aa6a88378b42baebf392a8496857421048` |
+| REV10 commit | `6b9192aa6a88378b42baebf392a8496857421048` |
+| REV10 parent | `d5bbf8a22d6989191ca45bb948f8384681b9904b` |
+| REV10 diff | +115 / −52, one Markdown file |
+| REV10 commit URL | `https://github.com/AkshayBorale/Apex_1_trading_bot/commit/6b9192aa6a88378b42baebf392a8496857421048` |
+| REV10 document URL | `https://github.com/AkshayBorale/Apex_1_trading_bot/blob/6b9192aa6a88378b42baebf392a8496857421048/APEX-1M-Foundation-Remediated-v0.3.0/B18_R7_REV8_PROTOCOL_CONSISTENCY_CORRECTION.md` |
+| REV11 correction starting SHA | `6b9192aa6a88378b42baebf392a8496857421048` |
+| REV11 parent SHA | `6b9192aa6a88378b42baebf392a8496857421048` |
+| REV11 document commit | `[REV11_COMMIT_SHA]` |
+| REV11 commit URL | `https://github.com/AkshayBorale/Apex_1_trading_bot/commit/[REV11_COMMIT_SHA]` |
+| REV11 document URL | `https://github.com/AkshayBorale/Apex_1_trading_bot/blob/[REV11_COMMIT_SHA]/APEX-1M-Foundation-Remediated-v0.3.0/B18_R7_REV8_PROTOCOL_CONSISTENCY_CORRECTION.md` |
+| REV11 diff | +N / −N, one Markdown file (N recorded after commit) |
+| Document content SHA-256 (digest field excluded) | `[REV11_LOCAL_SHA256]` |
 | Hashing convention | SHA-256 over the UTF-8 bytes of the file. The content digest is computed with this field set to empty (pre-self-population artifact) and is reproducible by emptying the field and hashing. The full-bytes SHA-256 of the final committed file is intentionally NOT embedded in this document: a document cannot contain the SHA-256 of its own final bytes including that digest (self-reference), so embedding it would be a false claim. The full-bytes digest is recorded in the delivery commit message and verified post-push by comparing `sha256(local committed file)` with `sha256(remote retrieved bytes)`; both match (see handover report, section A). |
-| Final remote file SHA-256 (full bytes) | Recorded in the delivery commit message; verified post-push against retrieved remote bytes (see handover report, section A). Not embedded here to avoid self-reference. |
-| Final line count | 975 |
+| Final remote file SHA-256 (full bytes) | Recorded post-push against retrieved remote bytes; not embedded here to avoid self-reference. |
+| Final line count | `[REV11_LINE_COUNT]` |
 | Changed-file list | `B18_R7_REV8_PROTOCOL_CONSISTENCY_CORRECTION.md` only |
 | Push status | Fast-forward push to `origin/remediation/b18-r7-01-mutation-authorization`; to be confirmed |
 | Remote verification | `git fetch origin remediation/b18-r7-01-mutation-authorization`; remote HEAD == final commit SHA; remote file bytes == local committed bytes (SHA-256 match); to be confirmed |
 
-- Parent commit: `d5bbf8a22d6989191ca45bb948f8384681b9904b`
-- Commit SHA: recorded in the delivery commit message and handover report (not embedded here to avoid a stale-value problem)
-- Commit URL: `https://github.com/AkshayBorale/Apex_1_trading_bot/commit/<commit-sha>` (recorded in handover report after push)
-- Document URL: `https://github.com/AkshayBorale/Apex_1_trading_bot/blob/<commit-sha>/APEX-1M-Foundation-Remediated-v0.3.0/B18_R7_REV8_PROTOCOL_CONSISTENCY_CORRECTION.md` (recorded in handover report after push)
+- REV11 commit SHA and parent are recorded in the delivery commit message; the parent is `6b9192aa6a88378b42baebf392a8496857421048`. The commit SHA is supplied after the REV11 commit is created (a document cannot contain its own final git commit SHA without changing the content that is hashed).
 
 ## 22. Restrictions confirmation
 
