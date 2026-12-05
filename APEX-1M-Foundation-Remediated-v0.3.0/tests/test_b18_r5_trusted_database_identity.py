@@ -1,4 +1,4 @@
-"""\n# CI baseline marker only: no behavioral test changes.B-18 Revision 5 — adversarial tests for trusted database identity.
+"""B-18 Revision 5 — adversarial tests for trusted database identity.
 
 Security contract under test (Revision 5):
 - The externally signed manifest (app.database_identity), kept outside the
@@ -24,6 +24,8 @@ isolation.
 The manifest, rollback state and HMAC key are monkeypatched to tmp_path so
 the real ~/.config/apex-1m key custody material is never touched.
 """
+# CI baseline marker only: no behavioral test changes.
+
 
 import os
 import shutil
