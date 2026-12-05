@@ -24,6 +24,7 @@ application process that controls both the database file and the manifest
 signing key (and can re-sign or roll back both). Such an attacker is
 outside the claimed boundary and is documented as such.
 """
+# CI baseline marker only: no behavioral application-code changes.
 from __future__ import annotations
 
 import json
