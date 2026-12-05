@@ -8,6 +8,7 @@ import sys
 import json
 import time
 import hashlib
+import tempfile
 import hmac
 import sqlite3
 from datetime import datetime, timezone
@@ -41,7 +42,11 @@ from app.models import (
 )
 from app.db import (
     ApexDB,
+    DB_ROLE_PRODUCTION,
+    DB_ROLE_SHADOW_SIM,
+    get_daily_risk_state,
     init_db,
+    _record_integrity,
     reconcile_on_restart,
     make_intent_id,
     intent_exists,
@@ -49,6 +54,10 @@ from app.db import (
     log_audit_event,
     update_daily_risk_state,
     get_connection,
+)
+from app.simulation.date_authority import (
+    sim_update_daily_equity_only,
+    TEST_ONLY_SYNTHETIC_DATE_AUTHORITY,
 )
 from app.symbol_validator import (
     validate_symbol_properties,
@@ -75,8 +84,13 @@ from app.risk_engine import (
 def isolated_hmac_key(monkeypatch, tmp_path):
     """Keep tests from reading or changing the developer's real audit key."""
     import app.config as config
+    import app.database_identity as di
     key_path = tmp_path / "audit_hmac.key"
     monkeypatch.setattr(config, "_get_hmac_key_path", lambda: key_path)
+    monkeypatch.setattr(di, "_get_manifest_path", lambda: tmp_path / "database_identity_manifest.json")
+    monkeypatch.setattr(di, "_get_state_path", lambda: tmp_path / "database_identity_state.json")
+    import app.content_integrity as ci
+    monkeypatch.setattr(ci, "_get_integrity_manifest_path", lambda: tmp_path / "content_integrity_manifest.json")
 
 
 @pytest.fixture
@@ -88,8 +102,36 @@ def hmac_key():
 def db(tmp_path):
     """Provide a fresh DB path for each test."""
     db_path = str(tmp_path / "apex-1m-test.db")
-    init_db(db_path)
+    init_db(db_path, role=DB_ROLE_SHADOW_SIM)
     yield db_path
+
+
+def _seed_production_day(path, date="2026-11-24", equity=10000.0):
+    """Seed a day on a PRODUCTION-classified database.
+
+    Production date advancement is fail-closed (B-17 unresolved), so a
+    production day cannot be created through the API; it is seeded directly
+    for tests that drive the production risk gate against pre-existing state.
+    """
+    init_db(path, role=DB_ROLE_PRODUCTION)
+    with ApexDB(path) as conn:
+        conn.execute(
+            """UPDATE daily_risk_state
+               SET trade_date=?, equity_at_day_start=?, max_equity_today=?,
+                   min_equity_today=?, account_day_start_equity=?,
+                   apex_day_start_equity=?, drawn_today=0, total_dd_today=0,
+                   loss_streak=0, max_loss_streak=0, trades_today=0,
+                   apex_realized_net_pnl=0, apex_floating_pnl=0,
+                   cooldown_until_broker_ts=0, closed_deals_count=0
+               WHERE id=1""",
+            (date, equity, equity, equity, equity, equity),
+        )
+        # The seed is a direct protected-table mutation outside the public API,
+        # so re-baseline the content integrity hash atomically with the seed.
+        # Without this, the next protected read raises DatabaseIdentityError.
+        _record_integrity(conn)
+        conn.commit()
+    return path
 
 
 @pytest.fixture
@@ -441,12 +483,12 @@ class TestSymbolValidator:
         ("BTCUSD", "BTC", 1), ("ETHUSD", "ETH", 1)])
     def test_broker_metadata_cannot_be_mixed_between_assets(self, asset, base, contract):
         from app.risk_engine import evaluate_risk_proposal
-        from app.db import init_db, update_daily_equity_only
         import tempfile
         with tempfile.TemporaryDirectory() as td:
-            path = os.path.join(td, "risk.db")
-            init_db(path)
-            update_daily_equity_only("2026-11-24", 10000, 0, False, "", path, 10000, 10000)
+            # Production state cannot be created via the API (B-17 unresolved),
+            # so seed it directly and re-baseline the integrity hash.
+            path = _seed_production_day(os.path.join(td, "risk.db"),
+                                        date="2026-11-24", equity=10000.0)
             metadata = dict(symbol="BrokerSuffix", base_currency=base, contract_size=contract,
                 tick_size=.01, tick_value=1, point=.01, volume_min=.01, volume_step=.01,
                 volume_max=100, stops_level=0, trade_mode="FULL", currency_profit="USD")
@@ -581,6 +623,7 @@ class TestDB:
             tp=2050.0,
             entry_price=2000.0,
             intent_data={"test": "data"},
+            expected_role=DB_ROLE_SHADOW_SIM,
         )
         assert result is True  # New insert
 
@@ -595,18 +638,31 @@ class TestDB:
             tp=2050.0,
             entry_price=2000.0,
             intent_data={"test": "data"},
+            expected_role=DB_ROLE_SHADOW_SIM,
         )
         assert result2 is False  # Duplicate rejected
         conn.close()
 
     def test_daily_risk_state_persistence(self, db):
         """Daily risk state must persist across operations."""
+        # Seed the broker-provided calendar date through the SHADOW_SIM API
+        # (direct SQL on protected tables is rejected by the integrity boundary).
+        sim_update_daily_equity_only(
+            broker_date="2026-11-24",
+            current_equity=10000.0,
+            apex_floating_pnl=0.0,
+            locked=False,
+            reason="",
+            db_path=db,
+            account_day_start_equity=10000.0,
+            apex_day_start_equity=10000.0,
+            date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY,
+        )
         conn = get_connection(db)
-        # Seed the broker-provided calendar date for this fixture.
-        conn.execute("UPDATE daily_risk_state SET trade_date='2026-11-24' WHERE id=1")
-        # Note: update_daily_risk_state is forbidden/NotImplementedError, so we skip calling it
-        # The test is about schema initialization, not about the deprecated function
-        conn.commit()
+        state = get_daily_risk_state(conn, "2026-11-24", expected_role=DB_ROLE_SHADOW_SIM)
+        assert state is not None
+        assert state["trade_date"] == "2026-11-24"
+        assert state["trades_today"] == 0
         conn.close()
 
     def test_restart_reconciliation(self, db):
@@ -615,7 +671,7 @@ class TestDB:
         db_path = db
 
         # Get reconciliation result
-        recon = reconcile_on_restart(db_path=db_path)
+        recon = reconcile_on_restart(db_path=db_path, expected_role=DB_ROLE_SHADOW_SIM)
         assert "daily_risk_state" in recon
         assert "pending_intents" in recon
         assert "open_trades" in recon
@@ -635,6 +691,7 @@ class TestDB:
             spread_at_event=1.5,
             sl_distance=10.0,
             tick_broker_ts=time.time(),
+            expected_role=DB_ROLE_SHADOW_SIM,
         )
 
         # Verify signature is a hex string
@@ -911,8 +968,10 @@ class TestIntegration:
             )
 
             # Ensure broker date state exists
-            from app.db import update_daily_equity_only
-            update_daily_equity_only(
+            from app.simulation.date_authority import (
+    sim_update_daily_equity_only, TEST_ONLY_SYNTHETIC_DATE_AUTHORITY,
+)
+            sim_update_daily_equity_only(
                 broker_date="2026-11-24",
                 current_equity=10000.0,
                 apex_floating_pnl=0.0,
@@ -920,8 +979,7 @@ class TestIntegration:
                 reason="",
                 db_path=db,
                 account_day_start_equity=10000.0,
-                apex_day_start_equity=10000.0
-            )
+                apex_day_start_equity=10000.0, date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY)
 
             decision = evaluate_risk_proposal(
                 proposal=proposal,
@@ -989,11 +1047,12 @@ class TestIntegration:
                 tp=2050.0,
                 entry_price=2000.0,
                 intent_data={"test": "first"},
+                expected_role=DB_ROLE_SHADOW_SIM,
             )
             assert result1 is True
 
         # Reconcile on "restart" - should reconstruct state
-        recon = reconcile_on_restart(db_path=db)
+        recon = reconcile_on_restart(db_path=db, expected_role=DB_ROLE_SHADOW_SIM)
         assert "pending_intents" in recon
 
         # Check intent still exists after reconciliation
@@ -1186,24 +1245,17 @@ class TestMandatoryCoverage:
         # This is verified by test_rss_memory_under_120mb which prints diagnostics
         pass
 
-    def test_fix_c_drawdown_dual_enforcement(self, db):
+    def test_fix_c_drawdown_dual_enforcement(self):
         """Fix C: Drawdown enforced on BOTH account-wide equity AND APEX-isolated net PnL."""
         from app.risk_engine import evaluate_risk_proposal
         from app.models import TradeProposal, ApexPosition
-        from app.db import update_daily_equity_only
         import time
 
-        # Initialize daily state
-        update_daily_equity_only(
-            broker_date="2026-11-24",
-            current_equity=10000.0,
-            apex_floating_pnl=0.0,
-            locked=False,
-            reason="",
-            db_path=db,
-            account_day_start_equity=10000.0,
-            apex_day_start_equity=10000.0
-        )
+        # Seed production state directly (production date advancement is
+        # fail-closed; production days cannot be created via the API).
+        prod_path = _seed_production_day(
+            os.path.join(tempfile.mkdtemp(), "prod.db"),
+            date="2026-11-24", equity=10000.0)
 
         # Create proposal
         proposal = TradeProposal(
@@ -1230,7 +1282,7 @@ class TestMandatoryCoverage:
             loss_streak=0,
             last_loss_ts=time.time() - 60,
             trades_today=0,
-            db_path=db,
+            db_path=prod_path,
             broker_trade_date="2026-11-24",
             broker_properties={
                 "symbol": "XAUUSD",
@@ -1266,24 +1318,17 @@ class TestMandatoryCoverage:
         assert decision.approved is False
         assert "account-wide daily drawdown lock" in decision.reason
 
-    def test_fix_c_drawdown_apex_isolated_enforcement(self, db):
+    def test_fix_c_drawdown_apex_isolated_enforcement(self):
         """Fix C: APEX-isolated DD enforced even if account equity is fine."""
         from app.risk_engine import evaluate_risk_proposal
         from app.models import TradeProposal
-        from app.db import update_daily_equity_only
         import time
 
-        # Initialize daily state
-        update_daily_equity_only(
-            broker_date="2026-11-25",
-            current_equity=10000.0,
-            apex_floating_pnl=0.0,
-            locked=False,
-            reason="",
-            db_path=db,
-            account_day_start_equity=10000.0,
-            apex_day_start_equity=10000.0
-        )
+        # Seed production state directly (production date advancement is
+        # fail-closed; production days cannot be created via the API).
+        prod_path = _seed_production_day(
+            os.path.join(tempfile.mkdtemp(), "prod.db"),
+            date="2026-11-25", equity=10000.0)
 
         proposal = TradeProposal(
             asset="XAUUSD",
@@ -1308,7 +1353,7 @@ class TestMandatoryCoverage:
             loss_streak=0,
             last_loss_ts=time.time() - 60,
             trades_today=0,
-            db_path=db,
+            db_path=prod_path,
             broker_trade_date="2026-11-25",
             broker_properties={
                 "symbol": "XAUUSD",
@@ -1345,11 +1390,14 @@ class TestMandatoryCoverage:
 
     def test_fix_c_drawdown_lock_persists_no_auto_unlock(self, db):
         """Fix C: Drawdown lock persists across restarts and never auto-unlocks."""
-        from app.db import ApexDB, get_daily_risk_state, update_daily_equity_only
+        from app.db import ApexDB, get_daily_risk_state
+        from app.simulation.date_authority import (
+            sim_update_daily_equity_only, TEST_ONLY_SYNTHETIC_DATE_AUTHORITY,
+        )
         import time
 
         # Set up locked state
-        update_daily_equity_only(
+        sim_update_daily_equity_only(
             broker_date="2026-11-24",
             current_equity=9799.0,
             apex_floating_pnl=0.0,
@@ -1357,18 +1405,17 @@ class TestMandatoryCoverage:
             reason="P0: account-wide daily drawdown lock >= 2.0%",
             db_path=db,
             account_day_start_equity=10000.0,
-            apex_day_start_equity=10000.0,
-        )
+            apex_day_start_equity=10000.0, date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY)
 
         # Verify locked
         with ApexDB(db) as conn:
-            state = get_daily_risk_state(conn, "2026-11-24")
+            state = get_daily_risk_state(conn, "2026-11-24", expected_role=DB_ROLE_SHADOW_SIM)
             assert state["locked"] == 1
             assert "drawdown lock" in state["lock_reason"]
 
         # Simulate restart - lock should persist
         with ApexDB(db) as conn:
-            state2 = get_daily_risk_state(conn, "2026-11-24")
+            state2 = get_daily_risk_state(conn, "2026-11-24", expected_role=DB_ROLE_SHADOW_SIM)
             assert state2["locked"] == 1
             assert "drawdown lock" in state2["lock_reason"]
 
@@ -1463,11 +1510,15 @@ class TestMandatoryCoverage:
         with pytest.raises(ValueError, match="finite positive broker contract_size"):
             pos.pnl_current(2001)
 
-    def test_fix_g_account_mode_real_blocked(self, db):
+    def test_fix_g_account_mode_real_blocked(self):
         """Fix G: REAL account mode is structurally rejected."""
         from app.risk_engine import evaluate_risk_proposal
         from app.models import TradeProposal
         import time
+
+        prod_path = _seed_production_day(
+            os.path.join(tempfile.mkdtemp(), "prod.db"),
+            date="2026-11-26", equity=10000.0)
 
         proposal = TradeProposal(
             asset="XAUUSD",
@@ -1491,7 +1542,7 @@ class TestMandatoryCoverage:
             loss_streak=0,
             last_loss_ts=time.time() - 60,
             trades_today=0,
-            db_path=db,
+            db_path=prod_path,
             broker_trade_date="2026-11-26",
             broker_properties={
                 "symbol": "XAUUSD",
@@ -1525,24 +1576,15 @@ class TestMandatoryCoverage:
         assert decision.approved is False
         assert "REAL account mode structurally blocked" in decision.reason
 
-    def test_fix_g_hedging_max_one_apex_position(self, db):
+    def test_fix_g_hedging_max_one_apex_position(self):
         """Fix G: On hedging accounts, max 1 APEX position across all instruments."""
         from app.risk_engine import evaluate_risk_proposal
         from app.models import TradeProposal, ApexPosition
-        from app.db import update_daily_equity_only
         import time
 
-        # Initialize daily state
-        update_daily_equity_only(
-            broker_date="2026-11-27",
-            current_equity=10000.0,
-            apex_floating_pnl=0.0,
-            locked=False,
-            reason="",
-            db_path=db,
-            account_day_start_equity=10000.0,
-            apex_day_start_equity=10000.0
-        )
+        prod_path = _seed_production_day(
+            os.path.join(tempfile.mkdtemp(), "prod.db"),
+            date="2026-11-27", equity=10000.0)
 
         proposal = TradeProposal(
             asset="XAUUSD",
@@ -1580,7 +1622,7 @@ class TestMandatoryCoverage:
             loss_streak=0,
             last_loss_ts=time.time() - 60,
             trades_today=0,
-            db_path=db,
+            db_path=prod_path,
             broker_trade_date="2026-11-27",
             broker_properties={
                 "symbol": "XAUUSD",
@@ -1615,24 +1657,15 @@ class TestMandatoryCoverage:
         assert decision.approved is False
         assert "maximum one APEX position" in decision.reason
 
-    def test_fix_g_netting_reject_foreign_position(self, db):
+    def test_fix_g_netting_reject_foreign_position(self):
         """Fix G: On RETAIL_NETTING, reject if foreign position exists on target symbol."""
         from app.risk_engine import evaluate_risk_proposal
         from app.models import TradeProposal, ForeignPosition
-        from app.db import update_daily_equity_only
         import time
 
-        # Initialize daily state
-        update_daily_equity_only(
-            broker_date="2026-11-28",
-            current_equity=10000.0,
-            apex_floating_pnl=0.0,
-            locked=False,
-            reason="",
-            db_path=db,
-            account_day_start_equity=10000.0,
-            apex_day_start_equity=10000.0
-        )
+        prod_path = _seed_production_day(
+            os.path.join(tempfile.mkdtemp(), "prod.db"),
+            date="2026-11-28", equity=10000.0)
 
         proposal = TradeProposal(
             asset="XAUUSD",
@@ -1668,7 +1701,7 @@ class TestMandatoryCoverage:
             loss_streak=0,
             last_loss_ts=time.time() - 60,
             trades_today=0,
-            db_path=db,
+            db_path=prod_path,
             broker_trade_date="2026-11-28",
             broker_properties={
                 "symbol": "XAUUSD",
@@ -1703,11 +1736,15 @@ class TestMandatoryCoverage:
         assert decision.approved is False
         assert "netting account has foreign" in decision.reason.lower()
 
-    def test_fix_g_require_fresh_position_snapshot(self, db):
+    def test_fix_g_require_fresh_position_snapshot(self):
         """Fix G: Fresh position snapshot (broker timestamp) required."""
         from app.risk_engine import evaluate_risk_proposal
         from app.models import TradeProposal
         import time
+
+        prod_path = _seed_production_day(
+            os.path.join(tempfile.mkdtemp(), "prod.db"),
+            date="2026-11-29", equity=10000.0)
 
         proposal = TradeProposal(
             asset="XAUUSD",
@@ -1732,7 +1769,7 @@ class TestMandatoryCoverage:
             loss_streak=0,
             last_loss_ts=time.time() - 60,
             trades_today=0,
-            db_path=db,
+            db_path=prod_path,
             broker_trade_date="2026-11-29",
             broker_properties={
                 "symbol": "XAUUSD",
@@ -1762,11 +1799,15 @@ class TestMandatoryCoverage:
         assert decision.approved is False
         assert "position_snapshot_ts" in decision.reason
 
-    def test_fix_g_require_fresh_account_snapshot(self, db):
+    def test_fix_g_require_fresh_account_snapshot(self):
         """Fix G: Fresh account snapshot (broker timestamp) required."""
         from app.risk_engine import evaluate_risk_proposal
         from app.models import TradeProposal
         import time
+
+        prod_path = _seed_production_day(
+            os.path.join(tempfile.mkdtemp(), "prod.db"),
+            date="2026-11-30", equity=10000.0)
 
         proposal = TradeProposal(
             asset="XAUUSD",
@@ -1791,7 +1832,7 @@ class TestMandatoryCoverage:
             loss_streak=0,
             last_loss_ts=time.time() - 60,
             trades_today=0,
-            db_path=db,
+            db_path=prod_path,
             broker_trade_date="2026-11-30",
             broker_properties={
                 "symbol": "XAUUSD",

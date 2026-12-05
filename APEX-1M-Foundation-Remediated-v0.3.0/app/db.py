@@ -14,6 +14,7 @@ from .config import (sign_payload, verify_hmac, _canonical_payload,
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional, List, Dict, Any, ContextManager, Iterable
+from dataclasses import dataclass
 
 
 def _finite_number(value: Any) -> bool:
@@ -24,6 +25,102 @@ def _finite_number(value: Any) -> bool:
     except (TypeError, ValueError, OverflowError):
         return False
 
+
+@dataclass(frozen=True)
+class BrokerDateAuthority:
+    """Typed authority for a broker trading-date transition.
+
+    trust_origin identifies where the authority comes from:
+    - "test_only_synthetic": explicit SHADOW_SIM research-only synthetic authority.
+      Never accepted as proof of broker origin; production paths never supply it.
+    - "broker_timestamp": authenticated broker timestamp (B-17). Not yet available;
+      any supplied broker_timestamp authority fails closed until B-17 is resolved.
+    """
+    trust_origin: str
+    broker_id: str
+    server_id: str
+    account_id: str
+    reference: str
+
+
+TEST_ONLY_SYNTHETIC_DATE_AUTHORITY = BrokerDateAuthority(
+    trust_origin="test_only_synthetic",
+    broker_id="TEST",
+    server_id="TEST",
+    account_id="TEST",
+    reference="synthetic-test-authority",
+)
+
+
+def _require_date_authority(authority: BrokerDateAuthority, *, allow_synthetic: bool = False) -> None:
+    """Require a recognized date authority before any trading-date transition.
+
+    Fails closed: no authority, or any origin other than the explicitly
+    test-only synthetic authority (when allow_synthetic=True), is rejected.
+    B-17 (production broker-date authenticity) remains unresolved, so
+    broker_timestamp authority cannot be verified and is not accepted.
+
+    On the production path (allow_synthetic=False), NO authority origin is
+    recognized — synthetic authority included — so production date
+    advancement remains unavailable until B-17 is resolved.
+    """
+    if authority is None:
+        raise ValueError(
+            "no trusted broker-date authority for date transition; "
+            "B-17 broker-date authenticity is unresolved"
+        )
+    if not isinstance(authority, BrokerDateAuthority):
+        raise ValueError(
+            "date authority must be a BrokerDateAuthority; caller-controlled "
+            "strings and references are not accepted as proof of broker origin"
+        )
+    if allow_synthetic:
+        if authority.trust_origin != "test_only_synthetic":
+            raise ValueError(
+                f"untrusted simulation date authority origin "
+                f"{authority.trust_origin!r}; only test_only_synthetic is "
+                f"accepted for SHADOW_SIM simulation"
+            )
+    else:
+        # Production path: no origin is recognized until B-17 is resolved.
+        # Synthetic authority is explicitly rejected regardless of field
+        # values, broker identity, reference string, or construction method.
+        raise ValueError(
+            f"untrusted broker-date authority origin "
+            f"{authority.trust_origin!r}; B-17 broker-date authenticity is "
+            f"unresolved; production date advancement is unavailable"
+        )
+
+
+# ── Database Role / Persistent Identity (B-18 R4 + R5) ────────────────────
+# R4 kept the role inside the database (table `database_identity`); R5 makes
+# the externally signed manifest (app.database_identity) the authoritative
+# identity source. The in-database table is retained as a cross-check: a
+# database can no longer establish its own trusted identity merely by
+# claiming a role in a table.
+from .database_identity import (  # noqa: E402
+    DATABASE_IDENTITY_SQL,
+    DB_ROLE_PRODUCTION,
+    DB_ROLE_SHADOW_SIM,
+    CLASSIFIED_DB_ROLES,
+    DatabaseIdentityError,
+    enroll_database,
+    validate_database_identity,
+    serialized_identity_integrity,
+    _bound_file,
+    _canonical_path,
+    _file_identity,
+    _find_entry,
+    _read_manifest,
+)
+from .content_integrity import (  # noqa: E402
+    verify_integrity_baseline,
+    publish_integrity_baseline,
+    _advance_integrity_baseline,
+    compute_integrity_hash,
+    reestablish_integrity_baseline,
+    INTEGRITY_SCOPE,
+)
 
 # ── DB Path & WAL Setup ────────────────────────────────────────────────────
 # Database located at: ~/apex-1m/state/apex-1m.db
@@ -45,7 +142,8 @@ class ApexDB(ContextManager):
         self._conn: Optional[sqlite3.Connection] = None
 
     def __enter__(self) -> sqlite3.Connection:
-        self._conn = sqlite3.connect(self.db_path)
+        self._conn = sqlite3.connect(self.db_path, timeout=30.0)
+        self._conn.execute("PRAGMA busy_timeout=30000")
         self._conn.execute("PRAGMA journal_mode=WAL")
         self._conn.execute("PRAGMA synchronous=FULL")  # Stronger WAL durability for risk-state persistence
         self._conn.execute("PRAGMA foreign_keys=ON")  # Enforce declared relational constraints
@@ -297,28 +395,95 @@ def _run_migrations(conn: sqlite3.Connection) -> None:
         raise
 
 
-def init_db(db_path: str = None, conn: sqlite3.Connection = None) -> None:
+@serialized_identity_integrity
+def init_db(db_path: str = None, conn: sqlite3.Connection = None, role: str = None) -> None:
     """Initialize the database with all required tables.
 
     Accepts either a db_path string or an existing sqlite3.Connection (as db_path or conn).
+
+    When `role` is provided, the database is persistently classified with that
+    role. An unclassified, missing, malformed or conflicting role fails closed:
+    an existing database is never silently relabeled and a conflicting role is
+    rejected. When `role` is None, no classification is performed and the
+    database keeps whatever role it already has (unclassified databases fail
+    closed at every state-mutating boundary).
+
+    Recovery-reference provisioning is intentionally NOT supported here:
+    recovery references cannot be provisioned by an ordinary init_db caller,
+    and there is no independent operator-approval mechanism. With no
+    pre-authorized recovery reference, controlled recovery fails closed and
+    requires offline/manual restoration.
     """
     # Handle case where a Connection is passed as db_path (first positional arg)
     if isinstance(db_path, sqlite3.Connection):
         conn = db_path
         db_path = None
 
+    if role is not None and role not in CLASSIFIED_DB_ROLES:
+        raise ValueError(
+            f"unknown database role {role!r}; expected one of "
+            f"{sorted(CLASSIFIED_DB_ROLES)}"
+        )
+
     if conn is None:
         with ApexDB(db_path) as new_conn:
             _run_migrations(new_conn)
+            if role is not None:
+                # enroll_database establishes the signed identity entry and, on
+                # first-time enrollment, atomically creates the initial
+                # integrity baseline. Re-enrollment is idempotent and never
+                # touches an existing baseline.
+                enroll_database(new_conn, db_path, role)
     else:
         _run_migrations(conn)
+        if role is not None:
+            effective_path = db_path if db_path is not None else _bound_file(conn)
+            enroll_database(conn, effective_path, role)
+
+
+def _database_role_row(conn: sqlite3.Connection):
+    """Return the persistent role row, or None if the database is unclassified.
+
+    A missing table, missing row, or unreadable identity means unclassified.
+    """
+    try:
+        return conn.execute("SELECT role FROM database_identity WHERE id = 1").fetchone()
+    except sqlite3.OperationalError:
+        return None
+
+
+@serialized_identity_integrity
+def _validate_database_role(conn: sqlite3.Connection, *, expected_role: str = None,
+                            require_classified: bool = True) -> str:
+    """Validate a database's persistent role; fail closed on any ambiguity.
+
+    If `expected_role` is given, the database must carry exactly that role.
+    Otherwise the database must carry any recognized classified role.
+    """
+    row = _database_role_row(conn)
+    if row is None:
+        raise ValueError(
+            "database is unclassified; initialize it with an explicit role via "
+            "init_db(..., role='PRODUCTION'|'SHADOW_SIM') before state mutation"
+        )
+    role = row[0]
+    if role not in CLASSIFIED_DB_ROLES:
+        raise ValueError(f"database role is malformed: {role!r}")
+    if expected_role is not None and role != expected_role:
+        raise ValueError(
+            f"database role mismatch: expected {expected_role}, database is {role}"
+        )
+    return role
 
 
 # ── Restart Reconciliation Queries ──────────────────────────────────────────
+@serialized_identity_integrity
 def reconcile_on_restart(db_path: str = None, conn: sqlite3.Connection = None, broker_trade_date: str = None,
                          broker_ts: float = None,
                          broker_confirmed_absent_intents: Optional[Iterable[str]] = None,
-                         reconciliation_reference: str = None) -> Dict[str, Any]:
+                         reconciliation_reference: str = None,
+                         *,
+                         expected_role: str) -> Dict[str, Any]:
     """
     Restart reconciliation: reconstruct state from DB on daemon restart.
     Returns reconstructed risk state and pending intents.
@@ -346,6 +511,12 @@ def reconcile_on_restart(db_path: str = None, conn: sqlite3.Connection = None, b
         cursor = conn.cursor()
         close_after = True
 
+    # Validate identity before any protected read, reservation release, or
+    # state reconstruction (R6-02 Finding #5). Bound to the live connection's
+    # backing file so an existing connection cannot bypass the boundary.
+    effective_path = db_path if db_path is not None else _bound_file(conn)
+    role = verify_integrity_baseline(conn, effective_path, expected_role=expected_role)
+
     released_reservations: List[str] = []
     try:
         _require_current_schema(conn)
@@ -359,6 +530,8 @@ def reconcile_on_restart(db_path: str = None, conn: sqlite3.Connection = None, b
                          (float(broker_ts),))
             if owns_cleanup_transaction:
                 conn.execute("COMMIT")
+            # Publish externally after commit (separate persistence resource).
+            _advance_integrity_baseline(effective_path, role, compute_integrity_hash(conn))
         if broker_confirmed_absent_intents is not None:
             if (not isinstance(reconciliation_reference, str) or not reconciliation_reference.strip()
                     or len(reconciliation_reference) > 200):
@@ -378,11 +551,14 @@ def reconcile_on_restart(db_path: str = None, conn: sqlite3.Connection = None, b
                 log_audit_event(conn, "RESERVATION_RECONCILED", claim["asset"], None, "SUCCESS",
                                 detail="broker-confirmed absent (%s): %s" % (claim["state"],
                                                                              reconciliation_reference.strip()),
-                                intent_id=intent_id)
+                                intent_id=intent_id,
+                                expected_role=expected_role)
                 conn.execute("DELETE FROM position_reservations WHERE intent_id=?", (intent_id,))
                 released_reservations.append(intent_id)
             if owns_release_transaction:
                 conn.execute("COMMIT")
+            # Publish externally after commit (separate persistence resource).
+            _advance_integrity_baseline(effective_path, role, compute_integrity_hash(conn))
         # Broker trade date is the only valid day key; caller must supply it.
         # Restart recovery never compares against local or UTC wall-clock dates.
         cursor.execute(
@@ -390,7 +566,7 @@ def reconcile_on_restart(db_path: str = None, conn: sqlite3.Connection = None, b
         )
         row = cursor.fetchone()
         if row:
-            state = dict(row)
+            state = _row_to_dict(cursor, row)
         else:
             # Re-initialize
             init_db(db_path=db_path, conn=conn)
@@ -411,13 +587,13 @@ def reconcile_on_restart(db_path: str = None, conn: sqlite3.Connection = None, b
         cursor.execute(
             "SELECT * FROM order_intents WHERE status IN ('pending', 'active')"
         )
-        pending_intents = [dict(r) for r in cursor.fetchall()]
+        pending_intents = [_row_to_dict(cursor, r) for r in cursor.fetchall()]
 
         # Get open trades
         cursor.execute(
             "SELECT * FROM trades WHERE status = 'open'"
         )
-        open_trades = [dict(r) for r in cursor.fetchall()]
+        open_trades = [_row_to_dict(cursor, r) for r in cursor.fetchall()]
         cursor.execute("SELECT * FROM position_reservations WHERE slot=1")
         position_reservation = cursor.fetchone()
 
@@ -440,11 +616,11 @@ def reconcile_on_restart(db_path: str = None, conn: sqlite3.Connection = None, b
             "daily_risk_state": state,
             "pending_intents": pending_intents,
             "open_trades": open_trades,
-            "position_reservation": dict(position_reservation) if position_reservation else None,
+            "position_reservation": _row_to_dict(cursor, position_reservation) if position_reservation else None,
             "reservation_requires_broker_reconciliation": bool(
                 position_reservation and position_reservation["state"] in {"submitted", "open"}),
             "released_reservations": list(released_reservations),
-            "unresolved_logical_trades": get_unresolved_logical_trades(conn),
+            "unresolved_logical_trades": get_unresolved_logical_trades(conn, expected_role=expected_role),
             "loss_streak": loss_streak,
             "max_loss_streak": max_loss_streak,
             "trades_today": trades_today,
@@ -476,8 +652,16 @@ def intent_exists(conn: sqlite3.Connection, intent_id: str) -> bool:
     return cursor.fetchone()[0] > 0
 
 
-def insert_intent(conn: sqlite3.Connection, intent_id: str, asset: str, direction: str, volume: float, sl: float, tp: float, entry_price: float, intent_data: dict) -> bool:
-    """Atomic idempotent insert. False means primary-key duplicate."""
+@serialized_identity_integrity
+def insert_intent(conn: sqlite3.Connection, intent_id: str, asset: str, direction: str, volume: float, sl: float, tp: float, entry_price: float, intent_data: dict, *,
+                  expected_role: str) -> bool:
+    """Atomic idempotent insert. False means primary-key duplicate.
+
+    Enforces database identity and authenticated content integrity before
+    touching the intent ledger; the baseline is updated externally after the
+    DB commit.
+    """
+    role = verify_integrity_baseline(conn, _bound_file(conn), expected_role=expected_role)
     _require_current_schema(conn)
     if (not all(isinstance(v, str) and v.strip() for v in (intent_id, asset))
             or direction not in {"BUY", "SELL"} or not isinstance(intent_data, dict)):
@@ -491,7 +675,10 @@ def insert_intent(conn: sqlite3.Connection, intent_id: str, asset: str, directio
           (intent_id,asset,direction,volume,sl,tp,entry_price,intent_data,status,created_ts)
           VALUES(?,?,?,?,?,?,?,?,'pending',?)""",
           (intent_id,asset,direction,volume,sl,tp,entry_price,json.dumps(intent_data,sort_keys=True),now))
+        new_hash = compute_integrity_hash(conn)
         conn.execute("COMMIT")
+        # Publish the authenticated baseline externally after the DB commit.
+        _advance_integrity_baseline(_bound_file(conn), role, new_hash)
         return True
     except sqlite3.IntegrityError:
         if conn.in_transaction: conn.execute("ROLLBACK")
@@ -502,6 +689,7 @@ def insert_intent(conn: sqlite3.Connection, intent_id: str, asset: str, directio
 
 
 # ── Audit Log ────────────────────────────────────────────────────────────────
+@serialized_identity_integrity
 def log_audit_event(
     conn: sqlite3.Connection,
     event_type: str,
@@ -513,12 +701,15 @@ def log_audit_event(
     sl_distance: Optional[float] = None,
     tick_broker_ts: Optional[float] = None,
     intent_id: Optional[str] = None,
+    *,
+    expected_role: str,
 ) -> str:
     """
     Log an audit event to broker_audit_log with HMAC-SHA256 immutability verification.
     Uses canonical JSON serialization from config.py for HMAC.
     Returns the event's HMAC-SHA256 signature.
     """
+    _validate_connection_role(conn, expected_role=expected_role)
     _require_current_schema(conn)
     if (not isinstance(event_type, str) or not event_type.strip()
             or not isinstance(result, str) or not result.strip()
@@ -602,6 +793,7 @@ def verify_audit_log(conn: sqlite3.Connection) -> bool:
 
 
 # ── DEPRECATED: update_daily_risk_state ──────────────────────────────────────
+@serialized_identity_integrity
 def update_daily_risk_state(conn: sqlite3.Connection, drawn_today: float, total_dd_today: float,
                             equity_today: float, loss_streak: int, max_loss_streak: int,
                             trades_today: int, broker_date: str = None) -> None:
@@ -648,6 +840,62 @@ def _require_current_schema(conn: sqlite3.Connection) -> None:
     version = int(conn.execute("PRAGMA user_version").fetchone()[0])
     if version != SCHEMA_VERSION:
         raise RuntimeError(f"database schema version {version} requires migration to {SCHEMA_VERSION}")
+
+
+# ── Database-content integrity (B-18 R7) ─────────────────────────────────────
+# The authoritative protected-state integrity baseline is authenticated and
+# stored OUTSIDE the SQLite database by app.content_integrity
+# (content_integrity_manifest.json under ~/.config/apex-1m/, HMAC-signed via
+# the approved key custody in app.config). The append-only broker_audit_log is
+# intentionally excluded from the integrity scope: it carries its own HMAC chain
+# (verify_audit_log). trade_features is ML batch output, not risk state.
+# Public mutations publish the new baseline externally after the DB commit;
+# public reads verify it (verify_integrity_baseline) before trusting state.
+# The legacy in-database state_integrity table from R6 is no longer read or
+# written; an attacker modifying the database can no longer recompute and
+# store a matching baseline inside the same file.
+
+
+@serialized_identity_integrity
+def _record_integrity(conn: sqlite3.Connection) -> None:
+    """Publish the external authenticated integrity baseline for this connection.
+
+    Backward-compatible helper retained for test seeding paths: tests write
+    protected state directly via SQL and then call this to re-baseline before
+    committing. The hash is computed on this connection so it reflects the
+    current (possibly uncommitted) transaction state, then published to the
+    external signed manifest. The authoritative baseline is never stored in
+    the database itself.
+    """
+    db_path = _bound_file(conn)
+    # Authoritative role comes from the signed identity manifest, not the
+    # in-database cross-check row (which may be absent after a concurrent
+    # enrollment where the winning thread's internal insert was not committed).
+    canonical_path = _canonical_path(db_path)
+    entry = _find_entry(_read_manifest(), canonical_path, _file_identity(canonical_path))
+    role = entry.get("role") if entry is not None else None
+    if role not in CLASSIFIED_DB_ROLES:
+        raise DatabaseIdentityError(
+            "database is unclassified; enroll it with an explicit role before "
+            "recording an integrity baseline")
+    validate_database_identity(conn, db_path, expected_role=role)
+    new_hash = compute_integrity_hash(conn)
+    # Commit before publishing so publish_integrity_baseline's separate
+    # connection can observe the committed state and verify predecessor
+    # continuity against the actual database contents.
+    conn.commit()
+    _advance_integrity_baseline(db_path, role, new_hash)
+
+
+@serialized_identity_integrity
+def _validate_connection_role(conn: sqlite3.Connection, *, expected_role: str) -> str:
+    """Validate the identity of the file a connection is actually bound to.
+
+    Connection-based APIs cannot be bypassed by handing in an existing
+    SQLite connection: validation is bound to the live connection's backing
+    file via PRAGMA database_list.
+    """
+    return validate_database_identity(conn, _bound_file(conn), expected_role=expected_role)
 
 
 def _ensure_daily_columns(conn: sqlite3.Connection) -> None:
@@ -710,31 +958,45 @@ def _ensure_processed_deal_columns(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE TABLE IF NOT EXISTS logical_trade_outcomes (trade_id TEXT PRIMARY KEY, broker_trade_date TEXT NOT NULL, accumulated_net_pnl REAL NOT NULL DEFAULT 0, completed INTEGER NOT NULL DEFAULT 0)")
 
 
-def get_daily_risk_state(conn: sqlite3.Connection, broker_trade_date: str):
+def _row_to_dict(cursor, row) -> Optional[Dict[str, Any]]:
+    """Convert a sqlite3.Row or tuple to dict using cursor description or row.keys()."""
+    if row is None:
+        return None
+    if hasattr(row, "keys"):
+        return {k: row[k] for k in row.keys()}
+    if cursor.description:
+        columns = [col[0] for col in cursor.description]
+        return dict(zip(columns, row))
+    return dict(row)
+
+
+@serialized_identity_integrity
+def get_daily_risk_state(conn: sqlite3.Connection, broker_trade_date: str, *,
+                         expected_role: str) -> Optional[Dict[str, Any]]:
     broker_trade_date = _validate_broker_date(broker_trade_date)
     _require_current_schema(conn)
-    row = conn.execute("SELECT * FROM daily_risk_state WHERE id=1 AND trade_date=?", (broker_trade_date,)).fetchone()
-    return dict(row) if row else None
+    _validate_connection_role(conn, expected_role=expected_role)
+    verify_integrity_baseline(conn, _bound_file(conn), expected_role=expected_role)
+    cursor = conn.execute("SELECT * FROM daily_risk_state WHERE id=1 AND trade_date=?", (broker_trade_date,))
+    row = cursor.fetchone()
+    return _row_to_dict(cursor, row)
 
 def _validate_rollover_gap(current_date: str, broker_date: str, authorization: Optional[str]) -> None:
-    """A forward rollover may skip weekend days only; any weekday gap needs explicit authorization."""
-    from datetime import date, timedelta
-    if authorization is not None:
-        if not isinstance(authorization, str) or not authorization.strip() or len(authorization) > 200:
-            raise ValueError("rollover_authorization must be a non-empty string of at most 200 characters")
+    """Forward rollover validation.
+
+    Calendar-gap heuristics (weekend allowed, weekday-gap rejected) are removed:
+    they were a substitute for authentication, not authentication itself. Date
+    authority is established upstream by _require_date_authority; this function
+    only enforces forward progression and the forward-window limit.
+    """
+    from datetime import date
     current = date.fromisoformat(current_date)
     target = date.fromisoformat(broker_date)
     gap = (target - current).days
     if gap <= 0:
         raise ValueError("broker_trade_date rollover must advance the broker calendar date")
-    if authorization:
-        return
     if gap > MAX_FORWARD_DATE_SKIP_DAYS:
         raise ValueError("broker_trade_date advance exceeds the permitted rollover window")
-    for offset in range(1, gap):
-        if (current + timedelta(days=offset)).weekday() < 5:
-            raise ValueError("broker_trade_date advance skips a trading weekday; "
-                             "explicit rollover_authorization required")
 
 
 def _archive_daily_state(conn: sqlite3.Connection, row: sqlite3.Row, rollover_to: str,
@@ -751,17 +1013,24 @@ def _archive_daily_state(conn: sqlite3.Connection, row: sqlite3.Row, rollover_to
          authorization.strip() if authorization else ""))
 
 
-def update_daily_equity_only(broker_date: str, current_equity: float, apex_floating_pnl: float,
-                             locked: bool, reason: str, db_path: str = None,
-                             account_day_start_equity: float = None,
-                             apex_day_start_equity: float = None,
-                             rollover_authorization: str = None) -> None:
-    """Update equity/floating/lock fields only; explicit broker-date rollover initializes a new day.
+@serialized_identity_integrity
+def _update_daily_equity_only_core(db_path: str, broker_date: str, current_equity: float,
+                                   apex_floating_pnl: float, locked: bool, reason: str,
+                                   account_day_start_equity: float = None,
+                                   apex_day_start_equity: float = None,
+                                   date_authority: BrokerDateAuthority = None,
+                                   *, allow_synthetic: bool,
+                                   expected_role: str) -> None:
+    """Core equity/date update shared by production and simulation paths.
 
-    A rollover may skip weekend days only. Any weekday gap requires an explicit
-    rollover_authorization reference, and every rollover archives the outgoing day.
-    Day-start denominators must stay plausible against observed account equity so a
-    caller cannot inflate the drawdown denominator.
+    The only difference between paths is `allow_synthetic`: the production
+    path (False) rejects every authority origin including synthetic, while
+    the SHADOW_SIM path (True) accepts test_only_synthetic authority.
+    `expected_role` is the persistent database role this path is bound to;
+    the shared core validates it inside the transaction before any state
+    mutation, so no caller-supplied db_path can cross the boundary.
+    Failed transitions leave persisted state unchanged; all writes are
+    wrapped in a single BEGIN IMMEDIATE transaction.
     """
     broker_date = _validate_broker_date(broker_date)
     values = (current_equity, apex_floating_pnl)
@@ -771,9 +1040,17 @@ def update_daily_equity_only(broker_date: str, current_equity: float, apex_float
         raise ValueError("locked must be an explicit bool")
     if not isinstance(reason, str):
         raise ValueError("reason must be a string")
+    role = None
+    new_hash = None
     with ApexDB(db_path) as conn:
         _require_current_schema(conn)
         conn.execute("BEGIN IMMEDIATE")
+        # Validate the persistent database role and authenticated content
+        # integrity inside the transaction and before any state mutation.
+        # The authoritative identity is the externally signed manifest
+        # (app.database_identity); the integrity baseline is stored outside
+        # the database (app.content_integrity).
+        role = verify_integrity_baseline(conn, db_path, expected_role=expected_role)
         row = conn.execute("SELECT * FROM daily_risk_state WHERE id=1").fetchone()
         current_date = row["trade_date"] if row else None
         if current_date not in (None, "UNINITIALIZED"):
@@ -790,17 +1067,30 @@ def update_daily_equity_only(broker_date: str, current_equity: float, apex_float
                 raise ValueError("APEX day-start equity cannot exceed account day-start equity")
             if abs(account_start - float(current_equity)) > float(current_equity) * MAX_DAY_START_EQUITY_DEVIATION_RATIO:
                 raise ValueError("account day-start equity is inconsistent with observed account equity")
+            _require_date_authority(date_authority, allow_synthetic=allow_synthetic)
             streak = 0
             cooldown = 0.0
+            carry_locked = False
+            carry_lock_reason = ""
             if row is not None and current_date not in (None, "UNINITIALIZED"):
-                _validate_rollover_gap(current_date, broker_date, rollover_authorization)
+                _validate_rollover_gap(current_date, broker_date, None)
                 previous_apex = float(row["apex_day_start_equity"])
                 if (previous_apex > 0 and abs(apex_start - previous_apex) >
                         previous_apex * MAX_DAY_START_EQUITY_DEVIATION_RATIO):
                     raise ValueError("APEX day-start equity changed beyond the permitted rollover deviation")
-                _archive_daily_state(conn, row, broker_date, rollover_authorization)
+                _archive_daily_state(conn, row, broker_date,
+                                     date_authority.reference if date_authority else "")
                 streak = int(row["loss_streak"])
                 cooldown = float(row["cooldown_until_broker_ts"])
+                carry_locked = bool(row["locked"])
+                carry_lock_reason = str(row["lock_reason"] or "")
+            # A caller-controlled date transition must not clear an active lock. A lock
+            # live on the outgoing day persists across the rollover; an unverified date
+            # transition never initializes an unlocked daily state while a lock is live.
+            # Loss streak and cooldown are carried forward per existing policy and are
+            # not reset merely because the date changes.
+            new_locked = carry_locked or bool(locked)
+            new_lock_reason = carry_lock_reason if carry_locked else str(reason or "")
             conn.execute("DELETE FROM daily_risk_state WHERE id=1")
             conn.execute("""INSERT INTO daily_risk_state
                 (id,trade_date,equity_at_day_start,drawn_today,total_dd_today,max_equity_today,min_equity_today,
@@ -810,7 +1100,7 @@ def update_daily_equity_only(broker_date: str, current_equity: float, apex_float
                 VALUES (1,?,?,0,0,?,?,0,?,?,0,?,?,0,?,?,?,?,0)""",
                 (broker_date, account_start, float(current_equity), float(current_equity),
                  streak, streak, account_start, apex_start, float(apex_floating_pnl), cooldown,
-                 int(bool(locked)), str(reason or "")))
+                 int(new_locked), new_lock_reason))
         else:
             stored_account = float(row["account_day_start_equity"])
             stored_apex = float(row["apex_day_start_equity"])
@@ -825,17 +1115,52 @@ def update_daily_equity_only(broker_date: str, current_equity: float, apex_float
                  max(0.0, stored_account - float(current_equity)),
                  float(current_equity), float(current_equity), float(current_equity), int(bool(locked)),
                  int(bool(locked)), str(reason or ""), broker_date))
+        new_hash = compute_integrity_hash(conn)
+    # Publish the authenticated baseline externally after the DB commit.
+    # The DB transaction and external publication are separate persistence
+    # resources and cannot be committed atomically. If publication fails,
+    # subsequent reads fail closed until controlled recovery.
+    if new_hash is not None:
+        _advance_integrity_baseline(db_path, role, new_hash)
+
+@serialized_identity_integrity
+def update_daily_equity_only(broker_date: str, current_equity: float, apex_floating_pnl: float,
+                             locked: bool, reason: str, db_path: str = None,
+                             account_day_start_equity: float = None,
+                             apex_day_start_equity: float = None,
+                             date_authority: BrokerDateAuthority = None) -> None:
+    """Production date-transition path.
+
+    Same-day equity updates proceed without date authority (no transition
+    occurs). Any new-day initialization or rollover requires production
+    broker-date authority, which is unavailable until B-17 is resolved.
+    Synthetic authority is explicitly rejected on the production path,
+    regardless of field values, broker identity, reference string, caller
+    identity, or object construction method. Production date advancement
+    remains fail-closed while B-17 is unresolved.
+    """
+    return _update_daily_equity_only_core(
+        db_path or _get_db_path(), broker_date, current_equity, apex_floating_pnl,
+        locked, reason, account_day_start_equity, apex_day_start_equity, date_authority,
+        allow_synthetic=False,
+        expected_role=DB_ROLE_PRODUCTION,
+    )
 
 
+@serialized_identity_integrity
 def record_executed_trade(broker_date: str, execution_id: str = None, trade_id: str = None,
-                          db_path: str = None) -> int:
+                          db_path: str = None, *, expected_role: str) -> int:
     """Count one logical trade once while recording every distinct confirmed fill ID."""
     broker_date = _validate_broker_date(broker_date)
     if not isinstance(execution_id, str) or not execution_id.strip() or not isinstance(trade_id, str) or not trade_id.strip():
         raise ValueError("non-empty execution_id and trade_id are required for idempotent execution counting")
+    role = None
+    new_hash = None
+    result = None
     with ApexDB(db_path) as conn:
         _require_current_schema(conn)
         conn.execute("BEGIN IMMEDIATE")
+        role = verify_integrity_baseline(conn, db_path, expected_role=expected_role)
         state = conn.execute("SELECT trades_today FROM daily_risk_state WHERE id=1 AND trade_date=?", (broker_date,)).fetchone()
         if state is None:
             raise RuntimeError("Daily state missing for broker date")
@@ -843,27 +1168,34 @@ def record_executed_trade(broker_date: str, execution_id: str = None, trade_id: 
         if existing_execution is not None:
             if existing_execution["trade_id"] != trade_id or existing_execution["broker_trade_date"] != broker_date:
                 raise RuntimeError("execution_id reused with conflicting trade/date")
-            return int(state["trades_today"])
-        existing_trade = conn.execute("SELECT broker_trade_date FROM executed_trades WHERE trade_id=? LIMIT 1", (trade_id,)).fetchone()
-        if existing_trade is not None and existing_trade["broker_trade_date"] != broker_date:
-            raise RuntimeError("trade_id reused across broker trade dates")
-        is_new_logical_trade = existing_trade is None
-        if is_new_logical_trade and int(state["trades_today"]) >= 5:
-            raise RuntimeError("five-executed-trade cap reached")
-        conn.execute("INSERT INTO executed_trades(execution_id,trade_id,broker_trade_date) VALUES(?,?,?)",
-                     (execution_id, trade_id, broker_date))
-        if is_new_logical_trade:
-            conn.execute("UPDATE daily_risk_state SET trades_today=trades_today+1 WHERE id=1 AND trade_date=?", (broker_date,))
-        return int(conn.execute("SELECT trades_today FROM daily_risk_state WHERE id=1").fetchone()[0])
+            result = int(state["trades_today"])
+        else:
+            existing_trade = conn.execute("SELECT broker_trade_date FROM executed_trades WHERE trade_id=? LIMIT 1", (trade_id,)).fetchone()
+            if existing_trade is not None and existing_trade["broker_trade_date"] != broker_date:
+                raise RuntimeError("trade_id reused across broker trade dates")
+            is_new_logical_trade = existing_trade is None
+            if is_new_logical_trade and int(state["trades_today"]) >= 5:
+                raise RuntimeError("five-executed-trade cap reached")
+            conn.execute("INSERT INTO executed_trades(execution_id,trade_id,broker_trade_date) VALUES(?,?,?)",
+                         (execution_id, trade_id, broker_date))
+            if is_new_logical_trade:
+                conn.execute("UPDATE daily_risk_state SET trades_today=trades_today+1 WHERE id=1 AND trade_date=?",
+                         (broker_date,))
+            new_hash = compute_integrity_hash(conn)
+            result = int(conn.execute("SELECT trades_today FROM daily_risk_state WHERE id=1").fetchone()[0])
+    if new_hash is not None:
+        _advance_integrity_baseline(db_path, role, new_hash)
+    return result
 
 
+@serialized_identity_integrity
 def record_closed_trade_outcome(broker_date: str, deal_id: str, trade_id: str, net_pnl: float,
                                 broker_ts: float, is_trade_complete: bool,
                                 db_path: str = None, ticket: int = 0, asset: str = "",
                                 *, gross_pnl: float = None, commission_pnl: float = None,
                                 swap_pnl: float = None, fees_pnl: float = None,
                                 slippage_pnl: float = None, currency: str = None,
-                                pnl_unit: str = None) -> dict:
+                                pnl_unit: str = None, expected_role: str) -> dict:
     """Idempotently aggregate unique closing deals. net_pnl must already be net of
     commission, swap, fees, and realized slippage exactly once in this signed net amount.
     This function never adds costs again. The logical trade must already exist in the
@@ -893,10 +1225,16 @@ def record_closed_trade_outcome(broker_date: str, deal_id: str, trade_id: str, n
         expected_net = gross_pnl + commission_pnl + swap_pnl + fees_pnl + slippage_pnl
         if not math.isclose(expected_net, net_pnl, rel_tol=0.0, abs_tol=1e-8):
             raise ValueError("net_pnl must equal gross plus signed component amounts exactly once")
+    role = None
+    new_hash = None
+    result = None
     with ApexDB(db_path) as conn:
         _require_current_schema(conn)
         conn.execute("BEGIN IMMEDIATE")
-        state = conn.execute("SELECT * FROM daily_risk_state WHERE id=1 AND trade_date=?", (broker_date,)).fetchone()
+        role = verify_integrity_baseline(conn, db_path, expected_role=expected_role)
+        cursor = conn.execute("SELECT * FROM daily_risk_state WHERE id=1 AND trade_date=?",
+                             (broker_date,))
+        state = cursor.fetchone()
         if state is None:
             raise RuntimeError("Daily state missing for broker date; initialize day-start equity first")
         logical_trade = conn.execute("SELECT broker_trade_date FROM executed_trades WHERE trade_id=? LIMIT 1",
@@ -922,7 +1260,7 @@ def record_closed_trade_outcome(broker_date: str, deal_id: str, trade_id: str, n
                     and component_match and existing_deal["currency"] == (currency if all(supplied) else None)
                     and existing_deal["pnl_unit"] == (pnl_unit if all(supplied) else None))
             if same:
-                return {"duplicate": True, "state": dict(state)}
+                return {"duplicate": True, "state": _row_to_dict(cursor, state)}
             raise RuntimeError("deal_id reused with conflicting broker deal data")
         prior_outcome = conn.execute("SELECT completed FROM logical_trade_outcomes WHERE trade_id=?", (trade_id,)).fetchone()
         if prior_outcome is not None and int(prior_outcome["completed"]):
@@ -959,13 +1297,19 @@ def record_closed_trade_outcome(broker_date: str, deal_id: str, trade_id: str, n
             conn.execute("UPDATE logical_trade_outcomes SET completed=1 WHERE trade_id=?", (trade_id,))
             conn.execute("UPDATE daily_risk_state SET loss_streak=?,max_loss_streak=?,cooldown_until_broker_ts=? WHERE id=1 AND trade_date=?",
                          (streak, max_streak, cooldown, broker_date))
-        updated = conn.execute("SELECT * FROM daily_risk_state WHERE id=1 AND trade_date=?", (broker_date,)).fetchone()
-        return {"duplicate": False, "state": dict(updated)}
+        cursor = conn.execute("SELECT * FROM daily_risk_state WHERE id=1 AND trade_date=?", (broker_date,))
+        updated = cursor.fetchone()
+        new_hash = compute_integrity_hash(conn)
+        result = {"duplicate": False, "state": _row_to_dict(cursor, updated)}
+    if new_hash is not None:
+        _advance_integrity_baseline(db_path, role, new_hash)
+    return result
 
 
+@serialized_identity_integrity
 def reserve_apex_position(intent_id: str, asset: str, direction: str, request_fingerprint: str,
                           broker_date: str, broker_ts: float, expires_broker_ts: float,
-                          db_path: str = None) -> bool:
+                          db_path: str = None, *, expected_role: str) -> bool:
     """Atomically claim the sole slot; only an unsubmitted claim can expire."""
     broker_date = _validate_broker_date(broker_date)
     if (not all(isinstance(v, str) and v.strip() for v in (intent_id, asset, request_fingerprint))
@@ -973,50 +1317,80 @@ def reserve_apex_position(intent_id: str, asset: str, direction: str, request_fi
             or not _finite_number(broker_ts) or not _finite_number(expires_broker_ts)
             or broker_ts <= 0 or expires_broker_ts <= broker_ts):
         raise ValueError("invalid position reservation inputs")
+    role = None
+    new_hash = None
+    result = None
     with ApexDB(db_path) as conn:
         _require_current_schema(conn)
         conn.execute("BEGIN IMMEDIATE")
+        role = verify_integrity_baseline(conn, db_path, expected_role=expected_role)
         conn.execute("DELETE FROM position_reservations WHERE slot=1 AND state='reserved' AND expires_broker_ts<=?",
                      (float(broker_ts),))
         row = conn.execute("SELECT * FROM position_reservations WHERE slot=1").fetchone()
         if row is not None:
-            return (row["intent_id"] == intent_id and row["asset"] == asset
+            result = (row["intent_id"] == intent_id and row["asset"] == asset
                     and row["direction"] == direction and row["broker_trade_date"] == broker_date
                     and row["request_fingerprint"] == request_fingerprint)
-        conn.execute("""INSERT INTO position_reservations
-            (slot,intent_id,asset,direction,request_fingerprint,broker_trade_date,
-             created_broker_ts,expires_broker_ts,state)
-            VALUES(1,?,?,?,?,?,?,?,'reserved')""",
-            (intent_id, asset, direction, request_fingerprint, broker_date,
-             float(broker_ts), float(expires_broker_ts)))
-        return True
+        else:
+            conn.execute("""INSERT INTO position_reservations
+                (slot,intent_id,asset,direction,request_fingerprint,broker_trade_date,
+                 created_broker_ts,expires_broker_ts,state)
+                VALUES(1,?,?,?,?,?,?,?,'reserved')""",
+                (intent_id, asset, direction, request_fingerprint, broker_date,
+                 float(broker_ts), float(expires_broker_ts)))
+            new_hash = compute_integrity_hash(conn)
+            result = True
+    if new_hash is not None:
+        _advance_integrity_baseline(db_path, role, new_hash)
+    return result
 
 
-def transition_position_reservation(intent_id: str, new_state: str, db_path: str = None) -> None:
+@serialized_identity_integrity
+def transition_position_reservation(intent_id: str, new_state: str, db_path: str = None,
+                                    *, expected_role: str) -> None:
     """Monotonic claim transition. Submitted/open claims need reconciliation to release."""
     if not isinstance(intent_id, str) or not intent_id.strip() or new_state not in {"submitted", "open"}:
         raise ValueError("invalid reservation transition")
+    role = None
+    new_hash = None
     with ApexDB(db_path) as conn:
         _require_current_schema(conn)
         conn.execute("BEGIN IMMEDIATE")
+        role = verify_integrity_baseline(conn, db_path, expected_role=expected_role)
         row = conn.execute("SELECT state FROM position_reservations WHERE intent_id=?", (intent_id,)).fetchone()
         allowed = {"reserved": {"submitted"}, "submitted": {"open"}}
         if row is None or new_state not in allowed.get(row["state"], set()):
             raise RuntimeError("invalid or non-monotonic position reservation transition")
         conn.execute("UPDATE position_reservations SET state=? WHERE intent_id=?", (new_state, intent_id))
+        new_hash = compute_integrity_hash(conn)
+    if new_hash is not None:
+        _advance_integrity_baseline(db_path, role, new_hash)
 
 
-def release_unsubmitted_reservation(intent_id: str, db_path: str = None) -> bool:
+@serialized_identity_integrity
+def release_unsubmitted_reservation(intent_id: str, db_path: str = None,
+                                    *, expected_role: str) -> bool:
     """Release only an unsubmitted claim; a timeout after dispatch cannot free the slot."""
+    role = None
+    new_hash = None
+    result = None
     with ApexDB(db_path) as conn:
         _require_current_schema(conn)
         conn.execute("BEGIN IMMEDIATE")
-        cur = conn.execute("DELETE FROM position_reservations WHERE intent_id=? AND state='reserved'", (intent_id,))
-        return cur.rowcount == 1
+        role = verify_integrity_baseline(conn, db_path, expected_role=expected_role)
+        cur = conn.execute("DELETE FROM position_reservations WHERE intent_id=? AND state='reserved'",
+                           (intent_id,))
+        new_hash = compute_integrity_hash(conn)
+        result = cur.rowcount == 1
+    if new_hash is not None:
+        _advance_integrity_baseline(db_path, role, new_hash)
+    return result
 
 
+@serialized_identity_integrity
 def release_reservation_after_reconciliation(intent_id: str, reconciliation_reference: str,
-                                             broker_ts: float, db_path: str = None) -> bool:
+                                             broker_ts: float, db_path: str = None,
+                                             *, expected_role: str) -> bool:
     """Release a dispatched (submitted/open) claim only on explicit trusted broker evidence.
 
     A timeout must never free a dispatched claim. This is the supported liveness path for
@@ -1032,29 +1406,48 @@ def release_reservation_after_reconciliation(intent_id: str, reconciliation_refe
         raise ValueError("a trusted reconciliation_reference of at most 200 characters is required")
     if not _finite_number(broker_ts) or broker_ts <= 0:
         raise ValueError("broker_ts must be finite positive broker epoch seconds")
+    role = None
+    new_hash = None
+    result = None
     with ApexDB(db_path) as conn:
         _require_current_schema(conn)
         conn.execute("BEGIN IMMEDIATE")
+        role = verify_integrity_baseline(conn, db_path, expected_role=expected_role)
         row = conn.execute("SELECT * FROM position_reservations WHERE intent_id=?", (intent_id,)).fetchone()
         if row is None:
-            return False
-        if row["state"] not in {"submitted", "open"}:
+            result = False
+        elif row["state"] not in {"submitted", "open"}:
             raise RuntimeError("only submitted/open claims require broker reconciliation; "
                                "use release_unsubmitted_reservation for an unsubmitted claim")
-        log_audit_event(conn, "RESERVATION_RECONCILED", row["asset"], None, "SUCCESS",
-                        detail="broker-confirmed absent (%s): %s" % (row["state"], reconciliation_reference.strip()),
-                        tick_broker_ts=float(broker_ts), intent_id=intent_id)
-        conn.execute("DELETE FROM position_reservations WHERE intent_id=?", (intent_id,))
-        return True
+        else:
+            log_audit_event(conn, "RESERVATION_RECONCILED", row["asset"], None, "SUCCESS",
+                            detail="broker-confirmed absent (%s): %s" % (row["state"], reconciliation_reference.strip()),
+                            tick_broker_ts=float(broker_ts), intent_id=intent_id,
+                            expected_role=expected_role)
+            conn.execute("DELETE FROM position_reservations WHERE intent_id=?", (intent_id,))
+            new_hash = compute_integrity_hash(conn)
+            result = True
+    if new_hash is not None:
+        _advance_integrity_baseline(db_path, role, new_hash)
+    return result
 
 
-def get_unresolved_logical_trades(conn: sqlite3.Connection) -> List[Dict[str, Any]]:
-    """Logical trades with partial closing deals that are not yet marked complete."""
+@serialized_identity_integrity
+def get_unresolved_logical_trades(conn: sqlite3.Connection, *,
+                                  expected_role: str) -> List[Dict[str, Any]]:
+    """Logical trades with partial closing deals that are not yet marked complete.
+
+    Enforces database identity and verifies content integrity before returning
+    state.
+    """
+    _validate_connection_role(conn, expected_role=expected_role)
     _require_current_schema(conn)
-    rows = conn.execute("""SELECT trade_id,broker_trade_date,opened_broker_trade_date,opened_broker_ts,
+    verify_integrity_baseline(conn, _bound_file(conn), expected_role=expected_role)
+    cursor = conn.execute("""SELECT trade_id,broker_trade_date,opened_broker_trade_date,opened_broker_ts,
                                  accumulated_net_pnl,last_deal_broker_ts,completed
-                          FROM logical_trade_outcomes WHERE completed=0 ORDER BY trade_id""").fetchall()
-    return [dict(row) for row in rows]
+                          FROM logical_trade_outcomes WHERE completed=0 ORDER BY trade_id""")
+    rows = cursor.fetchall()
+    return [_row_to_dict(cursor, row) for row in rows]
 
 
 __all__ = ["ApexDB", "init_db", "reconcile_on_restart", "make_intent_id", "intent_exists",

@@ -344,11 +344,11 @@ def test_md15_repository_obeys_caller_transaction_rollback(tmp_path):
 
 def test_md16_replay_speed_progress_pause_stop_and_repeat_are_deterministic():
     rows = (tick(T, sequence=1), tick(T + timedelta(seconds=2), sequence=2), tick(T + timedelta(seconds=6), sequence=3))
-    at_1x = HistoricalReplay(rows, speed=1)
+    at_1x = HistoricalReplay(rows, start=T, end=T + timedelta(seconds=6), speed=1)
     one = engine()
     assert len(at_1x.advance(one, 1)) == 1
     assert at_1x.progress["virtual_time"] == T + timedelta(seconds=1)
-    at_2x = HistoricalReplay(rows, speed=2)
+    at_2x = HistoricalReplay(rows, start=T, end=T + timedelta(seconds=6), speed=2)
     two = engine()
     assert len(at_2x.advance(two, 1)) == 2
     assert at_2x.progress["virtual_time"] == T + timedelta(seconds=2)
@@ -358,10 +358,10 @@ def test_md16_replay_speed_progress_pause_stop_and_repeat_are_deterministic():
     assert len(at_2x.advance(two, 2)) == 1 and at_2x.progress["complete"]
     at_2x.stop()
     assert at_2x.advance(two, 2) == ()
-    repeated = HistoricalReplay(rows, speed=2)
+    repeated = HistoricalReplay(rows, start=T, end=T + timedelta(seconds=6), speed=2)
     repeated_engine = engine()
-    assert repeated.advance(repeated_engine, 10) == HistoricalReplay(rows, speed=2).advance(engine(), 10)
-    empty = HistoricalReplay((), speed=Decimal("0.5"))
+    assert repeated.advance(repeated_engine, 10) == HistoricalReplay(rows, start=T, end=T + timedelta(seconds=6), speed=2).advance(engine(), 10)
+    empty = HistoricalReplay((), start=T, end=T, speed=Decimal("0.5"))
     assert empty.progress["complete"] and empty.advance(engine(), 1) == ()
 
 
@@ -369,7 +369,7 @@ def test_md16_replay_lifecycle_completes_candles_and_emits_strategy_snapshot():
     rows = tuple(tick(T + timedelta(minutes=i), sequence=i) for i in range(6))
     value = engine(require_m5=True)
     value.set_metadata(meta())
-    replay = HistoricalReplay(rows, speed=2)
+    replay = HistoricalReplay(rows, start=T, end=T + timedelta(minutes=5), speed=2)
     replay.start()
     processed = replay.advance(value, 150)
     assert len(processed) == 6 and replay.progress["complete"]
@@ -463,13 +463,13 @@ def test_md19_configuration_defensively_copies_symbols_and_is_immutable():
 
 def test_md20_strict_replay_preserves_input_order_and_explicit_normalization_reports_reorder():
     rows = (tick(T + timedelta(seconds=2), sequence=2), tick(T, sequence=1))
-    strict = HistoricalReplay(rows)
+    strict = HistoricalReplay(rows, start=T, end=T + timedelta(seconds=2))
     value = engine()
     value.set_metadata(meta())
     assert strict.step(value)[0]
     assert strict.step(value) == (False, "OUT_OF_ORDER_SEQUENCE")
     assert strict.rejections[0]["position"] == 1
-    normalized = HistoricalReplay(rows, normalize_order=True)
+    normalized = HistoricalReplay(rows, start=T, end=T + timedelta(seconds=2), normalize_order=True)
     other = engine()
     other.set_metadata(meta())
     assert normalized.reordered_count == 2
@@ -483,12 +483,12 @@ def test_md20_streams_isolate_order_and_synthetic_out_of_order_fixture_is_reject
     )
     value = engine()
     value.set_metadata(meta())
-    replay = HistoricalReplay(rows)
+    replay = HistoricalReplay(rows, start=T, end=T + timedelta(seconds=2))
     assert replay.step(value)[0] and replay.step(value)[0]
     synthetic = SyntheticMarketDataProvider(7, "out_of_order_ticks", start=T, count=3).ticks()
     synthetic_engine = engine(clock=FixedClock(T + timedelta(minutes=1)), symbols=("SYNTH",))
     synthetic_engine.set_metadata(meta("SYNTH", tick_size=Decimal("0.00001")))
-    scenario = HistoricalReplay(synthetic)
+    scenario = HistoricalReplay(synthetic, start=T, end=T + timedelta(seconds=1))
     while scenario.step(synthetic_engine) is not None:
         pass
     assert scenario.rejections[-1]["reason"] == "OUT_OF_ORDER_TICK"

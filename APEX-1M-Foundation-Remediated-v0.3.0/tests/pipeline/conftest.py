@@ -69,9 +69,10 @@ def make_symbol_metadata(
     )
 
 
-def make_market_data_config(symbol: str = "XAUUSD") -> MarketDataConfig:
+def make_market_data_config(symbol: str | tuple[str, ...] = "XAUUSD") -> MarketDataConfig:
+    symbols = (symbol,) if isinstance(symbol, str) else tuple(symbol)
     return MarketDataConfig(
-        symbols=(symbol,),
+        symbols=symbols,
         price_basis="MID",
         tick_stale_seconds=120,
         candle_stale_seconds=900,
@@ -102,7 +103,9 @@ def make_market_data_engine(
         seed=42, scenario=scenario, symbol=symbol, start=BASE_TIME, count=count
     )
     engine = build_market_data_engine(
-        config, provider, ReplayClock(BASE_TIME), metadata_by_symbol={symbol: meta}
+        config, provider, ReplayClock(BASE_TIME),
+        start=BASE_TIME, end=BASE_TIME + timedelta(seconds=count),
+        metadata_by_symbol={symbol: meta},
     )
     return engine
 
@@ -221,7 +224,7 @@ def make_multi_symbol_pipeline_config(
     return PipelineConfig(
         execution_mode=execution_mode,
         symbols=symbols,
-        market_data_config=make_market_data_config(symbols[0]),
+        market_data_config=make_market_data_config(symbols),
         initial_equity=Decimal("10000.00"),
         cost_schedule=make_cost_schedule(),
     )

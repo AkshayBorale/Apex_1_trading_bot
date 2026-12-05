@@ -16,6 +16,9 @@ from app.config import (
 )
 from app.db import (
     ApexDB,
+    DB_ROLE_PRODUCTION,
+    DB_ROLE_SHADOW_SIM,
+    DatabaseIdentityError,
     get_daily_risk_state,
     get_unresolved_logical_trades,
     init_db,
@@ -27,8 +30,11 @@ from app.db import (
     release_unsubmitted_reservation,
     reserve_apex_position,
     transition_position_reservation,
-    update_daily_equity_only,
     verify_audit_log,
+    _record_integrity,
+)
+from app.simulation.date_authority import (
+    sim_update_daily_equity_only, TEST_ONLY_SYNTHETIC_DATE_AUTHORITY,
 )
 from app.models import ApexPosition, TradeProposal
 from app.risk_engine import evaluate_risk_proposal
@@ -42,7 +48,12 @@ TS = 1765000000.0
 @pytest.fixture(autouse=True)
 def isolate_audit_key(monkeypatch, tmp_path):
     import app.config as config
+    import app.database_identity as di
     monkeypatch.setattr(config, "_get_hmac_key_path", lambda: tmp_path / "audit_hmac.key")
+    monkeypatch.setattr(di, "_get_manifest_path", lambda: tmp_path / "manifest.json")
+    monkeypatch.setattr(di, "_get_state_path", lambda: tmp_path / "state.json")
+    import app.content_integrity as ci
+    monkeypatch.setattr(ci, "_get_integrity_manifest_path", lambda: tmp_path / "content_integrity_manifest.json")
 
 
 def props(**overrides):
@@ -54,8 +65,28 @@ def props(**overrides):
 
 
 def init_day(path, date=D1, equity=10000.0):
-    init_db(str(path))
-    update_daily_equity_only(date, equity, 0, False, "", str(path), equity, equity)
+    init_db(str(path), role=DB_ROLE_SHADOW_SIM)
+    sim_update_daily_equity_only(
+        date, equity, 0, False, "", str(path), equity, equity,
+        date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY,
+    )
+
+
+def _seed_production_day(path, date=D1, equity=10000.0):
+    """Seed a PRODUCTION-classified day directly (production rollover is fail-closed)."""
+    init_db(str(path), role=DB_ROLE_PRODUCTION)
+    with ApexDB(str(path)) as conn:
+        conn.execute(
+            "UPDATE daily_risk_state SET trade_date=?, equity_at_day_start=?, "
+            "max_equity_today=?, min_equity_today=?, account_day_start_equity=?, "
+            "apex_day_start_equity=?, locked=0, lock_reason='', drawn_today=0, "
+            "total_dd_today=0, loss_streak=0, max_loss_streak=0, trades_today=0, "
+            "apex_realized_net_pnl=0, apex_floating_pnl=0, cooldown_until_broker_ts=0, "
+            "closed_deals_count=0 WHERE id=1",
+            (date, equity, equity, equity, equity, equity),
+        )
+        _record_integrity(conn)
+        conn.commit()
 
 
 def valid_args(path, **overrides):
@@ -81,9 +112,12 @@ def proposal(volume=.05, direction="BUY", entry=2000.0, sl=1990.0, tp=2020.0,
 def test_overnight_close_books_against_the_closing_broker_date(tmp_path):
     path = tmp_path / "overnight.db"
     init_day(path, D1)
-    record_executed_trade(D1, "exec-d1", "trade-d1", str(path))
-    update_daily_equity_only(D2, 10000, 0, False, "", str(path), 10000, 10000)
-    result = record_closed_trade_outcome(D2, "close-d2", "trade-d1", -37.5, TS, True, str(path))
+    record_executed_trade(D1, "exec-d1", "trade-d1", str(path),
+                          expected_role=DB_ROLE_SHADOW_SIM)
+    sim_update_daily_equity_only(D2, 10000, 0, False, "", str(path), 10000, 10000,
+                                 date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY)
+    result = record_closed_trade_outcome(D2, "close-d2", "trade-d1", -37.5, TS, True, str(path),
+                                         expected_role=DB_ROLE_SHADOW_SIM)
     assert result["duplicate"] is False
     assert result["state"]["apex_realized_net_pnl"] == -37.5
     assert result["state"]["loss_streak"] == 1
@@ -92,7 +126,7 @@ def test_overnight_close_books_against_the_closing_broker_date(tmp_path):
         deal = conn.execute("SELECT broker_trade_date FROM processed_deals WHERE deal_id='close-d2'").fetchone()
         outcome = conn.execute(
             "SELECT opened_broker_trade_date,completed FROM logical_trade_outcomes WHERE trade_id='trade-d1'").fetchone()
-        day_one = get_daily_risk_state(conn, D1)
+        day_one = get_daily_risk_state(conn, D1, expected_role=DB_ROLE_SHADOW_SIM)
     assert deal["broker_trade_date"] == D2          # booked on the closing date
     assert outcome["opened_broker_trade_date"] == D1
     assert outcome["completed"] == 1
@@ -102,10 +136,14 @@ def test_overnight_close_books_against_the_closing_broker_date(tmp_path):
 def test_overnight_partial_closes_aggregate_across_dates(tmp_path):
     path = tmp_path / "overnight-partial.db"
     init_day(path, D1)
-    record_executed_trade(D1, "exec-p", "trade-p", str(path))
-    update_daily_equity_only(D2, 10000, 0, False, "", str(path), 10000, 10000)
-    record_closed_trade_outcome(D2, "p1", "trade-p", -2.0, TS, False, str(path))
-    final = record_closed_trade_outcome(D2, "p2", "trade-p", 0.5, TS + 5, True, str(path))
+    record_executed_trade(D1, "exec-p", "trade-p", str(path),
+                          expected_role=DB_ROLE_SHADOW_SIM)
+    sim_update_daily_equity_only(D2, 10000, 0, False, "", str(path), 10000, 10000,
+                                 date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY)
+    record_closed_trade_outcome(D2, "p1", "trade-p", -2.0, TS, False, str(path),
+                                expected_role=DB_ROLE_SHADOW_SIM)
+    final = record_closed_trade_outcome(D2, "p2", "trade-p", 0.5, TS + 5, True, str(path),
+                                        expected_role=DB_ROLE_SHADOW_SIM)
     assert final["state"]["apex_realized_net_pnl"] == -1.5
     assert final["state"]["loss_streak"] == 1
 
@@ -116,24 +154,33 @@ def test_close_deal_cannot_predate_the_recorded_entry(tmp_path):
     with ApexDB(str(path)) as conn:
         conn.execute("INSERT INTO executed_trades(execution_id,trade_id,broker_trade_date) VALUES(?,?,?)",
                      ("exec-future", "trade-future", D2))
+        _record_integrity(conn)
         conn.commit()
     with pytest.raises(RuntimeError, match="precedes the recorded entry date"):
-        record_closed_trade_outcome(D1, "early-deal", "trade-future", -1, TS, True, str(path))
+        record_closed_trade_outcome(D1, "early-deal", "trade-future", -1, TS, True, str(path),
+                                    expected_role=DB_ROLE_SHADOW_SIM)
 
 
 # ── Finding P1-2: a submitted claim could deadlock the single slot forever ───
 def test_submitted_claim_requires_evidence_and_releases_atomically(tmp_path):
     path = tmp_path / "reconcile.db"
-    init_day(path, D1)
-    assert reserve_apex_position("stuck", "XAUUSD", "BUY", "fp", D1, TS, TS + 30, str(path))
-    transition_position_reservation("stuck", "submitted", str(path))
-    assert release_unsubmitted_reservation("stuck", str(path)) is False
+    _seed_production_day(path)
+    assert reserve_apex_position("stuck", "XAUUSD", "BUY", "fp", D1, TS, TS + 30, str(path),
+                                 expected_role=DB_ROLE_PRODUCTION)
+    transition_position_reservation("stuck", "submitted", str(path),
+                                    expected_role=DB_ROLE_PRODUCTION)
+    assert release_unsubmitted_reservation("stuck", str(path),
+                                           expected_role=DB_ROLE_PRODUCTION) is False
     with pytest.raises(ValueError, match="reconciliation_reference"):
-        release_reservation_after_reconciliation("stuck", "  ", TS + 60, str(path))
+        release_reservation_after_reconciliation("stuck", "  ", TS + 60, str(path),
+                                                 expected_role=DB_ROLE_PRODUCTION)
     with pytest.raises(ValueError, match="broker_ts"):
-        release_reservation_after_reconciliation("stuck", "snapshot-1", True, str(path))
-    assert release_reservation_after_reconciliation("stuck", "broker-snapshot-2026-01-05", TS + 60, str(path)) is True
-    assert release_reservation_after_reconciliation("stuck", "broker-snapshot-2026-01-05", TS + 61, str(path)) is False
+        release_reservation_after_reconciliation("stuck", "snapshot-1", True, str(path),
+                                                 expected_role=DB_ROLE_PRODUCTION)
+    assert release_reservation_after_reconciliation("stuck", "broker-snapshot-2026-01-05", TS + 60, str(path),
+                                                    expected_role=DB_ROLE_PRODUCTION) is True
+    assert release_reservation_after_reconciliation("stuck", "broker-snapshot-2026-01-05", TS + 61, str(path),
+                                                    expected_role=DB_ROLE_PRODUCTION) is False
     with ApexDB(str(path)) as conn:
         assert conn.execute("SELECT 1 FROM position_reservations WHERE slot=1").fetchone() is None
         assert verify_audit_log(conn)
@@ -148,29 +195,39 @@ def test_submitted_claim_requires_evidence_and_releases_atomically(tmp_path):
 def test_only_dispatched_claims_go_through_reconciliation(tmp_path):
     path = tmp_path / "reconcile-state.db"
     init_day(path, D1)
-    assert reserve_apex_position("fresh", "XAUUSD", "BUY", "fp", D1, TS, TS + 30, str(path))
+    assert reserve_apex_position("fresh", "XAUUSD", "BUY", "fp", D1, TS, TS + 30, str(path),
+                                 expected_role=DB_ROLE_SHADOW_SIM)
     with pytest.raises(RuntimeError, match="release_unsubmitted_reservation"):
-        release_reservation_after_reconciliation("fresh", "snapshot", TS + 1, str(path))
-    transition_position_reservation("fresh", "submitted", str(path))
-    transition_position_reservation("fresh", "open", str(path))
-    assert release_reservation_after_reconciliation("fresh", "snapshot", TS + 2, str(path)) is True
+        release_reservation_after_reconciliation("fresh", "snapshot", TS + 1, str(path),
+                                                 expected_role=DB_ROLE_SHADOW_SIM)
+    transition_position_reservation("fresh", "submitted", str(path),
+                                    expected_role=DB_ROLE_SHADOW_SIM)
+    transition_position_reservation("fresh", "open", str(path),
+                                    expected_role=DB_ROLE_SHADOW_SIM)
+    assert release_reservation_after_reconciliation("fresh", "snapshot", TS + 2, str(path),
+                                                    expected_role=DB_ROLE_SHADOW_SIM) is True
 
 
 def test_restart_reconciliation_releases_broker_confirmed_absent_claims(tmp_path):
     path = tmp_path / "restart-release.db"
     init_day(path, D1)
-    assert reserve_apex_position("dispatch-lost", "XAUUSD", "BUY", "fp", D1, TS, TS + 30, str(path))
-    transition_position_reservation("dispatch-lost", "submitted", str(path))
-    blocked = reconcile_on_restart(str(path), broker_trade_date=D1, broker_ts=TS + 3600)
+    assert reserve_apex_position("dispatch-lost", "XAUUSD", "BUY", "fp", D1, TS, TS + 30, str(path),
+                                 expected_role=DB_ROLE_SHADOW_SIM)
+    transition_position_reservation("dispatch-lost", "submitted", str(path),
+                                    expected_role=DB_ROLE_SHADOW_SIM)
+    blocked = reconcile_on_restart(str(path), broker_trade_date=D1, broker_ts=TS + 3600,
+                                   expected_role=DB_ROLE_SHADOW_SIM)
     assert blocked["position_reservation"]["state"] == "submitted"
     assert blocked["reservation_requires_broker_reconciliation"] is True
     assert blocked["released_reservations"] == []
     with pytest.raises(ValueError, match="reconciliation_reference"):
         reconcile_on_restart(str(path), broker_trade_date=D1, broker_ts=TS + 3600,
-                             broker_confirmed_absent_intents=["dispatch-lost"])
+                             broker_confirmed_absent_intents=["dispatch-lost"],
+                             expected_role=DB_ROLE_SHADOW_SIM)
     released = reconcile_on_restart(str(path), broker_trade_date=D1, broker_ts=TS + 3600,
                                     broker_confirmed_absent_intents=["dispatch-lost"],
-                                    reconciliation_reference="broker-orders-snapshot-42")
+                                    reconciliation_reference="broker-orders-snapshot-42",
+                                    expected_role=DB_ROLE_SHADOW_SIM)
     assert released["released_reservations"] == ["dispatch-lost"]
     assert released["position_reservation"] is None
     assert released["reservation_requires_broker_reconciliation"] is False
@@ -179,7 +236,7 @@ def test_restart_reconciliation_releases_broker_confirmed_absent_claims(tmp_path
 def test_restart_reconciliation_connection_is_hardened(tmp_path, monkeypatch):
     import app.db as db
     path = str(tmp_path / "hardened.db")
-    init_db(path)
+    init_db(path, role=DB_ROLE_SHADOW_SIM)
     observed = {}
     real_get_connection = db.get_connection
 
@@ -190,7 +247,8 @@ def test_restart_reconciliation_connection_is_hardened(tmp_path, monkeypatch):
         return conn
 
     monkeypatch.setattr(db, "get_connection", spy)
-    db.reconcile_on_restart(path, broker_trade_date=D1, broker_ts=TS)
+    db.reconcile_on_restart(path, broker_trade_date=D1, broker_ts=TS,
+                            expected_role=DB_ROLE_SHADOW_SIM)
     assert observed["foreign_keys"] == 1
     assert observed["synchronous"] == 2
 
@@ -220,120 +278,152 @@ def test_inflated_apex_day_start_equity_is_rejected_at_rollover(tmp_path):
     path = str(tmp_path / "denominator.db")
     init_day(path, D1)
     with pytest.raises(ValueError, match="cannot exceed account day-start equity"):
-        update_daily_equity_only(D2, 10000, 0, False, "", path, 10000, 1e9)
+        sim_update_daily_equity_only(
+            D2, 10000, 0, False, "", path, 10000, 1e9,
+            date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY,
+        )
     with ApexDB(path) as conn:
-        assert get_daily_risk_state(conn, D1)["trade_date"] == D1      # nothing moved
+        assert get_daily_risk_state(conn, D1, expected_role=DB_ROLE_SHADOW_SIM)["trade_date"] == D1      # nothing moved
 
 
 def test_inflated_account_day_start_equity_is_rejected_at_rollover(tmp_path):
     path = str(tmp_path / "denominator-account.db")
     init_day(path, D1)
     with pytest.raises(ValueError, match="inconsistent with observed account equity"):
-        update_daily_equity_only(D2, 10000, 0, False, "", path, 1e9, 1e9)
+        sim_update_daily_equity_only(
+            D2, 10000, 0, False, "", path, 1e9, 1e9,
+            date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY,
+        )
 
 
 def test_persisted_denominator_tampering_is_rejected_by_the_risk_gate(tmp_path):
+    # Direct SQL modification of protected tables is detected by content
+    # integrity (R6-04): any public read after such tampering fails closed.
     path = tmp_path / "denominator-tamper.db"
-    init_day(path, D1)
+    _seed_production_day(path)
     with ApexDB(str(path)) as conn:
         conn.execute("UPDATE daily_risk_state SET apex_day_start_equity=1e9 WHERE id=1")
         conn.commit()
-    decision = evaluate_risk_proposal(proposal(), **valid_args(
-        path, apex_day_start_equity=1e9, apex_floating_pnl=-1000000))
-    assert decision.approved is False
-    assert "exceeds account day-start equity" in decision.reason
-
     with ApexDB(str(path)) as conn:
-        conn.execute("UPDATE daily_risk_state SET apex_day_start_equity=10000,account_day_start_equity=1e9 WHERE id=1")
+        with pytest.raises(DatabaseIdentityError):
+            get_daily_risk_state(conn, D1, expected_role=DB_ROLE_PRODUCTION)
+
+    # Account-day-start equity tampering is likewise detected.
+    path2 = tmp_path / "denominator-tamper-account.db"
+    _seed_production_day(path2)
+    with ApexDB(str(path2)) as conn:
+        conn.execute("UPDATE daily_risk_state SET apex_day_start_equity=10000, account_day_start_equity=1e9 WHERE id=1")
         conn.commit()
-    decision = evaluate_risk_proposal(proposal(), **valid_args(
-        path, account_day_start_equity=1e9, apex_day_start_equity=10000))
-    assert decision.approved is False
-    assert ("inconsistent with observed account equity" in decision.reason
-            or "daily drawdown lock" in decision.reason)
+    with ApexDB(str(path2)) as conn:
+        with pytest.raises(DatabaseIdentityError):
+            get_daily_risk_state(conn, D1, expected_role=DB_ROLE_PRODUCTION)
 
 
 def test_apex_allocation_cannot_jump_at_rollover(tmp_path):
     path = str(tmp_path / "allocation-jump.db")
     init_day(path, D1)
     with pytest.raises(ValueError, match="beyond the permitted rollover deviation"):
-        update_daily_equity_only(D2, 10000, 0, False, "", path, 10000, 4000)
+        sim_update_daily_equity_only(
+            D2, 10000, 0, False, "", path, 10000, 4000,
+            date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY,
+        )
 
 
 # ── Finding P2-3: a forward broker date could silently clear the lock ───────
-def test_forward_date_cannot_skip_a_trading_weekday_to_clear_the_lock(tmp_path):
+def test_forward_date_cannot_clear_the_lock_without_authority(tmp_path):
     path = str(tmp_path / "forward-date.db")
     init_day(path, D1)
-    update_daily_equity_only(D1, 9700, 0, True, "sticky lock", path)
-    with pytest.raises(ValueError, match="skips a trading weekday"):
-        update_daily_equity_only("2026-01-07", 10000, 0, False, "", path, 10000, 10000)
+    sim_update_daily_equity_only(D1, 9700, 0, True, "sticky lock", path)
+    # No trusted date authority: the rollover is rejected and the locked state
+    # is left unchanged; calendar position is no longer a substitute for auth.
+    with pytest.raises(ValueError, match="no trusted broker-date authority"):
+        sim_update_daily_equity_only("2026-01-07", 10000, 0, False, "", path, 10000, 10000)
     with ApexDB(path) as conn:
-        state = get_daily_risk_state(conn, D1)
+        state = get_daily_risk_state(conn, D1, expected_role=DB_ROLE_SHADOW_SIM)
     assert state["locked"] == 1
     assert state["lock_reason"] == "sticky lock"
 
 
-def test_weekend_rollover_is_allowed_without_authorization(tmp_path):
+def test_weekend_rollover_requires_explicit_authority(tmp_path):
     path = str(tmp_path / "weekend.db")
-    init_day(path, "2026-01-09")                       # Friday
-    update_daily_equity_only("2026-01-12", 10000, 0, False, "", path, 10000, 10000)  # Monday
+    init_day(path, "2026-01-09")  # Friday
+    # Without authority, even a weekend rollover is rejected (fail closed).
+    with pytest.raises(ValueError, match="no trusted broker-date authority"):
+        sim_update_daily_equity_only("2026-01-12", 10000, 0, False, "", path, 10000, 10000)
     with ApexDB(path) as conn:
-        assert get_daily_risk_state(conn, "2026-01-12")["trades_today"] == 0
+        assert get_daily_risk_state(conn, "2026-01-09", expected_role=DB_ROLE_SHADOW_SIM)["trade_date"] == "2026-01-09"
+        assert get_daily_risk_state(conn, "2026-01-12", expected_role=DB_ROLE_SHADOW_SIM) is None
+    # With explicit test-only synthetic authority, the weekend rollover proceeds.
+    sim_update_daily_equity_only(
+        "2026-01-12", 10000, 0, False, "", path, 10000, 10000,
+        date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY,
+    )
+    with ApexDB(path) as conn:
+        assert get_daily_risk_state(conn, "2026-01-12", expected_role=DB_ROLE_SHADOW_SIM)["trades_today"] == 0
 
 
-def test_authorized_gap_rollover_is_recorded_and_archives_the_outgoing_day(tmp_path):
+def test_arbitrary_rollover_authorization_is_rejected_and_lock_persists(tmp_path):
     path = str(tmp_path / "authorized-gap.db")
     init_day(path, D1)
-    record_executed_trade(D1, "exec-a", "trade-a", path)
-    update_daily_equity_only(D1, 9700, 0, True, "drawdown lock", path)
-    with pytest.raises(ValueError, match="rollover_authorization"):
-        update_daily_equity_only("2026-01-08", 9700, 0, False, "", path, 9700, 9700, "   ")
-    update_daily_equity_only("2026-01-08", 9700, 0, False, "", path, 9700, 9700,
-                             "outage-recovery-2026-01-08")
+    record_executed_trade(D1, "exec-a", "trade-a", path,
+                          expected_role=DB_ROLE_SHADOW_SIM)
+    sim_update_daily_equity_only(D1, 9700, 0, True, "drawdown lock", path)
+    # Arbitrary caller-supplied strings are not accepted as date authority.
+    # Every new-day transition requires an explicit BrokerDateAuthority; without
+    # one (B-17 unresolved) the rollover is rejected and the locked state persists.
+    with pytest.raises(ValueError, match="no trusted broker-date authority"):
+        sim_update_daily_equity_only("2026-01-08", 9700, 0, False, "", path, 9700, 9700)
     with ApexDB(path) as conn:
-        row = conn.execute("SELECT * FROM daily_risk_state_history WHERE trade_date=?", (D1,)).fetchone()
-        state = get_daily_risk_state(conn, "2026-01-08")
-    assert row is not None
-    assert row["rollover_to"] == "2026-01-08"
-    assert row["rollover_authorization"] == "outage-recovery-2026-01-08"
-    assert '"locked": 1' in row["state_json"]
-    assert '"trades_today": 1' in row["state_json"]
-    assert state["locked"] == 0 and state["trades_today"] == 0
+        state = get_daily_risk_state(conn, D1, expected_role=DB_ROLE_SHADOW_SIM)
+        assert state["locked"] == 1
+        assert state["lock_reason"] == "drawdown lock"
+        assert state["trades_today"] == 1
+        assert conn.execute("SELECT COUNT(*) FROM daily_risk_state_history").fetchone()[0] == 0
 
 
 def test_absurd_forward_date_is_rejected_without_authorization(tmp_path):
     path = str(tmp_path / "absurd-date.db")
     init_day(path, D1)
-    with pytest.raises(ValueError):
-        update_daily_equity_only("2026-03-01", 10000, 0, False, "", path, 10000, 10000)
+    # With explicit test-only authority, an excessive forward date still fails
+    # on the forward-window limit.
+    with pytest.raises(ValueError, match="exceeds the permitted rollover window"):
+        sim_update_daily_equity_only(
+            "2026-03-01", 10000, 0, False, "", path, 10000, 10000,
+            date_authority=TEST_ONLY_SYNTHETIC_DATE_AUTHORITY,
+        )
 
 
 # ── Finding P2-4: incomplete deals could evade the loss-streak breaker ──────
 def test_incomplete_losing_deals_cannot_disarm_the_streak_breaker(tmp_path):
     path = tmp_path / "streak-evasion.db"
-    init_day(path, D1)
+    _seed_production_day(path)
     for index in range(5):
-        record_executed_trade(D1, f"exec-{index}", f"trade-{index}", str(path))
+        record_executed_trade(D1, f"exec-{index}", f"trade-{index}", str(path),
+                              expected_role=DB_ROLE_PRODUCTION)
         record_closed_trade_outcome(D1, f"deal-{index}", f"trade-{index}", -1.0,
-                                    TS - 1, False, str(path))
+                                    TS - 1, False, str(path),
+                                    expected_role=DB_ROLE_PRODUCTION)
     decision = evaluate_risk_proposal(proposal(), **valid_args(path))
     assert decision.approved is False
     assert "unresolved losing closing deals" in decision.reason
     # Completing the logical trades resolves the block.
     for index in range(5):
         record_closed_trade_outcome(D1, f"final-{index}", f"trade-{index}", 0.0,
-                                    TS - 0.5, True, str(path))
+                                    TS - 0.5, True, str(path),
+                                    expected_role=DB_ROLE_PRODUCTION)
     with ApexDB(str(path)) as conn:
-        assert get_unresolved_logical_trades(conn) == []
+        assert get_unresolved_logical_trades(conn, expected_role=DB_ROLE_PRODUCTION) == []
     resolved = evaluate_risk_proposal(proposal(), **valid_args(path))
     assert "unresolved" not in resolved.reason
 
 
 def test_stale_partial_close_blocks_new_entries(tmp_path):
     path = tmp_path / "stale-partial.db"
-    init_day(path, D1)
-    record_executed_trade(D1, "exec-s", "trade-s", str(path))
-    record_closed_trade_outcome(D1, "deal-s", "trade-s", 4.0, TS - 1, False, str(path))
+    _seed_production_day(path)
+    record_executed_trade(D1, "exec-s", "trade-s", str(path),
+                          expected_role=DB_ROLE_PRODUCTION)
+    record_closed_trade_outcome(D1, "deal-s", "trade-s", 4.0, TS - 1, False, str(path),
+                                expected_role=DB_ROLE_PRODUCTION)
     fresh = evaluate_risk_proposal(proposal(), **valid_args(path))
     assert "unresolved" not in fresh.reason
     stale = evaluate_risk_proposal(proposal(), **valid_args(
@@ -348,10 +438,14 @@ def test_stale_partial_close_blocks_new_entries(tmp_path):
 
 def test_unresolved_outcome_from_an_earlier_date_blocks_entries(tmp_path):
     path = tmp_path / "cross-date-unresolved.db"
-    init_day(path, D1)
-    record_executed_trade(D1, "exec-x", "trade-x", str(path))
-    record_closed_trade_outcome(D1, "deal-x", "trade-x", 2.0, TS - 1, False, str(path))
-    update_daily_equity_only(D2, 10000, 0, False, "", str(path), 10000, 10000)
+    _seed_production_day(path, D1)
+    record_executed_trade(D1, "exec-x", "trade-x", str(path),
+                          expected_role=DB_ROLE_PRODUCTION)
+    record_closed_trade_outcome(D1, "deal-x", "trade-x", 2.0, TS - 1, False, str(path),
+                                expected_role=DB_ROLE_PRODUCTION)
+    # Production rollover is fail-closed (B-17 unresolved): seed the D2 state
+    # directly while the unresolved D1 closing deal persists in the ledger.
+    _seed_production_day(path, D2)
     decision = evaluate_risk_proposal(proposal(), **valid_args(path, broker_trade_date=D2))
     assert decision.approved is False
     assert "reconciliation window" in decision.reason
@@ -360,7 +454,7 @@ def test_unresolved_outcome_from_an_earlier_date_blocks_entries(tmp_path):
 # ── Finding P2-5: positional db_path approved without an audit row ──────────
 def test_positional_db_path_approval_writes_exactly_one_audit_row(tmp_path):
     path = tmp_path / "positional.db"
-    init_day(path, D1)
+    _seed_production_day(path)
     args = valid_args(path)
     ordered = (proposal(), args["account_equity"], args["current_spread"], [], [],
                "RETAIL_HEDGING", 0, 0, 0, str(path))
@@ -372,7 +466,8 @@ def test_positional_db_path_approval_writes_exactly_one_audit_row(tmp_path):
     assert decision.approved is True
     with ApexDB(str(path)) as conn:
         assert conn.execute("SELECT COUNT(*) FROM broker_audit_log WHERE event_type='RISK_APPROVED'").fetchone()[0] == 1
-    release_unsubmitted_reservation("v040-intent", str(path))
+    release_unsubmitted_reservation("v040-intent", str(path),
+                                    expected_role=DB_ROLE_PRODUCTION)
 
 
 def test_approval_without_a_db_path_is_refused(tmp_path):
@@ -388,7 +483,7 @@ def test_approval_without_a_db_path_is_refused(tmp_path):
 # ── Finding P2-6: prices off the broker tick grid were approved ─────────────
 def test_off_tick_entry_sl_and_tp_are_rejected(tmp_path):
     path = tmp_path / "tick-grid.db"
-    init_day(path, D1)
+    _seed_production_day(path)
     for entry, sl, tp in ((2000.003, 1990.003, 2020.003),
                           (2000.0, 1990.004, 2020.0),
                           (2000.0, 1990.0, 2020.005)):
@@ -401,7 +496,7 @@ def test_off_tick_entry_sl_and_tp_are_rejected(tmp_path):
 
 def test_on_tick_prices_are_still_approved(tmp_path):
     path = tmp_path / "tick-grid-ok.db"
-    init_day(path, D1)
+    _seed_production_day(path)
     decision = evaluate_risk_proposal(proposal(entry=2000.01, sl=1990.01, tp=2020.01),
                                       **valid_args(path, stop_distance=10))
     assert decision.approved is True
@@ -435,12 +530,18 @@ def test_new_protected_constants_cannot_be_reassigned():
 def test_release_audit_events_keep_the_chain_verifiable(tmp_path):
     path = str(tmp_path / "chain.db")
     init_day(path, D1)
-    assert reserve_apex_position("chain-1", "XAUUSD", "BUY", "fp", D1, TS, TS + 30, path)
-    transition_position_reservation("chain-1", "submitted", path)
-    release_reservation_after_reconciliation("chain-1", "snapshot-a", TS + 5, path)
-    assert reserve_apex_position("chain-2", "XAUUSD", "BUY", "fp", D1, TS + 6, TS + 36, path)
-    transition_position_reservation("chain-2", "submitted", path)
-    release_reservation_after_reconciliation("chain-2", "snapshot-b", TS + 7, path)
+    assert reserve_apex_position("chain-1", "XAUUSD", "BUY", "fp", D1, TS, TS + 30, path,
+                                 expected_role=DB_ROLE_SHADOW_SIM)
+    transition_position_reservation("chain-1", "submitted", path,
+                                    expected_role=DB_ROLE_SHADOW_SIM)
+    release_reservation_after_reconciliation("chain-1", "snapshot-a", TS + 5, path,
+                                             expected_role=DB_ROLE_SHADOW_SIM)
+    assert reserve_apex_position("chain-2", "XAUUSD", "BUY", "fp", D1, TS + 6, TS + 36, path,
+                                 expected_role=DB_ROLE_SHADOW_SIM)
+    transition_position_reservation("chain-2", "submitted", path,
+                                    expected_role=DB_ROLE_SHADOW_SIM)
+    release_reservation_after_reconciliation("chain-2", "snapshot-b", TS + 7, path,
+                                             expected_role=DB_ROLE_SHADOW_SIM)
     with ApexDB(path) as conn:
         assert conn.execute("SELECT COUNT(*) FROM broker_audit_log WHERE event_type='RESERVATION_RECONCILED'").fetchone()[0] == 2
         assert verify_audit_log(conn)
@@ -449,12 +550,15 @@ def test_release_audit_events_keep_the_chain_verifiable(tmp_path):
 def test_concurrent_reconciliation_releases_the_claim_exactly_once(tmp_path):
     path = str(tmp_path / "concurrent-release.db")
     init_day(path, D1)
-    assert reserve_apex_position("race", "XAUUSD", "BUY", "fp", D1, TS, TS + 30, path)
-    transition_position_reservation("race", "submitted", path)
+    assert reserve_apex_position("race", "XAUUSD", "BUY", "fp", D1, TS, TS + 30, path,
+                                 expected_role=DB_ROLE_SHADOW_SIM)
+    transition_position_reservation("race", "submitted", path,
+                                    expected_role=DB_ROLE_SHADOW_SIM)
 
     def release(_):
         try:
-            return release_reservation_after_reconciliation("race", "snapshot-race", TS + 10, path)
+            return release_reservation_after_reconciliation("race", "snapshot-race", TS + 10, path,
+                                                            expected_role=DB_ROLE_SHADOW_SIM)
         except RuntimeError:
             return False
 
