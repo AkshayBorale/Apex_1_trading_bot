@@ -1112,6 +1112,9 @@ The following events are append-only. Each event MUST bind the complete envelope
 
 1. **ATTEMPT_ACQUIRED**
    - Binds a newly unique `attempt_id`, its initial fencing epoch, lease duration/expiry as assigned by the witness, and the reservation's exact frame digest/length and current observed journal head/offset.
+   - Also binds the authenticated enrolled writer identity, its freshly read durable accepted fencing epoch, durable epoch-record identity/version, and the exact journal head/offset read from that writer. The accepted epoch MUST equal the epoch assigned to this attempt; the writer MUST prove that this epoch is already enforced at the append boundary before the witness admits the attempt.
+   - The initial writer epoch and writer identity MUST be established by the authenticated stream/writer enrollment procedure. If the writer cannot prove its durable epoch high-water mark or its journal identity/head, acquisition fails closed; a coordinator assertion or local lock is insufficient.
+   - The witness compare-and-append of ATTEMPT_ACQUIRED is the atomic transition from ABSENT to ACTIVE for this attempt. It grants no write authority beyond the exact writer identity and epoch proven in the event. A lost response is resolved by readback of the same event key and exact payload.
    - Legal only when the reservation is unresolved and no other attempt/candidate is active.
    - A retry returns the original acquisition result; it does not create a second attempt or extend the lease.
 
@@ -1180,6 +1183,7 @@ The only legal state progression is:
 
 ```text
 ABSENT
+  -> ATTEMPT_ACQUIRED(A, E; writer durably enforces E)
   -> ACTIVE(attempt A, epoch E)
   -> LEASE_RENEWED*(A, E)
   -> EXPIRED(A, E)
