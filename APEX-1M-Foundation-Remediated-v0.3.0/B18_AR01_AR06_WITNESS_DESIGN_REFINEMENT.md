@@ -140,6 +140,14 @@ If any condition fails, remain FAILED_CLOSED and preserve all evidence. The reco
 
 A successfully restored journal may be ahead of the old manifest. The existing manifest reconciliation rule may rebuild/publish only after complete witness, journal, receipt and per-DB chain verification. The independent manifest anchor remains subject to its existing compare-and-set and fail-closed crash rules.
 
+### 4.1 Meaning and limits of append confirmation
+
+\`LOCAL_APPEND_CONFIRMED\` is an authenticated, immutable **coordinator attestation** that the trusted writer reports it completed the local write, fsync, reread and byte-for-byte verification. The witness provider does not directly observe the journal filesystem and MUST NOT describe this event as independent proof that the local frame was durable. Its evidentiary value depends on the coordinator identity, process integrity, key custody and audit trail, all of which remain subject to B-17 review.
+
+This limitation does not weaken the sequence-binding property: the exact frame was already durably reserved before the local append. Whether the process crashed before writing, after writing, or after a previously confirmed frame was later lost, recovery can only replay the same reserved bytes after independently re-verifying the committed Tx1 receipt and DB chain. The event distinction is useful for incident history, not for authorizing a different recovery result.
+
+If the coordinator cannot be trusted to attest honestly, the confirmation event cannot be relied upon to prove a prior local append. Recovery still MUST compare actual local bytes with the witness and MUST fail closed on any state outside the explicitly permitted exact-prefix/suffix-replay cases.
+
 ## 5. Witness independence and rollback-resistance qualification
 
 “Independent failure domain” must be demonstrated, not treated as a vendor label. Before implementation approval, the provider design must identify and evidence:
