@@ -735,7 +735,7 @@ class HistoricalReplay:
         self.paused = False
         self.stopped = False
         self._horizon = _ReplayHorizon(start_time, end_time)
-        self.replay_clock = ReplayClock(start_time)
+        self.replay_clock = ReplayClock(start_time, owner=self)
         self.replay_time = self.replay_clock.now()
         self.rejections = []
         self.results = []
@@ -806,6 +806,22 @@ class HistoricalReplay:
         """Authorized replay end (inclusive). Immutable after construction."""
         return self._horizon.end_time
 
+    def _set_clock_time(self, value):
+        """Advance the owned virtual clock through its sole authorized writer."""
+        if self.replay_clock._owner is not self:
+            raise RuntimeError("replay clock ownership does not match this replay")
+        value = require_utc(value)
+        current = self.replay_clock.now()
+        if value < current:
+            raise ValueError("replay clock cannot move backwards")
+        if value > self._horizon.end_time:
+            raise ValueError("replay time exceeds authorized end boundary")
+        # ReplayClock blocks ordinary writes while owned. This sanctioned
+        # transition is the only supported mutation path for its clock value.
+        object.__setattr__(self.replay_clock, "_now", value)
+        object.__setattr__(self, "replay_time", value)
+        return value
+
     def start(self):
         self.paused = False
         self.stopped = False
@@ -857,8 +873,7 @@ class HistoricalReplay:
         # Advance the replay clock to the tick's source time; the clock never
         # moves backwards.  Replay time is validated against the frozen end
         # boundary before the tick is presented to the engine.
-        self.replay_clock.set(max(self.replay_clock.now(), ts))
-        self.replay_time = self.replay_clock.now()
+        self._set_clock_time(max(self.replay_clock.now(), ts))
         if self.replay_time > self._horizon.end_time:
             raise ValueError("replay time exceeds authorized end boundary")
         try:
@@ -959,7 +974,7 @@ class HistoricalReplay:
             if isinstance(next_tick, MarketTick) and next_tick.source_timestamp > target:
                 break
             outcomes.append(self._process_one(engine))
-        self.replay_clock.set(max(self.replay_clock.now(), target))
+        self._set_clock_time(max(self.replay_clock.now(), target))
         self.replay_time = self.replay_clock.now()
         # Explicit runtime invariant: replay_time cannot exceed the authorized
         # end boundary (defense in depth beyond the frozen horizon attributes).
