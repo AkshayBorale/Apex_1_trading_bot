@@ -82,3 +82,23 @@ Honest limitations unchanged: privileged OS administrator / compromised applicat
 
 ## 12. Authorization Status
 No APEX-1M authorization status or safety restriction was changed. B-17 (production broker-date authenticity) remains unresolved. Production date advancement remains fail-closed. SHADOW_SIM only; no broker/MT5/XM connection; no live execution; no VPS modification. PR #1 and PR #3 remain open, draft, and unmerged.
+
+
+## 6. Exact-head concurrency verification correction (2026-12-05)
+
+The earlier concurrency note in this report is superseded by exact-head CI evidence:
+
+- R7 head `d4a40d74c6a5c9c268d41ff15c8dbab5d5d73ead`, workflow run #212: **6 failed, 978 passed, 1 skipped**.
+- R6 baseline `434ac232988a14631f24dcee6deb11747e242262`, workflow run #221: **1 failed, 908 passed, 1 skipped**.
+- The single R6 failure is `test_concurrent_enrollment_fails_safely` with `sqlite3.OperationalError: database is locked`; this predates R7.
+- R7 adds five concurrent content-integrity mismatch failures:
+  `test_concurrent_duplicate_closed_deal_is_processed_once`,
+  `test_concurrent_duplicate_execution_is_counted_once`,
+  `test_concurrent_validation_and_writes_hold_identity`,
+  `test_concurrent_duplicate_intent_insert_is_idempotent`, and
+  `test_concurrent_reconciliation_releases_the_claim_exactly_once`.
+- `test_r4_concurrent_role_initialization_fails_safely` passed on both R6 and R7.
+
+Therefore, the statement that all R7 concurrency failures are pre-existing/flaky is not supported. Five failures are additional R7 regressions caused by the content-integrity publication/verification path. The SQLite enrollment lock is a pre-existing R6 defect and remains in scope for hardening.
+
+The serialization remediation is proposed in PR #19. This report does not claim the failures are resolved until exact-head CI passes and independent review is complete.
