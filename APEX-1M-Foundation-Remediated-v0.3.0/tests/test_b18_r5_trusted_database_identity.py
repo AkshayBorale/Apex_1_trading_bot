@@ -1,4 +1,4 @@
-"""B-18 Revision 5 — adversarial tests for trusted database identity.
+"""\n# CI baseline marker only: no behavioral test changes.B-18 Revision 5 — adversarial tests for trusted database identity.
 
 Security contract under test (Revision 5):
 - The externally signed manifest (app.database_identity), kept outside the
