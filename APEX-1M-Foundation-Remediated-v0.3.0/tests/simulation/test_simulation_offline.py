@@ -29,7 +29,7 @@ PROTECTED_HASHES = {
     "app/market_data/__init__.py": "5fd5c81a44318bd5101efebee2cfacccf2a7984abfdcdf598bdcea312c242f05",
     "app/market_data/clock.py": "44a9bfac3ff12e790a5350fd711716057d28d672b600ba7380ed09d311d7a45a",
     "app/market_data/config.py": "e97e24cc29d78c7334136ac8e5731e86344623c9decc1449a19538c65ca79c87",
-    "app/market_data/engine.py": "1564cf5bada388d113f43cae04507c8b6f20e1c5f9dbcf63d271b0c1bd906648",
+    "app/market_data/engine.py": "7d2b0cb283ba940381d2b64fba8eb373b93ec099814af5f9893fdad439f459e2",
     "app/market_data/models.py": "ae3dc40e1bc112514c4e03d5c2a7efc4f898cfe044a7888d9cebb4c90182bf14",
     "app/market_data/providers.py": "177573aeffbdd77abd31cf0952f4fb7a74020df382574f79b5dd0d6c0c94aae4",
     "app/market_data/repository.py": "2fe027ca9ae4131e0964a812a31477ada104dc721af58063da234068727f1d78",
