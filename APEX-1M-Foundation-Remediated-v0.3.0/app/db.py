@@ -106,6 +106,7 @@ from .database_identity import (  # noqa: E402
     DatabaseIdentityError,
     enroll_database,
     validate_database_identity,
+    serialized_identity_integrity,
     _bound_file,
     _canonical_path,
     _file_identity,
@@ -141,7 +142,8 @@ class ApexDB(ContextManager):
         self._conn: Optional[sqlite3.Connection] = None
 
     def __enter__(self) -> sqlite3.Connection:
-        self._conn = sqlite3.connect(self.db_path)
+        self._conn = sqlite3.connect(self.db_path, timeout=30.0)
+        self._conn.execute("PRAGMA busy_timeout=30000")
         self._conn.execute("PRAGMA journal_mode=WAL")
         self._conn.execute("PRAGMA synchronous=FULL")  # Stronger WAL durability for risk-state persistence
         self._conn.execute("PRAGMA foreign_keys=ON")  # Enforce declared relational constraints
@@ -393,6 +395,7 @@ def _run_migrations(conn: sqlite3.Connection) -> None:
         raise
 
 
+@serialized_identity_integrity
 def init_db(db_path: str = None, conn: sqlite3.Connection = None, role: str = None) -> None:
     """Initialize the database with all required tables.
 
@@ -449,6 +452,7 @@ def _database_role_row(conn: sqlite3.Connection):
         return None
 
 
+@serialized_identity_integrity
 def _validate_database_role(conn: sqlite3.Connection, *, expected_role: str = None,
                             require_classified: bool = True) -> str:
     """Validate a database's persistent role; fail closed on any ambiguity.
@@ -473,6 +477,7 @@ def _validate_database_role(conn: sqlite3.Connection, *, expected_role: str = No
 
 
 # ── Restart Reconciliation Queries ──────────────────────────────────────────
+@serialized_identity_integrity
 def reconcile_on_restart(db_path: str = None, conn: sqlite3.Connection = None, broker_trade_date: str = None,
                          broker_ts: float = None,
                          broker_confirmed_absent_intents: Optional[Iterable[str]] = None,
@@ -647,6 +652,7 @@ def intent_exists(conn: sqlite3.Connection, intent_id: str) -> bool:
     return cursor.fetchone()[0] > 0
 
 
+@serialized_identity_integrity
 def insert_intent(conn: sqlite3.Connection, intent_id: str, asset: str, direction: str, volume: float, sl: float, tp: float, entry_price: float, intent_data: dict, *,
                   expected_role: str) -> bool:
     """Atomic idempotent insert. False means primary-key duplicate.
@@ -683,6 +689,7 @@ def insert_intent(conn: sqlite3.Connection, intent_id: str, asset: str, directio
 
 
 # ── Audit Log ────────────────────────────────────────────────────────────────
+@serialized_identity_integrity
 def log_audit_event(
     conn: sqlite3.Connection,
     event_type: str,
@@ -786,6 +793,7 @@ def verify_audit_log(conn: sqlite3.Connection) -> bool:
 
 
 # ── DEPRECATED: update_daily_risk_state ──────────────────────────────────────
+@serialized_identity_integrity
 def update_daily_risk_state(conn: sqlite3.Connection, drawn_today: float, total_dd_today: float,
                             equity_today: float, loss_streak: int, max_loss_streak: int,
                             trades_today: int, broker_date: str = None) -> None:
@@ -848,6 +856,7 @@ def _require_current_schema(conn: sqlite3.Connection) -> None:
 # store a matching baseline inside the same file.
 
 
+@serialized_identity_integrity
 def _record_integrity(conn: sqlite3.Connection) -> None:
     """Publish the external authenticated integrity baseline for this connection.
 
@@ -878,6 +887,7 @@ def _record_integrity(conn: sqlite3.Connection) -> None:
     _advance_integrity_baseline(db_path, role, new_hash)
 
 
+@serialized_identity_integrity
 def _validate_connection_role(conn: sqlite3.Connection, *, expected_role: str) -> str:
     """Validate the identity of the file a connection is actually bound to.
 
@@ -960,6 +970,7 @@ def _row_to_dict(cursor, row) -> Optional[Dict[str, Any]]:
     return dict(row)
 
 
+@serialized_identity_integrity
 def get_daily_risk_state(conn: sqlite3.Connection, broker_trade_date: str, *,
                          expected_role: str) -> Optional[Dict[str, Any]]:
     broker_trade_date = _validate_broker_date(broker_trade_date)
@@ -1002,6 +1013,7 @@ def _archive_daily_state(conn: sqlite3.Connection, row: sqlite3.Row, rollover_to
          authorization.strip() if authorization else ""))
 
 
+@serialized_identity_integrity
 def _update_daily_equity_only_core(db_path: str, broker_date: str, current_equity: float,
                                    apex_floating_pnl: float, locked: bool, reason: str,
                                    account_day_start_equity: float = None,
@@ -1111,6 +1123,7 @@ def _update_daily_equity_only_core(db_path: str, broker_date: str, current_equit
     if new_hash is not None:
         _advance_integrity_baseline(db_path, role, new_hash)
 
+@serialized_identity_integrity
 def update_daily_equity_only(broker_date: str, current_equity: float, apex_floating_pnl: float,
                              locked: bool, reason: str, db_path: str = None,
                              account_day_start_equity: float = None,
@@ -1134,6 +1147,7 @@ def update_daily_equity_only(broker_date: str, current_equity: float, apex_float
     )
 
 
+@serialized_identity_integrity
 def record_executed_trade(broker_date: str, execution_id: str = None, trade_id: str = None,
                           db_path: str = None, *, expected_role: str) -> int:
     """Count one logical trade once while recording every distinct confirmed fill ID."""
@@ -1174,6 +1188,7 @@ def record_executed_trade(broker_date: str, execution_id: str = None, trade_id: 
     return result
 
 
+@serialized_identity_integrity
 def record_closed_trade_outcome(broker_date: str, deal_id: str, trade_id: str, net_pnl: float,
                                 broker_ts: float, is_trade_complete: bool,
                                 db_path: str = None, ticket: int = 0, asset: str = "",
@@ -1291,6 +1306,7 @@ def record_closed_trade_outcome(broker_date: str, deal_id: str, trade_id: str, n
     return result
 
 
+@serialized_identity_integrity
 def reserve_apex_position(intent_id: str, asset: str, direction: str, request_fingerprint: str,
                           broker_date: str, broker_ts: float, expires_broker_ts: float,
                           db_path: str = None, *, expected_role: str) -> bool:
@@ -1329,6 +1345,7 @@ def reserve_apex_position(intent_id: str, asset: str, direction: str, request_fi
     return result
 
 
+@serialized_identity_integrity
 def transition_position_reservation(intent_id: str, new_state: str, db_path: str = None,
                                     *, expected_role: str) -> None:
     """Monotonic claim transition. Submitted/open claims need reconciliation to release."""
@@ -1350,6 +1367,7 @@ def transition_position_reservation(intent_id: str, new_state: str, db_path: str
         _advance_integrity_baseline(db_path, role, new_hash)
 
 
+@serialized_identity_integrity
 def release_unsubmitted_reservation(intent_id: str, db_path: str = None,
                                     *, expected_role: str) -> bool:
     """Release only an unsubmitted claim; a timeout after dispatch cannot free the slot."""
@@ -1369,6 +1387,7 @@ def release_unsubmitted_reservation(intent_id: str, db_path: str = None,
     return result
 
 
+@serialized_identity_integrity
 def release_reservation_after_reconciliation(intent_id: str, reconciliation_reference: str,
                                              broker_ts: float, db_path: str = None,
                                              *, expected_role: str) -> bool:
@@ -1413,6 +1432,7 @@ def release_reservation_after_reconciliation(intent_id: str, reconciliation_refe
     return result
 
 
+@serialized_identity_integrity
 def get_unresolved_logical_trades(conn: sqlite3.Connection, *,
                                   expected_role: str) -> List[Dict[str, Any]]:
     """Logical trades with partial closing deals that are not yet marked complete.
