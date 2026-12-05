@@ -740,6 +740,8 @@ class HistoricalReplay:
         self.rejections = []
         self.results = []
         self._seen_full = defaultdict(set)
+        self._failed = False
+        self._failure_reason = None
         # The horizon is now immutable: block reassignment and deletion of the
         # frozen configuration object, the public/private boundary surfaces,
         # and the freeze/initialization flags themselves.
@@ -777,13 +779,15 @@ class HistoricalReplay:
                 # assignment or clearing is rejected so a failed replay can
                 # never be un-failed through ordinary operations (HIGH-1).
                 raise AttributeError("terminal failure state is immutable; cannot set or clear a failed replay")
+            if name == "_failure_reason":
+                raise AttributeError("terminal failure reason is immutable; only _terminal() may bind it")
         super().__setattr__(name, value)
 
     def __delattr__(self, name):
         # Deleting protected state would silently weaken the boundary; reject
         # it outright after construction.
         if getattr(self, "_frozen", False):
-            if name in self._HORIZON_ATTRS or name == "_failed":
+            if name in self._HORIZON_ATTRS or name in ("_failed", "_failure_reason"):
                 raise AttributeError(f"{name} is immutable after replay construction")
         super().__delattr__(name)
 
@@ -1028,7 +1032,7 @@ class HistoricalReplay:
         # failed state so it cannot be mistaken for successful processing.
         try:
             engine.complete_replay_candles(self.replay_time)
-        except Exception as exc:
+        except BaseException as exc:
             self._terminal(self.index, None, "CANDLE_COMPLETION_EXCEPTION", exc)
             raise
         return tuple(outcomes)
