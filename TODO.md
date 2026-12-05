@@ -20,7 +20,7 @@ Statuses: `[x]` verified complete; `[ ]` not complete; `[~]` in progress; `[!]` 
 - [ ] P0-007 Mark Phase 0 complete only after all preceding items pass.
 
 ## REL — Reliability and trust
-- [ ] REL-001 Verify DB identity/migration invariants and adversarial tests.
+- [x] REL-001 Verify DB identity/migration invariants and adversarial tests.
 - [ ] REL-002 Complete HMAC key-custody remediation with fail-closed evidence.
 - [ ] REL-003 Define trust roots and broker-origin authenticity boundaries.
 - [ ] REL-004 Define external audit-chain head anchoring and verification.

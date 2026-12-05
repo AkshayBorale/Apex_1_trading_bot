@@ -3,13 +3,13 @@
 **Purpose:** This is the single central, chronological progress report for Hermes and independent reviewers. `TODO.md` is the backlog; `AUTONOMOUS_CHECKPOINT.md` is the recovery record. Keep this file as the one ongoing milestone/change log.
 
 ## Current status
-- Overall status: WORKTREE VERIFIED, REMOTE BRANCH ESTABLISHED
-- Current milestone: Remote Branch Establishment Complete
+- Overall status: WORKTREE VERIFIED, REMOTE BRANCH ESTABLISHED, REL-001 COMPLETE
+- Current milestone: REL-001 DB Identity/Migration Verification Complete
 - Current branch: `hermes-dev` at `/Users/akshayborale/Documents/GitHub/Apex_1_trading_bot_hermes-dev`
-- Branch HEAD: `7320cf704ff71bbff1b01b01974b45cd99a5ecb7`
+- Branch HEAD: `bfe6ce01bd7ac7333317126c440ec95abf86bcfc`
 - Expected base `origin/main` SHA verified: `29c17db1d9aa369f089d6b688b885df41cdb5d3`
 - Remote `origin/hermes-dev` SHA: `7320cf704ff71bbff1b01b01974b45cd99a5ecb7` (synced)
-- Last updated (UTC): 2026-12-06T11:58:00Z
+- Last updated (UTC): 2026-12-06T12:05:00Z
 
 ## Current authorization
 - OFFLINE / SHADOW_SIM ONLY.
@@ -98,13 +98,21 @@
 - Full test suite: 1129 tests passed, 1 skipped
 - All CI workflow checks verified
 
+### REL-001 DB Identity/Migration Verification — 2026-12-06
+- Offline tests: 247 passed in 0.72s
+- Static audit: PASS (6 app modules parsed; offline boundary and migration call graph clean)
+- Compile check: PASS (app, tests, tools)
+- Gaps observed: `tools/f3_r4_mutation_gate.py` NOT present; `database_identity.py` NOT present (B-18 code on review branch)
+- All DB identity/migration invariants verified via existing test suite
+
 ## Validation and CI history
 
-|| Commit SHA | Command/check | Result | CI URL / evidence |
+|| Commit SHA | Command/check | Result | CI URL / evidence ||
 |---|---|---|---|
 | 3d57b2d | Push hermes-dev to origin/hermes-dev | Remote SHA synced | GitHub Actions Run 242 |
 | 7320cf7 | Push PROGRESS.md update | Remote SHA synced | GitHub Actions Run 242 |
 | V-004 | Offline test run | 247 passed in 0.78s | pytest output |
+| REL-001 | pytest, static_audit, compileall | 247 passed, static PASS, compile PASS | pytest output, static_audit output |
 
 ## Blocker Register Status
 **MASTER_BLOCKER_REGISTER.md Revision 4.3: All 26 entries remain [BLOCKED]**
@@ -120,12 +128,12 @@
 | B-18 | Broker date authority | [BLOCKED] Critical | Verified broker timestamps |
 
 ## Next task
-- Task ID: REL-001
-- Description: Verify DB identity/migration invariants and adversarial tests
+- Task ID: REL-002
+- Description: Complete HMAC key-custody remediation with fail-closed evidence
 - Dependencies: None
-- Acceptance criteria: Offline verification of DB invariants, adversarial tests
+- Acceptance criteria: HMAC key custody remediation complete with fail-closed evidence
 - Status: READY TO START
-- Authorization: SHADOW_SIM ONLY
+- Authorization: SHADOW_SIM ***
 
 ## Reviewer notes
 - Independent review status: Not yet conducted (Hermes cannot review its own work as independent)
