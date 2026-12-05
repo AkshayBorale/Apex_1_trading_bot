@@ -1189,6 +1189,7 @@ ABSENT
   -> EXPIRED(A, E)
   -> PENDING_FENCE(prior A/E, candidate B/E+1)
   -> FENCE_INSTALLED(B/E+1, authenticated writer receipt)
+  -> ATTEMPT_ACTIVATED(B/E+1, exact witness compare-and-append)
   -> ACTIVE(B, E+1)
 ```
 
