@@ -26,6 +26,10 @@ the authenticated baseline; subsequent reads fail closed until a documented
 controlled recovery (reestablish_integrity_baseline) re-establishes the
 baseline after out-of-band verification of state correctness. The recovery
 procedure is not invokable by a caller-supplied authorization string.
+
+
+All verification and external baseline publication is serialized through
+`identity_integrity_lock` so concurrent commits cannot observe a stale anchor.
 """
 
 from __future__ import annotations
@@ -55,6 +59,7 @@ from .database_identity import (
     _verify_entry_signature as di_verify_entry_signature,
     _write_state,
     validate_database_identity,
+    serialized_identity_integrity,
     _find_entry,
 )
 # NOTE: ApexDB is imported lazily inside publish_integrity_baseline to avoid a
@@ -268,6 +273,7 @@ def _create_initial_baseline(conn: sqlite3.Connection, canonical_path: str,
     _record_integrity_sequence(canonical_path, integrity_sequence, identity)
 
 
+@serialized_identity_integrity
 def establish_integrity_baseline(conn: sqlite3.Connection, db_path: str,
                                  role: str) -> str:
     """Verify the authenticated integrity baseline for a database.
@@ -305,6 +311,7 @@ def establish_integrity_baseline(conn: sqlite3.Connection, db_path: str,
     )
 
 
+@serialized_identity_integrity
 def verify_integrity_baseline(conn: sqlite3.Connection, db_path: str,
                                *, expected_role: str) -> str:
     """Verify the authenticated external integrity baseline for a database.
@@ -372,6 +379,7 @@ def verify_integrity_baseline(conn: sqlite3.Connection, db_path: str,
     return role
 
 
+@serialized_identity_integrity
 def publish_integrity_baseline(db_path: str, role: str, new_hash: str) -> None:
     """Publish the post-mutation authenticated integrity baseline externally.
 
@@ -458,6 +466,7 @@ def publish_integrity_baseline(db_path: str, role: str, new_hash: str) -> None:
         _record_integrity_sequence(canonical_path, new_sequence, identity)
 
 
+@serialized_identity_integrity
 def _advance_integrity_baseline(db_path: str, role: str, new_hash: str) -> None:
     """Publish a new authenticated baseline as the authorized successor of the
     current predecessor.
@@ -528,6 +537,7 @@ def _advance_integrity_baseline(db_path: str, role: str, new_hash: str) -> None:
         _record_integrity_sequence(canonical_path, new_sequence, identity)
 
 
+@serialized_identity_integrity
 def reestablish_integrity_baseline(conn: sqlite3.Connection, db_path: str,
                                     role: str,
                                     recovery_reference: str,
