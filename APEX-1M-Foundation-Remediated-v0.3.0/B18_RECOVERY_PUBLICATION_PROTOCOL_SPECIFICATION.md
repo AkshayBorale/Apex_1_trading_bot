@@ -1,6 +1,6 @@
 # APEX-1M — B-18 Recovery and Publication Protocol Specification
 
-**Status:** Architecture specification draft v1.0 — owner-direction aligned; independent review required  
+**Status:** Architecture specification draft v1.1 — AR-01–AR-05 conservatively dispositioned; independent review required  
 **Repository:** `AkshayBorale/Apex_1_trading_bot`  
 **Classification:** Documentation only. No implementation or runtime behavior is asserted.
 
@@ -30,6 +30,7 @@ The specification is constrained by:
 - `B18_RECOVERY_PROTOCOL_DECISIONS.md` at the owner-approved decision commit.
 - `B18_R7_REV8_PROTOCOL_CONSISTENCY_CORRECTION.md`, including REV10/REV11 lifecycle corrections.
 - `B18_FINAL_RECOVERY_PROTOCOL_CHALLENGE.md`, which distinguishes protocol uncertainty from implementation gaps.
+- `B18_SPECIFICATION_ADVERSARIAL_REVIEW_V1.md`, with findings AR-01–AR-05 addressed conservatively in this revision.
 
 The source design establishes a two-transaction lifecycle: Tx1 commits business mutation plus receipt; journal and manifest publication follow; Tx2 separately records consumption/finalization after journal and manifest locks are released. The canonical lock ranks are 1–6. The independent challenge found no implemented receipt table, Tx2, journal, recovery coordinator or rank-lock implementation in the inspected application source.
 
