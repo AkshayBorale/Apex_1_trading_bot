@@ -102,3 +102,17 @@ The earlier concurrency note in this report is superseded by exact-head CI evide
 Therefore, the statement that all R7 concurrency failures are pre-existing/flaky is not supported. Five failures are additional R7 regressions caused by the content-integrity publication/verification path. The SQLite enrollment lock is a pre-existing R6 defect and remains in scope for hardening.
 
 The serialization remediation is proposed in PR #19. This report does not claim the failures are resolved until exact-head CI passes and independent review is complete.
+
+
+## 7. Serialization remediation verification (2026-12-05)
+
+The remediation in PR #19 was verified on code head `e638a8328cba165935b670aafdd05da941d788d0` by GitHub Actions run #228: **SUCCESS**.
+
+- Canonical application suite: **985 passed, 1 skipped**.
+- Evidence-interface v1.0.1 suite: **134 passed**.
+- Python compileall: passed.
+- Application static/offline-boundary audit: passed (89 app modules).
+- Evidence-interface offline-boundary audit: passed (0 findings).
+- Mutation checks: **21/21** targeted mutations detected.
+
+This exact-head run includes the concurrent enrollment and content-integrity concurrency regressions identified in runs #212 and #221; the full suite passed. Independent adversarial review and merge approval remain pending. This is not Phase 0 acceptance.
