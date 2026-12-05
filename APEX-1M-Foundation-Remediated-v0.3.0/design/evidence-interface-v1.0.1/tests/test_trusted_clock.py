@@ -173,16 +173,16 @@ def test_host_bootstrap_requires_explicit_allowlist_and_installs_once(monkeypatc
     ],
 )
 def test_nts_authdata_rejects_unsupported_or_insufficient_parameters(monkeypatch, row):
-    header = "\\n".join(AUTHDATA.splitlines()[:2])
-    clock = build_clock(monkeypatch, FakeChrony(authdata=header + "\\n" + row))
+    header = "\n".join(AUTHDATA.splitlines()[:2])
+    clock = build_clock(monkeypatch, FakeChrony(authdata=header + "\n" + row))
     with pytest.raises(ClockFault, match="CHRONY_SELECTED_SOURCE_NOT_NTS_AUTHENTICATED"):
         clock.sample()
 
 
 def test_nts_authdata_accepts_documented_aead_type_15_with_256_bit_key(monkeypatch):
     row = "1.ntp.ubuntu.com              NTS     6   15  256  14d    0   0    8   64"
-    header = "\\n".join(AUTHDATA.splitlines()[:2])
-    clock = build_clock(monkeypatch, FakeChrony(authdata=header + "\\n" + row))
+    header = "\n".join(AUTHDATA.splitlines()[:2])
+    clock = build_clock(monkeypatch, FakeChrony(authdata=header + "\n" + row))
     assert clock.sample().source_id == SOURCE
 
 
@@ -194,7 +194,7 @@ def test_nts_authdata_accepts_documented_aead_type_15_with_256_bit_key(monkeypat
     ],
 )
 def test_nts_authdata_rejects_duplicate_or_malformed_selected_source_rows(monkeypatch, extra_row):
-    clock = build_clock(monkeypatch, FakeChrony(authdata=AUTHDATA.rstrip() + "\\n" + extra_row))
+    clock = build_clock(monkeypatch, FakeChrony(authdata=AUTHDATA.rstrip() + "\n" + extra_row))
     with pytest.raises(ClockFault, match="CHRONY_SELECTED_SOURCE_NOT_NTS_AUTHENTICATED"):
         clock.sample()
 
