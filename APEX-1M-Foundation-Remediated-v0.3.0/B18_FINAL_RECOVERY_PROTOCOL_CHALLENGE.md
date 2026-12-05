@@ -68,18 +68,18 @@ This matrix is a hypothetical crash-state analysis constructed against the propo
 
 | # | Crash point | DB state | Receipt state | Journal state | Manifest state | Nonce/auth state | Recovery decision | Retry safe? | Mutation twice? | Journal duplicated? | Operation omitted? | Operator needed? |
 |---|------------|----------|---------------|---------------|----------------|------------------|-------------------|-------------|-----------------|---------------------|--------------------|------------------|
-| R1 | Tx1 committed; receipt exists; journal absent | Mutation committed; receipt row committed (`consumed=0`) | Committed, `consumed=0` | No entry for this `receipt_id` | Stale (no S) | Locked, unconsumed | Append journal entry from receipt (same content), fsync; publish manifest; run Tx2 | Yes | No — receipt already committed; recovery does not re-execute mutation | No — one entry created from receipt | No | No (if receipt valid) |
-| R2 | Journal append fsynced; manifest not updated | Committed | Committed, `consumed=0` | Entry durable (`commit_confirmed=1`) | Stale | Locked, unconsumed | Republish manifest from journal entry | Yes | No | No — entry already exists | No | No |
-| R3 | Manifest updated; Tx2 not started | Committed | Committed, `consumed=0` | Entry durable | Current (shows S) | Locked, unconsumed | Run Tx2 to mark `consumed=1`, FINALIZED | Yes | No | No | No | No |
-| R4 | Tx2 started but rolled back by crash | Tx1 committed; Tx2 rolled back | Committed, `consumed=0` | Entry durable | Current | Locked, unconsumed | Re-run Tx2 (rank 3 reacquired after ranks 4/5 released) | Yes | No | No | No | No |
-| R5 | Tx2 committed; ack not delivered | Tx1 + Tx2 committed | Committed, `consumed=1` | Entry durable | Current | Retired (spent) | No action — terminal. On retry, return cached result (S, receipt_id) | Yes | No | No | No | No |
-| R6 | Recovery crashes during R1–R5 | Same as state at crash | Same | Same | Same | Same | Restart re-inspects all `consumed=0` receipts idempotently | Yes | No | No — IF dedup lookup by `receipt_id` precedes append | No | No |
-| R7 | Second/third crash during retry | Same as state at crash | Same | Same | Same | Same | Same as R6 — idempotent re-inspection | Yes | No | No — IF dedup lookup precedes append | No | No |
+| R1 | Tx1 committed; receipt exists; journal absent | Mutation committed; receipt row committed (`consumed=0`) | Committed, `consumed=0` | No entry for this `receipt_id` | Stale (no S) | Locked, unconsumed | Proposed recovery: append from verified receipt, fsync; publish manifest; run Tx2 | Conditional | No, if recovery never re-executes Tx1 | Conditional on approved dedup rule and verified receipt | Conditional on complete receipt/journal/manifest reconciliation | Conditional on receipt validity and approved recovery rules |
+| R2 | Journal append fsynced; manifest not updated | Committed | Committed, `consumed=0` | Entry durable (`commit_confirmed=1`) | Stale | Locked, unconsumed | Proposed recovery: verify existing entry, then republish manifest | Conditional | No, if recovery never re-executes Tx1 | Conditional on verified existing entry and dedup rule | Conditional on manifest reconciliation | Conditional |
+| R3 | Manifest updated; Tx2 not started | Committed | Committed, `consumed=0` | Entry durable | Current (shows S) | Locked, unconsumed | Proposed recovery: verify journal/manifest agreement, then run Tx2 | Conditional | No, if recovery never re-executes Tx1 | Conditional on verified single journal entry | Conditional on reconciliation | Conditional |
+| R4 | Tx2 started but rolled back by crash | Tx1 committed; Tx2 rolled back | Committed, `consumed=0` | Entry durable | Current | Locked, unconsumed | Proposed recovery: verify prior stages, then retry Tx2 under approved lock lifecycle | Conditional | No, if Tx2 only finalizes and does not repeat Tx1 | Conditional on verified single journal entry | Conditional on reconciliation | Conditional |
+| R5 | Tx2 committed; ack not delivered | Tx1 + Tx2 committed | Committed, `consumed=1` | Entry durable | Current | Retired (spent) | Proposed recovery: verify terminal state; return cached result only if result persistence/retrieval is specified | Conditional | No, if terminal retry cannot replay Tx1 | Conditional on verified journal state | Conditional on terminal-state verification | Conditional |
+| R6 | Recovery crashes during R1–R5 | Same as state at crash | Same | Same | Same | Same | Re-inspection may resume only under approved idempotency, dedup, sequence, and reconciliation rules | Conditional | Conditional on Tx1 replay prevention | Conditional on receipt_id dedup rule | Conditional on complete reconciliation | Conditional |
+| R7 | Second/third crash during retry | Same as state at crash | Same | Same | Same | Same | Same as R6; repeated recovery safety is not established by the current specification | Conditional | Conditional on Tx1 replay prevention | Conditional on receipt_id dedup rule | Conditional on complete reconciliation | Conditional |
 | R8 | Receipt exists; fields don't match journal entry | Committed | Committed | Entry exists | May be stale or current | Locked, unconsumed | **Fail closed** — cannot determine which is authoritative. `operation_id`/`nonce` cross-check; if `successor_hash` differs, no valid resolution | N/A | No | No | Yes — this operation stuck pending | Yes |
 | R9 | Journal entry exists; receipt missing | Committed (other data) | No committed receipt for this operation | Entry durable (`commit_confirmed=1`) | May reflect entry | Unknown/locked | **Fail closed** — no commit proof without committed receipt (REV8 §11.1). Cannot validate entry; no publication/consumption | N/A | No | No | Yes | Yes |
 | R10 | Receipt + journal agree; manifest has later/conflicting state | Committed | Committed, `consumed=0` | Entry durable | Current but shows later S | Locked, unconsumed | **Fail closed** — a later manifest state may reflect a legitimate later mutation on the same database; whether this receipt is stale or superseded cannot be determined from the matrix alone. Fail closed pending reconciliation; no automatic stale/superseded determination | N/A | No | No | Yes | Yes |
 
-**Does recovery need a durable progress marker?** No — *provided* the journal dedup lookup rule (check for existing entry by `receipt_id` before append) and journal_seq allocation-at-append-time are enforced. Recovery re-inspects all pending receipts on every restart; each action is idempotent. A progress marker adds no safety if these two rules hold.
+**Does recovery need a durable progress marker?** The current specification does not establish that a progress marker is unnecessary. The claim that re-inspection alone is sufficient is conditional on an approved and implemented receipt-to-journal deduplication rule, defined sequence allocation and torn-write handling, Tx1 replay prevention, and complete manifest reconciliation. Until those conditions are specified and validated, neither repeated-recovery idempotency nor the absence of additional safety from a progress marker is established.
 
 **Why the protocol is currently INDETERMINATE:** REV8 does not specify (a) that recovery must look up the journal by `receipt_id` before appending, or (b) that `journal_seq` is allocated at append time under rank 4. Without (a), recovery after a crash between append and ack could append a second entry with a different `journal_seq` for the same receipt. Without (b), a crash between sequence allocation and Tx1 leaks a sequence number (gap).
 
@@ -379,16 +379,14 @@ None of these require implementation now. They are decisions that must be made b
 | Field | Value |
 |-------|-------|
 | Repository | `AkshayBorale/Apex_1_trading_bot` |
-| Review branch | `review/b18-final-recovery-protocol-challenge` |
-| Branch base SHA | `d1e5a45f873c7730f7c0b6d7448bc8a9d0bbe444` |
-| Parent SHA | `d1e5a45f873c7730f7c0b6d7448bc8a9d0bbe444` |
-| Commit SHA | `42ec7e0212cb5d2c5e38dfa1e7b56ceae25bcbb3` |
-| Changed files | `APEX-1M-Foundation-Remediated-v0.3.0/B18_FINAL_RECOVERY_PROTOCOL_CHALLENGE.md` only |
-| REV11 modified | No |
-| First review report modified | No |
-| Previous addendum modified | No |
-| PR #1 / PR #3 touched | No |
-| Push status | pushed to origin/review/b18-protocol-decision-record; remote HEAD == 42ec7e0212cb5d2c5e38dfa1e7b56ceae25bcbb3 (verified via git fetch after push) |
+| Correction branch | `review/b18-protocol-decision-record-correction` |
+| Base / parent commit | `d6f97014cb93a862fb06723995dd36fe5fc24728` |
+| Changed files in this correction | `APEX-1M-Foundation-Remediated-v0.3.0/B18_FINAL_RECOVERY_PROTOCOL_CHALLENGE.md` only |
+| Decision record | Retained unchanged from base commit |
+| Commit SHA | See the containing commit metadata; omitted here to avoid a self-referential SHA that changes when this file is committed |
+| Remote branch verification | Verify the branch ref after push; the remote HEAD is authoritative |
+| PR #1 / PR #3 | Not touched |
+| Source / tests / CI / runtime / configuration / deployment | Not changed |
 
 ---
 
