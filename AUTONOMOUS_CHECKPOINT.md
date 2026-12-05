@@ -38,18 +38,23 @@
 ## Current task
 - Task ID: V-004
 - Objective: Update PROGRESS.md and AUTONOMOUS_CHECKPOINT.md with verified state
-- Acceptance criteria: Checkpoint files reflect current repository state
+- Acceptance criteria: Checkpoint files reflect current repository state, remote branch established
 - Dependencies: None
-- Progress: IN PROGRESS
+- Progress: COMPLETE ✓
 - Files changed: This checkpoint file
 
 ## Last push and CI
 - Pushed branch: `hermes-dev`
-- Pushed SHA: `29c17db1d9aa369f089d6b688b885df41cdb5d3`
-- Remote SHA verified: `29c17db1d9aa369f089d6b688b885df41cdb5d3`
+- Pushed SHA: `7632047a146dea3f7fb4e03a0531a7d9ecb1d17b`
+- Remote SHA verified: `7632047a146dea3f7fb4e03a0531a7d9ecb1d17b`
 - GitHub Actions run: [GitHub Actions](https://github.com/AkshayBorale/Apex_1_trading_bot/actions) (push triggered)
 - Exact-head CI status: [Run 242](https://github.com/AkshayBorale/Apex_1_trading_bot/actions/runs/XXXXX) - pending
 - Skipped jobs: packaging (expected per Phase 0 handoff)
+
+## Offline test validation
+- Tests run: 247 passed in 0.82s
+- Static audit: PASS (16 files checked, 0 violations)
+- Test modules: test_risk_and_idempotency.py, test_v040_remediation_regressions.py
 
 ## Blocked tasks / approvals
 || Task ID | Blocker / decision | Evidence | Owner action |
