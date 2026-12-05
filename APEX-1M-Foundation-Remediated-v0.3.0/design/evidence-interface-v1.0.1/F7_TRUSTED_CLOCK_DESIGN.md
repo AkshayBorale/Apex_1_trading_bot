@@ -28,7 +28,7 @@ The adapter:
 - reads Chrony `tracking`, `sources`, and `authdata`;
 - requires exactly one selected network source (`^*`) from an explicit allowlist;
 - requires recent reachability, `Leap status: Normal`, acceptable stratum, and a non-local reference;
-- requires NTS mode with a documented AEAD algorithm (Type 15 with a 256-bit key or Type 30 with a 128-bit key), at least eight cookies, positive cookie length, zero NAKs, and a parseable non-negative NTS-KE age; Atmp must be 0 or 1 because values above 1 indicate a problem. Chrony's KeyID may be zero for the first successful NTS-KE exchange;
+- requires exactly one selected-source authdata row with exactly ten fields; NTS mode; a documented AEAD algorithm (Type 15 with a 256-bit key or Type 30 with a 128-bit key); at least eight cookies; positive cookie length; zero NAKs; Atmp 0 or 1; and a parseable non-negative NTS-KE age. Duplicate, truncated, or extended rows fail closed. Chrony's KeyID may be zero for the first successful NTS-KE exchange;
 - bounds system offset, root dispersion, source age, and the Chrony uncertainty estimate;
 - checks wall-clock progression against a monotonic counter both during a sample and across successive samples;
 - serializes sampling, latches faults, and requires explicit healthy recovery; and
