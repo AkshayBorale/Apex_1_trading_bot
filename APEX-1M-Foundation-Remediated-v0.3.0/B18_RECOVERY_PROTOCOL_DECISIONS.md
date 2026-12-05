@@ -1,82 +1,151 @@
 # APEX-1M — B-18 Recovery Protocol Decisions
 
-Purpose: record proposed recovery/publication protocol decisions arising from the corrected B-18 challenge report (`B18_FINAL_RECOVERY_PROTOCOL_CHALLENGE.md`).
+Purpose: record the architecture-owner direction approved in chat on 2026-12-05, following review of the corrected B-18 recovery challenge and the D1–D5 recommendation set.
 
 Repository: `AkshayBorale/Apex_1_trading_bot`
-Base commit: `0998bd93edd17d0d9b31a0002ffccdbe8b01fd2c` (`review/b18-final-recovery-protocol-challenge`)
+Decision-record baseline: `d6f97014cb93a862fb06723995dd36fe5fc24728`
+Owner approval scope: architecture direction for D1–D5 only.
 
-Safety: documentation only. B-18 remains BLOCKED; SHADOW_SIM ONLY. No implementation, no REV12, no authorization change, no source modification.
+## Approval and authority boundary
 
-Status labels: every decision below is either `PROPOSED — NOT APPROVED` or `UNRESOLVED — OWNER DECISION REQUIRED`. No decision is implemented, tested, accepted, or authorized. No decision binds the architecture owner.
+**D1–D5 architecture direction: APPROVED BY THE USER.**
+
+This approval selects the direction below for the next specification step. It does not establish that the protocol is complete, internally proven, implemented, tested, or ready for production. Detailed state transitions, crash semantics, data schemas, concurrency behavior, and acceptance criteria must still be written and independently reviewed.
+
+**Not authorized:** source implementation, test/code changes, database migrations, deployment, broker/MT5/XM connectivity, VPS/SSH/Wine/systemd changes, Phase B, Phase 2.3, DEMO, live execution, or any safety-gate/authorization change.
+
+**Safety remains:** SHADOW_SIM ONLY. B-18 BLOCKED. G1 BLOCKED. Original B-18 findings remain open. PR #1 and PR #3 remain untouched.
 
 ---
 
 ## D1 — Receipt-to-journal idempotency
 
-**Proposed decision.** `receipt_id` is the journal deduplication key. Before append, recovery searches the complete verified journal for that receipt. Exactly one matching entry: validate immutable fields and reuse its sequence. No matching entry: allocate the next sequence while holding the journal lock, append, fsync, then continue. Multiple entries or content mismatch: fail closed; never silently choose one or rewrite history.
+<badge>APPROVED DIRECTION</badge>
 
-This is a proposed closure rule. REV8 does not specify the receipt-to-journal dedup lookup, and no journal exists in source.
+**Owner decision:** `receipt_id` is the unique journal deduplication key.
 
-Status: `PROPOSED — NOT APPROVED`
+Required protocol behavior:
 
----
+1. Before appending for a committed receipt, recovery scans the complete, integrity-verified journal for `receipt_id`.
+2. If exactly one entry exists, verify its signature, journal-chain position, database identity/role, operation ID, nonce, predecessor and successor hashes/sequences, and all other immutable receipt-bound fields. Reuse that entry and its `journal_seq`; do not append another.
+3. If no entry exists, recovery may append one only after verifying the receipt and predecessor state, while holding the journal serialization lock.
+4. If more than one entry exists, any immutable field conflicts, or the journal cannot be completely verified, fail closed. Never select an arbitrary duplicate, silently rewrite history, or continue to manifest publication/Tx2.
+5. The implementation specification must define how a torn final frame is distinguished from a complete valid entry and how the journal scan proves completeness.
+
+This is an approved design direction, not an existing REV8 capability. No journal or recovery implementation currently exists in source.
 
 ## D2 — Journal sequence semantics
 
-**Proposed decision (semantics unresolved).** Recommend that `journal_seq` represent durable journal append/publication order, not SQLite commit order. Allocate it only while holding the journal lock, immediately before append. Define what happens after a torn append and how the sequence is reused or advanced; a sequence calculated in memory is not durable merely because it was calculated. Explicitly distinguish a torn, incomplete final frame from a complete valid entry. Do not claim no gaps are possible without defining crash behavior at every allocation/write/fsync boundary.
+<badge>APPROVED DIRECTION</badge>
 
-Whether `journal_seq` represents append order or commit order is not settled by the source documents.
+**Owner decision:** `journal_seq` represents durable journal append/publication order, not SQLite database commit order.
 
-Status: `UNRESOLVED — OWNER DECISION REQUIRED` (journal append order vs. database commit order); `PROPOSED — NOT APPROVED` (allocate under journal lock at append time).
+Required protocol behavior:
 
----
+1. Allocate the next sequence only inside the serialized journal append operation, under the journal lock, immediately before writing the frame.
+2. A sequence value held only in memory is not considered allocated durably.
+3. A complete, valid, authenticated journal frame is authoritative evidence that the sequence has been consumed, even if the process crashed before acknowledging the append.
+4. An incomplete/torn final frame must be detected by the framing/checksum rules and handled by a specified recovery procedure. The specification must define when truncation to the last verified frame is safe and whether the incomplete frame's sequence is reused. No sequence may be silently skipped or reused when a complete valid entry already exists.
+5. The journal hash chain and sequence continuity must be verified before new appends. Corruption or ambiguity fails closed.
+6. Per-database predecessor/successor order is a separate invariant; global append order must not be misrepresented as database commit order.
+
+The above selects append order and append-time allocation. Exact torn-write, fsync-boundary, and filesystem durability semantics remain specification work and must be independently challenged.
 
 ## D3 — Per-database ordering
 
-**Proposed decision.** Preserve the per-database predecessor/successor chain. A later committed mutation must not be published in a way that makes an earlier committed but unpublished receipt impossible to reconcile. If the protocol cannot determine a safe order, fail closed rather than inventing one.
+<badge>APPROVED DIRECTION</badge>
 
-Status: `PROPOSED — NOT APPROVED`
+**Owner decision:** preserve each database's predecessor/successor chain and never publish a later state in a way that makes an earlier committed but unpublished receipt impossible to reconcile.
 
----
+Required protocol behavior:
+
+1. A successor must bind to the authenticated predecessor hash and sequence for that same database.
+2. A pending committed receipt must be reconciled before a later mutation on that database can be published if publishing the later mutation would obscure or invalidate the earlier transition.
+3. Recovery must not infer ordering from wall-clock timestamps or global journal sequence alone.
+4. If multiple pending transitions exist for one database, recovery must establish their predecessor chain and process only the uniquely justified order.
+5. Any gap, fork, mismatch, or ambiguous predecessor relationship fails closed and requires an explicit recovery/owner process; do not invent a chain.
+
+The exact coordination mechanism and interaction with the database mutation gate must be specified before implementation.
 
 ## D4 — Manifest reconciliation
 
-**Proposed decision.** Define behavior for: journal ahead of manifest; manifest equal to journal; manifest behind journal; manifest ahead of journal; manifest/journal disagreement; receipt/journal disagreement; duplicate receipt IDs; pending receipt whose database has since advanced.
+<badge>APPROVED DIRECTION</badge>
 
-Do not assume every mismatch can be automatically repaired. State the evidence required before republishing: authenticated journal/manifest state, verified predecessor chain, resolved receipt/journal agreement, and owner determination for conflicts. Automatic repair of any mismatch is not approved; unreconciled mismatches fail closed.
+**Owner decision:** manifest reconciliation requires authenticated evidence and verified chain continuity. Unresolved disagreement fails closed; no generic automatic repair is authorized.
 
-Status: `UNRESOLVED — OWNER DECISION REQUIRED`
+The detailed specification must cover all of these cases:
 
----
+- Journal ahead of manifest.
+- Manifest equal to journal.
+- Manifest behind journal.
+- Manifest ahead of journal.
+- Manifest and journal disagree on sequence, hash, identity, or content.
+- Receipt and journal disagree.
+- Duplicate `receipt_id` values.
+- A pending receipt exists while the database has subsequently advanced.
+- Missing, malformed, truncated, or unverifiable journal/manifest state.
+
+Before republishing a manifest, require:
+1. Authenticated journal and manifest evidence under the approved trust model.
+2. Complete journal-frame, signature, sequence, and hash-chain verification.
+3. Verified per-database predecessor/successor continuity.
+4. Exactly one valid receipt-to-journal relationship for the transition.
+5. A uniquely determined target state.
+
+If any required evidence is absent or conflicting, fail closed and preserve evidence for operator review. Do not repair by trusting whichever file has the newest timestamp, highest apparent sequence, or most convenient contents.
+
+The source of truth and exact recovery action for every permutation must be explicit in the specification. This approval does not declare those cases already solved.
 
 ## D5 — Recovery serialization and lifecycle
 
-**Proposed decision (lifecycle unresolved).** Preserve the REV11 lock-order constraints. Do not reintroduce acquisition of a lower-ranked lock while holding a higher-ranked lock. Do not assert that rank 6 excludes normal mutations unless every relevant mutation path actually participates in that exclusion protocol.
+<badge>APPROVED DIRECTION</badge>
 
-Whether recovery is startup-only or can run while requests are served is unresolved; record it as an approval blocker.
+**Owner decision:** recovery is startup-only and must complete successfully before the service accepts normal requests.
 
-Status: `UNRESOLVED — OWNER DECISION REQUIRED` (recovery lifecycle); `PROPOSED — NOT APPROVED` (lock-order preservation).
+Required protocol behavior:
 
----
+1. The service must establish an enforceable singleton/service-start gate before recovery begins.
+2. Request acceptance remains disabled until recovery completes and all required database, journal, manifest, and receipt invariants are verified.
+3. If recovery fails or encounters an unresolved state, the service remains unavailable for normal mutations and reports a fail-closed condition.
+4. Runtime recovery while normal requests are being served is out of scope for this design. It requires a separate quiescence and concurrency design and separate owner approval.
+5. Preserve the REV11 lock-order constraints. Never acquire a lower-ranked lock while holding a higher-ranked lock.
+6. Do not claim rank 6 excludes normal mutations unless every relevant mutation path actually participates in the same enforced exclusion protocol.
+7. Define multi-database lock acquisition order using a deterministic canonical database identity ordering.
 
-## Decision status summary
-
-| Decision | Label |
-|----------|-------|
-| D1 — Receipt-to-journal idempotency | `PROPOSED — NOT APPROVED` |
-| D2 — Journal sequence semantics | `UNRESOLVED — OWNER DECISION REQUIRED` (order); `PROPOSED — NOT APPROVED` (allocation under lock) |
-| D3 — Per-database ordering | `PROPOSED — NOT APPROVED` |
-| D4 — Manifest reconciliation | `UNRESOLVED — OWNER DECISION REQUIRED` |
-| D5 — Recovery serialization and lifecycle | `UNRESOLVED — OWNER DECISION REQUIRED` (lifecycle); `PROPOSED — NOT APPROVED` (lock order) |
-
-No proposed decision may be represented as implemented, tested, accepted, or authorized. No owner decision has been made.
+The startup-only choice is approved as the target lifecycle. The actual singleton, request gate, lock implementation, and failure behavior do not exist merely because this decision has been recorded.
 
 ---
 
-## Consistency limits
+## Consolidated owner decision status
 
-- No crash injection, concurrency testing, or dynamic exploit testing was performed; all scenarios are hypothetical.
-- No claim is made that sequence gaps or duplicates are impossible.
-- Receipt lookup alone does not solve all crash cases; manifest reconciliation requires authenticated evidence and defined conflict handling.
-- Original B-18 finding IDs and severities are preserved in the challenge report; no finding is marked closed.
-- No source, test, CI, configuration, runtime, database, deployment, or historical/baseline files are changed.
+| Decision | Owner-approved direction | Remaining specification work |
+|---|---|---|
+| D1 — Receipt/journal idempotency | `receipt_id` dedup; verify one matching entry; reuse its sequence; fail closed on duplicates/conflicts | Exact immutable field binding, complete scan and torn-tail handling |
+| D2 — Journal sequence | Durable append/publication order; allocate under journal lock immediately before append | Torn-write, fsync, recovery and sequence reuse rules |
+| D3 — Per-database ordering | Preserve predecessor chain; do not publish a later transition that makes an earlier receipt unreconcilable | Pending-transition scheduling and mutation gating |
+| D4 — Manifest reconciliation | Authenticated evidence and verified continuity; conflicts fail closed; no generic auto-repair | Exhaustive state matrix and action for every case |
+| D5 — Recovery lifecycle | Startup-only; service does not accept requests until recovery succeeds; preserve lock order | Singleton enforcement, request gate, lock implementation and failure semantics |
+
+## Next authorized work
+
+The next permitted work is **specification-only**:
+
+1. Produce one consolidated B-18 recovery/publication protocol specification implementing these owner-approved directions.
+2. Include explicit state machines, receipt/journal/manifest schemas, trust assumptions, lock ownership and acquisition/release tables, startup gate semantics, and complete crash/interleaving matrices.
+3. Define every allocation/write/fsync/rename/commit boundary and the exact restart action after each.
+4. Include multi-database and same-database concurrent interleavings, duplicate/replayed receipt cases, malformed/torn state, and rollback cases.
+5. Derive objective acceptance criteria and independent adversarial review cases.
+6. Independently review the specification against REV8, REV11, the corrected challenge report, and this decision record.
+
+No source code, tests, database schema, CI, runtime, deployment, or broker integration may be changed in this next step. A separate explicit authorization is required before any implementation.
+
+---
+
+## Evidence and limitations
+
+- This record captures the user's approval of the D1–D5 direction on 2026-12-05.
+- It does not claim that any protocol behavior has been implemented or dynamically tested.
+- Earlier crash matrices and interleavings remain hypothetical until executed against an authorized implementation.
+- Original B-18 findings and severities remain open; this decision record does not close or downgrade any finding.
+- B-18 remains BLOCKED and G1 remains BLOCKED.
+- SHADOW_SIM ONLY. Phase B, Phase 2.3, DEMO, and live execution remain NOT AUTHORIZED.
