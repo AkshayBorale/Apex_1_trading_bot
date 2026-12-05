@@ -803,3 +803,131 @@ The following remain open prerequisites:
 **AR-01 remains OPEN / CRITICAL. AR-06 remains OPEN / HIGH.** This v1.2 amendment defines a candidate design; it does not close either finding. B-18 and G1 remain BLOCKED. Operating mode remains SHADOW_SIM ONLY. Implementation readiness remains NOT READY.
 
 No source implementation, test/code changes, schema migration, provider integration, deployment, Phase B, Phase 2.3, DEMO, live execution, broker/MT5/XM connectivity, VPS/SSH/Wine/systemd changes, or changes to PR #1 / PR #3 are authorized by this amendment.
+
+
+
+---
+
+## 22. Normative v1.3 amendment — crash-resumable restoration and witness stream identity
+
+**Precedence:** This section is normative and supersedes conflicting wording in §§3, 8, 19–21, including the v1.2 prohibition on all partial final frames. This amendment selects only the narrowly bounded proof-bound continuation defined below. It does not permit arbitrary torn-tail repair. D1–D5 and OD-01–OD-07 remain unchanged.
+
+### 22.1 Decision and authority
+
+The architecture owner explicitly delegated the OD-08 policy choice to the assistant. The selected policy is **Option A: proof-bound exact-suffix continuation**. The rationale is to preserve automatic crash recovery after a permitted restoration write without weakening fail-closed behavior for arbitrary corruption. The delegation authorizes this architecture choice and documentation amendment only; it does not authorize implementation.
+
+The following remain prohibited: truncation, overwrite, normalization, arbitrary partial-tail repair, sequence reuse, replacement reservation, baseline reset, or treating local bytes as authority.
+
+### 22.2 AR-07 — exact-suffix continuation of one reserved frame
+
+A partial final frame MAY be resumed only when every condition below is freshly proven before any additional byte is written:
+
+1. The complete witness stream history and current head authenticate and verify.
+2. Exactly one unresolved reservation exists for the next sequence N in that stream, and the witness retains the complete exact canonical frame bytes, frame length and digest.
+3. Every complete local frame is byte-for-byte identical to the corresponding witness frame, forming an exact prefix through N-1.
+4. The local partial tail has length k where 0 < k < frame_length, begins exactly at the expected offset after frame N-1, and equals the first k bytes of the exact reserved frame N byte-for-byte.
+5. There are no extra bytes, middle gaps, competing reservations, stream aliases, forks, mismatched frames, or ambiguous local/witness/manifest/anchor states.
+6. The application coordinator freshly verifies the Tx1 receipt, authorization-consumption record, enrolled DB identity and role, schema/integrity/readability, protected business-state hash and complete per-DB predecessor/successor chain under §21.4.
+7. The exact reservation, sequence, frame digest, expected offset and partial length are bound into the recovery attempt and its authenticated witness events.
+8. Startup singleton and rank 4 exclude every other local writer for the entire inspect/append/fsync/readback operation. The witness independently enforces stream-wide reservation serialization under §22.4.
+9. Recovery appends only the exact remaining suffix beginning at offset k. It MUST NOT truncate, rewrite, replace or normalize any byte already present.
+10. Recovery handles short writes without assuming one write call writes the entire suffix. It tracks actual progress, then fsyncs, rereads and verifies the complete frame byte-for-byte, including canonical framing, digest, signature, sequence, predecessor and receipt bindings.
+11. If another crash occurs at any byte offset, the next startup repeats all proofs against the same reservation and appends only the still-missing exact suffix. It MUST NOT allocate a new sequence, reservation or frame.
+
+Any failed, unavailable, stale or ambiguous proof condition leaves the service FAILED_CLOSED and preserves evidence. If the existing partial bytes differ by even one byte from the exact expected prefix, no continuation is allowed.
+
+A whole-frame absence at a valid frame boundary remains eligible for the existing exact-frame restoration rule in §21.6. A partial frame is eligible only under this §22.2 continuation rule. All other partial tails remain forbidden.
+
+### 22.3 AR-08 — immutable restoration events and idempotency
+
+Every witness event MUST bind:
+- stream ID, journal ID, sequence and reservation ID;
+- receipt ID/digest and exact frame digest/length;
+- event type and stable event ID;
+- recovery attempt ID for restoration events, with prior attempt ID when resuming;
+- previous witness event hash / expected witness head;
+- observed local journal length, frame offset and partial-byte count;
+- authenticated coordinator identity, provider generation/time and event reason.
+
+The canonical event ID MUST be deterministic and versioned, derived from a domain-separated hash over stream ID, journal ID, sequence, reservation ID, event type and recovery attempt ID. The exact hash, canonical encoding and domain-separator version are implementation prerequisites and MUST be frozen before implementation. The witness enforces uniqueness on (stream_id, event_id).
+
+Rules:
+1. Same event ID with byte-identical canonical payload is an idempotent retry and returns the original event result.
+2. Same event ID with different payload is a security conflict and MUST fail closed.
+3. Events are append-only; no event is updated or deleted.
+4. A new process creates a new recovery_attempt_id linked to the prior attempt and its last event hash. It MUST NOT impersonate or mutate a prior process's events.
+5. At most one active restoration attempt may be authorized per reservation; witness compare-and-append serializes attempt acquisition.
+6. Legal restoration progression is:
+   `RESTORE_DETECTED -> RESTORE_STARTED -> (RESTORE_PROGRESS)* -> (RESTORE_RESUMED -> RESTORE_STARTED -> (RESTORE_PROGRESS)*)* -> RESTORE_COMPLETED`.
+   A new process may use RESTORE_RESUMED to link its attempt to the prior attempt before continuing. The exact event ordering and canonical payloads must be frozen before implementation.
+7. RESTORE_PROGRESS is an immutable observation of the verified exact-prefix offset. It is not a durability claim unless a subsequent fsync/readback has proven the recorded bytes durable.
+8. RESTORE_COMPLETED is permitted only after full-frame fsync, reread and exact verification. At most one terminal completion event exists per reservation; exact duplicate requests return the existing event, conflicting completion fails closed.
+9. A failed proof may append an immutable RESTORE_BLOCKED event. It does not resolve, cancel or release the reservation.
+10. Original LOCAL_APPEND_CONFIRMED is never edited or reused to describe restoration. Witness events remain coordinator attestations; the witness does not claim independent observation of the local filesystem.
+
+A reservation remains unresolved until local append/restore confirmation, manifest/anchor publication and Tx2 finalization have all reached their authenticated, verified terminal states. No later sequence may be reserved earlier.
+
+### 22.4 AR-09 — immutable witness stream namespace and global reservation scope
+
+One immutable `stream_id` MUST identify the complete enrolled database inventory and its single global journal. It is not caller-selected per operation.
+
+The authenticated stream enrollment record MUST bind:
+- stream ID and stream format/version;
+- immutable journal ID and trusted genesis/checkpoint identity;
+- complete enrolled DB inventory identity and inventory version/hash;
+- canonical DB identities and roles;
+- witness provider identity and trust/key identifiers;
+- anti-rollback anchor identity;
+- canonical frame, hash-chain and schema/allowlist versions;
+- authenticated enrollment authority and enrollment record.
+
+Within a stream:
+1. Reservation uniqueness is enforced on (stream_id, journal_id, sequence); reservation ID is unique within stream ID; event ID is unique within stream ID.
+2. There is at most one unresolved reservation across all enrolled databases, clients, processes, hosts and provider failover regions.
+3. Compare-and-append is linearizable against one global stream head. Each accepted sequence is exactly prior head + 1 and binds the prior head hash.
+4. All provider aliases for the same enrolled inventory MUST resolve to the same immutable stream identity and monotonic head.
+5. The witness enforces these constraints server-side. The local rank-4 lock is necessary for local ordering but is not evidence of deployment-wide serialization.
+6. A second stream or alias for the same enrolled inventory is rejected unless an independently authenticated and separately reviewed migration/rotation procedure authorizes it.
+7. Provider failover MUST NOT create a second writable head or accept writes from a stale replica. Stale restore, rollback, fork, reset, missing history or ambiguous head causes FAILED_CLOSED.
+8. Disaster recovery MUST preserve stream identity, monotonic head and complete immutable event/reservation history. Re-enrollment from local journal state alone is prohibited.
+9. Any change to inventory, genesis/checkpoint, journal identity, witness trust domain or anti-rollback anchor requires a separately authenticated migration procedure and review. It is not an ordinary restart or provider failover.
+
+The witness must enforce one-unresolved-reservation globally across every client and failover region. A per-host lock, per-process mutex or per-database reservation limit does not satisfy this invariant.
+
+### 22.5 Reservation lifecycle and release gate
+
+The reservation lifecycle is:
+
+`ABSENT -> RESERVED -> LOCAL_CONFIRMED -> PUBLICATION_VERIFIED -> FINALIZED`
+
+The restoration path is a continuation of the same reservation:
+
+`RESERVED -> RESTORE_DETECTED -> RESTORE_STARTED -> (RESTORE_RESUMED)* -> RESTORE_COMPLETED -> PUBLICATION_VERIFIED -> FINALIZED`
+
+RESTORE events do not create a new reservation or sequence. A reservation is not resolved merely because local journal bytes exist. The one-outstanding-reservation gate is released only after the journal append/restore is verified, the manifest/anchor publication is verified under the existing conservative rules, and the authenticated Tx2 terminal lifecycle record is committed and freshly verified. Any unresolved or ambiguous transition blocks later sequence reservation.
+
+### 22.6 Mandatory acceptance evidence after separate implementation authorization
+
+Add mandatory evidence for:
+- crash after every byte offset during restoration; exact-suffix continuation succeeds only for matching bytes and same reservation;
+- mismatch at every possible partial-prefix position fails closed;
+- existing partial bytes are never modified;
+- repeated crashes and new recovery attempts remain idempotent and preserve sequence/reservation identity;
+- short writes, fsync failure, readback failure and concurrent writer attempts cannot produce RESTORE_COMPLETED;
+- same event ID/same bytes is idempotent; same ID/different bytes fails closed;
+- crash between every restoration event and deterministic retry by a new process;
+- two simultaneous restoration attempts cannot both become active;
+- multiple hosts/processes/failover regions cannot reserve competing next sequences;
+- stale provider replicas, stream aliases, replacement enrollment and stale-backup restoration are rejected;
+- disaster recovery preserves stream identity and complete event history;
+- reservation gate is not released before verified manifest/anchor publication and Tx2 finalization.
+
+These are acceptance requirements, not executed tests. No finding closes by specification text alone.
+
+### 22.7 Remaining blockers and verdict
+
+AR-07, AR-08 and AR-09 are addressed at the specification-design level only; independent adversarial review and implementation evidence remain required. AR-01 remains OPEN / CRITICAL. AR-06 remains OPEN / HIGH. B-17, B-18 and G1 remain BLOCKED. Operating mode remains SHADOW_SIM ONLY. Implementation readiness remains NOT READY.
+
+Provider identity/trust/key custody, administrative independence, anti-rollback qualification, operator recovery authority, archive/checkpoint semantics, filesystem and SQLite durability, canonical event encoding, schema/hash allowlist migration, lock/singleton/request-gate proof and independent dynamic crash/corruption/concurrency/failover evidence remain prerequisites.
+
+No source implementation, tests/code changes, schema migration, provider integration, deployment, Phase B, Phase 2.3, DEMO, live execution, broker/MT5/XM connectivity, VPS/SSH/Wine/systemd changes, or changes to PR #1 / PR #3 are authorized by this amendment.
