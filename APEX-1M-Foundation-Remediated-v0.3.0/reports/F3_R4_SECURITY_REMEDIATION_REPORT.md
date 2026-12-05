@@ -69,4 +69,4 @@ A separate follow-up hardens the clock writer boundary without changing the exis
 - Standalone `ReplayClock` instances retain their public monotonic `set()` behavior for non-owned uses such as the pipeline builder.
 - Regression coverage verifies direct-write rejection, owner-mediated advancement, terminal-state refusal, read-only `replay_time`, and standalone compatibility.
 
-This follow-up is submitted separately for exact-head CI and independent review. It does not claim acceptance until those gates pass. It does not change host time, Chrony/NTS configuration, broker connectivity, MT5/XM, VPS services, or live execution.
+Exact-head GitHub Actions run #226 succeeded on code head `bba6b423defed323cd4bd90b537e520206454adb`: 944 application tests passed, 1 skipped; 134 evidence-interface tests passed; compile, static/offline-boundary audits passed; mutation checks detected 21/21 targeted mutations. Independent review remains pending, so this follow-up is not yet accepted. It does not change host time, Chrony/NTS configuration, broker connectivity, MT5/XM, VPS services, or live execution.
