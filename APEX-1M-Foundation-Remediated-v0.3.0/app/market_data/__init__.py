@@ -1,4 +1,7 @@
-"""Offline market-data API; no terminal, broker, network, or execution integration."""
+"""Offline market-data API; no terminal, broker, network, or execution integration.
+
+HistoricalReplay owns its virtual clock; external mutation of an owned clock is blocked.
+"""
 from .clock import Clock, ReplayClock, SystemClock
 from .config import MarketDataConfig
 from .engine import HistoricalReplay, MarketDataEngine
