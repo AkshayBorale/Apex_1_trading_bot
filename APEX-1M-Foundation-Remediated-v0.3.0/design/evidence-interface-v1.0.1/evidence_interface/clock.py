@@ -93,13 +93,14 @@ def _selected_source(sources_output: str, approved_sources: frozenset[str], max_
 
 
 def _require_nts(authdata_output: str, selected_source: str) -> None:
-    # Require exactly one parseable authdata row for the selected source. A
-    # duplicate or truncated row is ambiguous and must fail closed.
+    # Require exactly one authdata row with the exact ten-field Chrony
+    # contract for the selected source. Duplicate, truncated, or extended
+    # rows are ambiguous/unsupported and must fail closed.
     matching = [
         line.split() for line in authdata_output.splitlines()
         if line.split() and line.split()[0] == selected_source
     ]
-    if len(matching) != 1 or len(matching[0]) < 10:
+    if len(matching) != 1 or len(matching[0]) != 10:
         raise ClockFault("CHRONY_SELECTED_SOURCE_NOT_NTS_AUTHENTICATED")
     parts = matching[0]
     try:
