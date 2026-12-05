@@ -403,7 +403,7 @@ def test_legacy_integer_deal_ledger_migrates_to_text_ids(tmp_path):
     assert info["deal_id"].upper() == "TEXT"
     assert row["deal_id"] == "123"
     assert row["asset"] == "XAUUSD"
-    assert version == 8
+    assert version == 9
 
 
 def test_schema_migrations_preserve_data_and_commit_version(tmp_path):
@@ -411,11 +411,11 @@ def test_schema_migrations_preserve_data_and_commit_version(tmp_path):
     init_day(path)
     with ApexDB(str(path)) as conn:
         conn.execute("INSERT INTO order_intents(intent_id,asset,direction,volume,sl,tp,entry_price,intent_data,created_ts) VALUES('keep','XAUUSD','BUY',.01,1,3,2,'{}',1)")
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 8
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 9
     init_db(str(path))
     with ApexDB(str(path)) as conn:
         assert conn.execute("SELECT intent_id FROM order_intents WHERE intent_id='keep'").fetchone()[0] == "keep"
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 8
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 9
         assert {r[1] for r in conn.execute("PRAGMA table_info(processed_deals)")} >= {
             "gross_pnl", "commission_pnl", "swap_pnl", "fees_pnl", "slippage_pnl"}
 
