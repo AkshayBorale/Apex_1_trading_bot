@@ -123,12 +123,12 @@ def test_authdata_requires_exactly_one_complete_row_for_selected_source(monkeypa
 
     # The parser must reject unrecognized trailing fields rather than
     # silently accepting a schema it does not understand.
-    extended = AUTHDATA.rstrip() + " EXTRA\\n"
+    extended = AUTHDATA.rstrip() + " EXTRA\n"
     clock = build_clock(monkeypatch, FakeChrony(authdata=extended))
     with pytest.raises(ClockFault, match="CHRONY_SELECTED_SOURCE_NOT_NTS_AUTHENTICATED"):
         clock.sample()
 
-    duplicate = AUTHDATA + SOURCE + " NTS 6 30 128 14d 0 0 8 64\\n"
+    duplicate = AUTHDATA + SOURCE + " NTS 6 30 128 14d 0 0 8 64\n"
     clock = build_clock(monkeypatch, FakeChrony(authdata=duplicate))
     with pytest.raises(ClockFault, match="CHRONY_SELECTED_SOURCE_NOT_NTS_AUTHENTICATED"):
         clock.sample()
