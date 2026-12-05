@@ -1059,3 +1059,19 @@ AR-10 and AR-11 are addressed at the specification-design level only. The target
 AR-01 remains OPEN / CRITICAL. AR-06 remains OPEN / HIGH. B-17, B-18 and G1 remain BLOCKED. Operating mode remains SHADOW_SIM ONLY. Implementation readiness remains NOT READY.
 
 No source implementation, tests/code changes, schema migration, provider integration, deployment, Phase B, Phase 2.3, DEMO, live execution, broker/MT5/XM connectivity, VPS/SSH/Wine/systemd changes, or changes to PR #1 / PR #3 are authorized by this amendment.
+
+
+
+### 23.1.7 Takeover barrier — ordering witness revocation and storage fencing
+
+Witness lease expiry alone does not instantly fence a process that already holds a local writer handle. Takeover therefore uses an explicit two-stage barrier:
+
+1. **Prepare epoch:** The witness atomically expires/revokes the old attempt's right to renew and issues a unique candidate fencing_epoch to the new attempt in a PENDING_FENCE state. The old epoch is no longer renewable. The new attempt is not yet authorized to write.
+2. **Install fence:** The new coordinator presents the authenticated candidate epoch to the qualified journal-writer boundary. The writer atomically serializes this operation against all append operations, durably advances its accepted epoch, and thereafter rejects every lower epoch. Any old-epoch append already linearized before the fence installation may have completed; no old-epoch append may linearize after it.
+3. **Confirm takeover:** The coordinator obtains authenticated durable readback proving the writer's accepted epoch and journal head/offset. It then completes the witness compare-and-append transition from PENDING_FENCE to ACTIVE for the new attempt, recording the fence receipt and observed journal state.
+4. **Begin continuation:** Only after both storage fence installation and witness ACTIVE confirmation may the new attempt append RESTORE_RESUMED/RESTORE_STARTED and write the exact remaining suffix. It MUST re-read and re-verify the local journal after the fence barrier because the old attempt may have completed an exact append immediately before fencing.
+5. **Ambiguous outcome:** If the fence installation or witness activation response is lost, the new coordinator performs authenticated readback using the same candidate epoch and idempotency key. It MUST NOT issue another epoch or write until the outcome is resolved. If the writer's accepted epoch cannot be proven, remain FAILED_CLOSED.
+
+The old process may finish only operations that the writer linearized before the fence installation. It cannot write after the barrier, even if it resumes with an old lease or token. The new process cannot write before the barrier and witness activation complete. This establishes a non-overlapping handoff rather than assuming that a witness event alone fences a separate filesystem.
+
+The journal-writer boundary MUST persist the highest accepted fencing_epoch in rollback-resistant state appropriate to the qualified deployment. On restart or failover it MUST recover that epoch before accepting any append. If the epoch store is missing, stale, rolled back or inconsistent with witness state, the writer rejects all writes and the service remains FAILED_CLOSED. Provider/writer disaster recovery must preserve the epoch high-water mark as well as the journal stream head.
