@@ -6,10 +6,10 @@
 - Current status: WORKTREE VERIFIED, REMOTE BRANCH ESTABLISHED, REL-002 TEST FIX COMPLETE
 - Current milestone: REL-002 Test Remediation Complete
 - Current branch: `hermes-dev` at `/Users/akshayborale/Documents/GitHub/Apex_1_trading_bot_hermes-dev`
-- Branch HEAD: `a2f36d2d765ff219b362baa530fb53882cbdfd0f`
+- Branch HEAD: `9dc04096a54a7cc3d33fd64b34b500e069d49e1d`
 - Expected base `origin/main` SHA verified: `29c17db1d9aa369f089d6b688b885df41cdb5d3`
-- Remote `origin/hermes-dev` SHA: `a2f36d2d765ff219b362baa530fb53882cbdfd0f` (synced)
-- Last updated (UTC): 2026-12-06T06:49:00Z
+- Remote `origin/hermes-dev` SHA: `9dc04096a54a7cc3d33fd64b34b500e069d49e1d` (synced)
+- Last updated (UTC): 2026-12-06T06:50:00Z
 
 ## Current authorization
 - OFFLINE / SHADOW_SIM ONLY.
@@ -117,7 +117,7 @@
 - Remote SHA confirmed: `93275ea2cf696d92f0939d19f1da77569fe4bed2`
 - CI: Pending (owner to verify in GitHub Actions for this SHA)
 
-### REL-002 HMAC Key-Custody Remediation — 2026-12-06T06:49:00Z
+### REL-002 HMAC Key-Custody Remediation — 2026-12-06T06:50:00Z
 - Fixed sys.path import in test_risk_and_idempotency.py: `../apex-1m` → correct package root
 - Verified config.py has `get_hmac_key()` and `_get_hmac_key_path()` functions
 - All 4 REL-002 fail-closed tests PASS:
@@ -128,9 +128,9 @@
 - Full test suite: 251 passed in 0.78s
 - Static audit: PASS (6 app modules checked, 0 violations)
 - Compile check: PASS
-- Commit: `a2f36d2d765ff219b362baa530fb53882cbdfd0f`
+- Commit: `9dc04096a54a7cc3d33fd64b34b500e069d49e1d`
 - Push to origin/hermes-dev: **VERIFIED**
-- Remote SHA confirmed: `a2f36d2d765ff219b362baa530fb53882cbdfd0f`
+- Remote SHA confirmed: `9dc04096a54a7cc3d33fd64b34b500e069d49e1d`
 - CI: Pending (owner to verify in GitHub Actions for this SHA)
 
 ## Validation and CI history
