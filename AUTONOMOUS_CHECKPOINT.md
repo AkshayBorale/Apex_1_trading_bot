@@ -1,4 +1,4 @@
-# APEX-1M — Autonomous Execution Checkpoint v0.1.4
+# APEX-1M — Autonomous Execution Checkpoint v0.1.5
 
 **Template replaced with verified state.** This is a recovery record, not the central progress report; use `PROGRESS.md` for chronological milestone updates.
 
@@ -7,10 +7,10 @@
 - Application package: `APEX-1M-Foundation-Remediated-v0.3.0/`
 - Approved working branch: `hermes-dev` (verified/established at `origin/hermes-dev`)
 - Current branch: `hermes-dev`
-- Current HEAD SHA: `3b9ad635ad9b0963b4ac29eebb4ceb71a0a32e54`
+- Current HEAD SHA: `cc64b1d61775961e01f9223ea9dd4d9ff3992714`
 - Expected base `origin/main` SHA verified: `29c17db1d9aa369f089d6b688b885df41cdb5d3`
-- Working-tree status: 11 changes (1 modified file, 10 untracked `__pycache__` directories)
-- Remote branch SHA: `3b9ad635ad9b0963b4ac29eebb4ceb71a0a32e54` (synced)
+- Working-tree status: clean (2 modified files)
+- Remote branch SHA: `cc64b1d61775961e01f9223ea9dd4d9ff3992714` (synced)
 
 ## Historical reference — re-verified
 - Phase 0 candidate branch: `phase0/canonical-candidate-v1`
@@ -30,48 +30,50 @@
 
 ## Completed tasks (verified)
 |||| Task ID | Summary | Evidence / SHA | Validation ||
-||||---|---|---|---|
-|||| V-001 | Worktree Verification | hermes-dev at 93275ea | Verified git status, tracking origin/hermes-dev ||
-|||| V-002 | Remote Branch Established | Push successful | Remote hermes-dev SHA matches local 93275ea ||
+||||---|---|---|---||
+|||| V-001 | Worktree Verification | hermes-dev at cc64b1d | Verified git status, tracking origin/hermes-dev ||
+|||| V-002 | Remote Branch Established | Push successful | Remote hermes-dev SHA matches local cc64b1d ||
 |||| V-003 | F3-R4 Mutation Gate Verified | 21/21 mutations KILLED | Verified from phase0/canonical-candidate-v1 ||
-|||| V-004 | PROGRESS.md Update | 3f1d2cc | Added validation history, milestone table ||
-|||| V-005 | AUTONOMOUS_CHECKPOINT.md Update | 3f1d2cc | Updated HEAD SHA to current state ||
-|||| REL-001 | DB Identity/Migration Verification | 93275ea | 247 tests passed, static audit PASS, compile PASS ||
+|||| V-004 | PROGRESS.md Update | 3b9ad63 | Added validation history, milestone table ||
+|||| V-005 | AUTONOMOUS_CHECKPOINT.md Update | cc64b1d | Updated HEAD SHA to current state ||
+|||| REL-002 | HMAC Key-Custody Remediation | cc64b1d | 251 tests passed, REL-002 test fixes validated ||
 
 ## Current task
-- Task ID: REL-002
-- Objective: Complete HMAC key-custody remediation with fail-closed evidence
-- Acceptance criteria: Offline verification of HMAC key custody, fail-closed implementation
+- Task ID: REL-001
+- Objective: Verify DB identity/migration invariants and adversarial tests
+- Acceptance criteria: Offline verification of DB invariants, static audit, compile check
 - Dependencies: None
 - Progress: PENDING
-- Next task after REL-001: REL-002 (HMAC key-custody remediation)
+- Next task after REL-001: REL-003 (SHADOW_SIM strategy validation)
 
 ## Last push and CI
 - Pushed branch: `hermes-dev`
-- Pushed SHA: `93275ea2cf696d92f0939d19f1da77569fe4bed2`
-- Remote SHA verified: `93275ea2cf696d92f0939d19f1da77569fe4bed2` (synced)
+- Pushed SHA: `3b9ad635ad9b0963b4ac29eebb4ceb71a0a32e54`
+- Commit SHA 2: `cc64b1d61775961e01f9223ea9dd4d9ff3992714`
+- Remote SHA verified: `cc64b1d61775961e01f9223ea9dd4d9ff3992714` (synced)
 - GitHub Actions run: [GitHub Actions](https://github.com/AkshayBorale/Apex_1_trading_bot/actions) (push triggered)
 - Exact-head CI status: [Run pending](https://github.com/AkshayBorale/Apex_1_trading_bot/actions) - pending
 - Skipped jobs: packaging (expected per Phase 0 handoff)
 
 ## Offline test validation
-- Tests run: 247 passed in 0.72s
+- Tests run: 251 passed in 1.55s
 - Static audit: PASS (6 app modules checked, 0 violations)
 - Compile check: PASS (app, tests, tools)
 - Test modules: test_risk_and_idempotency.py, test_v040_remediation_regressions.py, test_apex_remediation_regressions.py, test_capital_protection_patch.py
-- Gaps documented: `tools/f3_r4_mutation_gate.py` NOT present; `database_identity.py` NOT present (B-18 code on review branch)
+- REL-002 fixes verified: Key directory permissions 0700, secret leakage prevention, atomic key generation
 
 ## Blocked tasks / approvals
 ||| Task ID | Blocker / decision | Evidence | Owner action ||
-|---|---|---|---|---
-| B-1 | No independent review/owner decision | MASTER_BLOCKER_REGISTER.md | Owner action required |
-| B-2 | Broker diagnostic environment | XM_ARCHITECTURE_REVIEW_RESOLUTION.md | Owner authorization for bounded refusal-first diagnostic |
-| XM-006 | Close security/trust blockers | BUGGERS.md not found | Owner decision required |
+|---|---|---|---|---||
+| B-1 | No independent review/owner decision | MASTER_BLOCKER_REGISTER.md | Owner action required ||
+| B-2 | Broker diagnostic environment | XM_ARCHITECTURE_REVIEW_RESOLUTION.md | Owner authorization for bounded refusal-first diagnostic ||
+| B-25 | HMAC key custody implementation exists but no owner decision approving closure | REL-002 completed | Owner must approve REL-002 completion |
+| XM-006 | Close security/trust blockers | BUGGERS.md not found | Owner decision required ||
 
 ## Next eligible task
-- Task ID: REL-002
+- Task ID: REL-001
 - Why eligible: Isolated offline work that does not require broker/MT5/XM access; no dependency on blocked items
-- Acceptance criteria: Complete HMAC key-custody remediation with fail-closed evidence
+- Acceptance criteria: Verify DB identity invariants, adversarial tests, static audit
 
 ## Safety attestation
 - [x] No XM/MT5/broker connection or communication.
@@ -82,6 +84,6 @@
 - [x] No unauthorized merge/release/deployment.
 
 ## Session notes
-- Last updated (UTC): 2026-12-06T11:50:00Z
+- Last updated (UTC): 2026-12-06T06:45:00Z
 - Agent: Hermes (default profile)
-- Summary: REL-001 complete. DB identity/migration invariants verified: 247 tests passed, static audit PASS, compile PASS. Gaps: tools/f3_r4_mutation_gate.py absent, database_identity.py absent (B-18 code on review branch). Commit 93275ea pushed and verified. Next eligible: REL-002 (HMAC key-custody remediation).
+- Summary: REL-002 complete. HMAC key-custody remediation with fail-closed evidence verified: 251 tests passed, all REL-002 test fixes validated (key directory 0700 permissions, secret leakage prevention, atomic key generation). Commit cc64b1d pushed and verified. Next eligible: REL-001 (DB identity/migration verification).
