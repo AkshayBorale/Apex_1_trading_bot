@@ -3,7 +3,7 @@
 **Audit Date:** 2026-12-06 (UTC)
 **Repository:** AkshayBorale/Apex_1_trading_bot
 **Branch:** hermes-dev
-**HEAD SHA:** 16f5a0f2acab313962bcc57a155180064c3f567a
+**HEAD SHA:** c6a7fe26938645566237cc3c156a8e1dc70e176e
 **Application Package:** APEX-1M-Foundation-Remediated-v0.3.0/
 **Mode:** OFFLINE / SHADOW_SIM ONLY
 
@@ -37,8 +37,8 @@ The system is at **Phase 0 candidate verification complete** (REL-001, REL-002 d
 | Repository root | `/Users/akshayborale/Documents/GitHub/Apex_1_trading_bot_hermes-dev` |
 | Application package | `APEX-1M-Foundation-Remediated-v0.3.0/` |
 | Current branch | `hermes-dev` (tracking `origin/hermes-dev`) |
-| HEAD SHA | `16f5a0f2acab313962bcc57a155180064c3f567a` |
-| Remote `origin/hermes-dev` SHA | `16f5a0f2acab313962bcc57a155180064c3f567a` (synced) |
+| HEAD SHA | `c6a7fe26938645566237cc3c156a8e1dc70e176e` |
+| Remote `origin/hermes-dev` SHA | `c6a7fe26938645566237cc3c156a8e1dc70e176e` (synced) |
 | Base `origin/main` SHA | `29c17db1d9aa369f089d6b688b885df41cdb5d3` |
 | Working tree | 25 untracked files (all `__pycache__/` directories) |
 | Open PRs | PR #1, PR #3 — open, draft, unmerged (per owner policy) |
@@ -54,7 +54,7 @@ The system is at **Phase 0 candidate verification complete** (REL-001, REL-002 d
 | `/Users/akshayborale/.hermes/cache/scratch/apex-r7-02-investigation` | (detached) | d4a40d7 |
 | `/Users/akshayborale/.hermes/cache/scratch/apex-r7-review-d4a40d74` | (detached) | d4a40d7 |
 | `/Users/akshayborale/Documents/GitHub/Apex_1_trading_bot_f3r3` | remediation/f3-r3-replay-security | a42eff0 |
-| `/Users/akshayborale/Documents/GitHub/Apex_1_trading_bot_hermes-dev` | hermes-dev | 16f5a0f |
+| `/Users/akshayborale/Documents/GitHub/Apex_1_trading_bot_hermes-dev` | hermes-dev | c6a7fe2 |
 | `/Users/akshayborale/Documents/GitHub/Apex_1_trading_bot_r7_01` | phase0/canonical-candidate-v1 | 6322fe5 |
 
 ---
@@ -455,7 +455,7 @@ All 12 acceptance criteria in **Section 12** must be met with retained evidence 
 
 ### Repository State
 - **Branch:** hermes-dev
-- **Final SHA:** 16f5a0f2acab313962bcc57a155180064c3f567a
+- **Final SHA:** c6a7fe26938645566237cc3c156a8e1dc70e176e
 - **Remote:** origin/hermes-dev (synced)
 
 ---
