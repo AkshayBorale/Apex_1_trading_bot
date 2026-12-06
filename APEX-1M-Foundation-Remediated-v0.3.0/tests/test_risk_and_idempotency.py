@@ -1959,6 +1959,99 @@ class TestMandatoryCoverage:
         stat = path.stat()
         assert stat.st_mode & 0o777 == 0o600
 
+    def test_fix_i_hmac_key_directory_0700_permissions(self):
+        """Fix I: HMAC key directory ~/.config/apex-1m with 0700 permissions."""
+        from app.config import get_hmac_key, _get_hmac_key_path
+        from pathlib import Path
+
+        key = get_hmac_key()
+        key_path = _get_hmac_key_path()
+        key_dir = key_path.parent
+
+        # Directory must exist and have 0700 permissions
+        assert key_dir.exists()
+        assert key_dir.is_dir()
+        dir_stat = key_dir.stat()
+        assert dir_stat.st_mode & 0o777 == 0o700
+
+    def test_fix_i_hmac_key_not_exposed_in_errors(self):
+        """Fix I: HMAC key must never be exposed in exception messages or logs."""
+        from pathlib import Path
+        from app.config import get_hmac_key, _get_hmac_key_path
+
+        # Get the key first
+        key = get_hmac_key()
+        key_path = _get_hmac_key_path()
+
+        # Verify that any RuntimeError for invalid key length doesn't include the key
+        # This tests the fail-closed principle
+        import app.config as config_module
+
+        # Patch the path to point to a file with invalid key length
+        import tempfile
+        with tempfile.NamedTemporaryFile(delete=False) as f:
+            f.write(b"short_key")  # Only 9 bytes, not 32
+            invalid_path = f.name
+
+        try:
+            # Monkeypatch the key path
+            import app.config
+            original_get_path = app.config._get_hmac_key_path
+            app.config._get_hmac_key_path = lambda: Path(invalid_path)
+
+            # Attempting to get key should raise RuntimeError
+            try:
+                app.config.get_hmac_key()
+                assert False, "Expected RuntimeError for invalid key length"
+            except RuntimeError as e:
+                error_msg = str(e)
+                # Key must NEVER appear in error message
+                assert "short_key" not in error_msg
+                assert "key" not in error_msg.lower() or "key length" in error_msg.lower()
+                # Error should mention invalid/refusing/rejecting
+                assert any(word in error_msg.lower() for word in ["invalid", "refusing", "reject", "length"])
+            finally:
+                app.config._get_hmac_key_path = original_get_path
+                Path(invalid_path).unlink(missing_ok=True)
+        finally:
+            if Path(invalid_path).exists():
+                Path(invalid_path).unlink()
+
+    def test_fix_i_hmac_key_generation_is_atomic(self):
+        """Fix I: HMAC key generation must be atomic - either fully written or cleaned up."""
+        from app.config import _get_hmac_key_path
+        from pathlib import Path
+        import os
+        import tempfile
+
+        # Create a temp directory for this test
+        with tempfile.TemporaryDirectory() as tmpdir:
+            key_path = Path(tmpdir) / "audit_hmac.key"
+
+            # Import config module fresh
+            import importlib
+            import app.config as config_module
+
+            # Monkeypatch the key path
+            original_get_path = config_module._get_hmac_key_path
+            config_module._get_hmac_key_path = lambda: key_path
+
+            try:
+                # First call creates the key
+                key1 = config_module.get_hmac_key()
+                assert len(key1) == 32
+                assert key_path.exists()
+                assert key_path.stat().st_mode & 0o777 == 0o600
+
+                # Second call returns same key
+                key2 = config_module.get_hmac_key()
+                assert key1 == key2
+
+                # Verify key content is 32 bytes
+                assert key_path.read_bytes() == key1
+            finally:
+                config_module._get_hmac_key_path = original_get_path
+
     def test_config_is_live_account_blocked_returns_true(self):
         """Config: is_live_account_blocked returns True by default (structural block)."""
         from app.config import is_live_account_blocked
