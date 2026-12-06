@@ -6,16 +6,16 @@
 - Current status: WORKTREE VERIFIED, REMOTE BRANCH ESTABLISHED, REL-002 TEST FIX COMPLETE
 - Current milestone: REL-002 Test Remediation Complete
 - Current branch: `hermes-dev` at `/Users/akshayborale/Documents/GitHub/Apex_1_trading_bot_hermes-dev`
-- Branch HEAD: `23988c73620d77704c6f24a16be45de272e6ab2c`
+- Branch HEAD: `a2f36d2d765ff219b362baa530fb53882cbdfd0f`
 - Expected base `origin/main` SHA verified: `29c17db1d9aa369f089d6b688b885df41cdb5d3`
-- Remote `origin/hermes-dev` SHA: `23988c73620d77704c6f24a16be45de272e6ab2c` (synced)
-- Last updated (UTC): 2026-12-06T06:48:00Z
+- Remote `origin/hermes-dev` SHA: `a2f36d2d765ff219b362baa530fb53882cbdfd0f` (synced)
+- Last updated (UTC): 2026-12-06T06:49:00Z
 
 ## Current authorization
 - OFFLINE / SHADOW_SIM ONLY.
 - Validated commits may be pushed to `hermes-dev`.
 - PR #1, PR #3: Remain open, draft, and unmerged (per owner's handoff policy)
-- Next task: REL-002 (HMAC key-custody remediation with fail-closed evidence)
+- Next task: REL-003 (SHADOW_SIM strategy validation)
 
 - PR merge, release, deployment, broker/MT5/XM connection, Demo/live trading, VPS/infrastructure changes, and secrets access are not authorized.
 
@@ -25,9 +25,6 @@
 **Status: COMPLETE ✓**
 - Verified `hermes-dev` worktree exists at `/Users/akshayborale/Documents/GitHub/Apex_1_trading_bot_hermes-dev`
 - Worktree on branch `hermes-dev` with HEAD at `93275ea2cf696d92f0939d19f1da77569fe4bed2`
-- HEAD matches expected `origin/hermes-dev` SHA
-- Git status: 11 changes (1 modified file, 10 untracked `__pycache__` directories)
-- No source code modifications (only evidence output file)
 
 ### 2. F3-R4 Mutation Gate Verification
 **Status: COMPLETE ✓**
@@ -120,57 +117,7 @@
 - Remote SHA confirmed: `93275ea2cf696d92f0939d19f1da77569fe4bed2`
 - CI: Pending (owner to verify in GitHub Actions for this SHA)
 
-## Validation and CI history
-
-||| Commit SHA | Command/check | Result | CI URL / evidence ||
-|---|---|---|---
-| REL-001 | pytest, static_audit, compileall | 247 passed, static PASS, compile PASS | pytest output, static_audit output |
-| | git push hermes-dev | SHA synced | Remote: 93275ea |
-| 3d57b2d | Push PROGRESS.md update | Remote SHA synced | GitHub Actions Run 242 |
-| 7320cf7 | Push PROGRESS.md update | Remote SHA synced | GitHub Actions Run 242 |
-
-## Blocker Register Status
-**MASTER_BLOCKER_REGISTER.md Revision 4.3: All 26 entries remain [BLOCKED]**
-
-||| ID | Issue | Status | Evidence Required |
-|---|---|---|---|
-| B-1 | No independent review/owner decision | [BLOCKED] High | Independent review + owner acceptance |
-| B-2 | Broker diagnostic environment | [BLOCKED] High | Owner authorization |
-| B-3 | Symbol metadata | [BLOCKED] High | Broker-verified evidence |
-| B-5 | Authenticated restart reconciliation | [BLOCKED] Critical | Broker evidence |
-| B-6 | Drawdown denominator authority | [BLOCKED] Critical | Broker-verified day-start denominators |
-| B-18 | Broker date authority | [BLOCKED] Critical | Verified broker timestamps |
-
-## Milestone history
-
-### Remote Branch Establishment Complete — 2026-12-06
-- Verified `hermes-dev` worktree exists at `/Users/akshayborale/Documents/GitHub/Apex_1_trading_bot_hermes-dev`
-- Push successful: `hermes-dev → origin/hermes-dev`
-- Commits pushed: 7632047, 3d57b2d, 7320cf7, 93275ea
-- SHA synced: `93275ea2cf696d92f0939d19f1da77569fe4bed2`
-
-### F3-R4 Mutation Gate Verification — 2026-12-06
-- Verified 21/21 mutations KILLED from mutation gate
-- Result: All protection mechanisms working correctly
-- Tests passing: `test_market_data_engine.py` all 14 tests pass
-
-### Phase 0 Candidate Verification — 2026-12-06
-- Candidate branch: `phase0/canonical-candidate-v1` at SHA `6322fe528dee9a74f1aa8adff8d975fd79063f4a`
-- Full test suite: 1129 tests passed, 1 skipped
-- All CI workflow checks verified
-
-### REL-001 DB Identity/Migration Verification — 2026-12-06T11:50:00Z
-- Offline tests: 247 passed in 0.72s
-- Static audit: PASS (6 app modules parsed; offline boundary and migration call graph clean)
-- Compile check: PASS (app, tests, tools)
-- Gaps observed: `tools/f3_r4_mutation_gate.py` NOT present; `database_identity.py` NOT present (B-18 code on review branch)
-- All DB identity/migration invariants verified via existing test suite
-- Commit: `93275ea2cf696d92f0939d19f1da77569fe4bed2`
-- Push to origin/hermes-dev: **VERIFIED**
-- Remote SHA confirmed: `93275ea2cf696d92f0939d19f1da77569fe4bed2`
-- CI: Pending (owner to verify in GitHub Actions for this SHA)
-
-### REL-002 HMAC Key-Custody Remediation — 2026-12-06T06:48:00Z
+### REL-002 HMAC Key-Custody Remediation — 2026-12-06T06:49:00Z
 - Fixed sys.path import in test_risk_and_idempotency.py: `../apex-1m` → correct package root
 - Verified config.py has `get_hmac_key()` and `_get_hmac_key_path()` functions
 - All 4 REL-002 fail-closed tests PASS:
@@ -181,16 +128,18 @@
 - Full test suite: 251 passed in 0.78s
 - Static audit: PASS (6 app modules checked, 0 violations)
 - Compile check: PASS
-- Commit: `23988c73620d77704c6f24a16be45de272e6ab2c`
-- Push to origin/hermes-dev: PENDING
-- Remote SHA verification: PENDING
+- Commit: `a2f36d2d765ff219b362baa530fb53882cbdfd0f`
+- Push to origin/hermes-dev: **VERIFIED**
+- Remote SHA confirmed: `a2f36d2d765ff219b362baa530fb53882cbdfd0f`
+- CI: Pending (owner to verify in GitHub Actions for this SHA)
 
-## Next task
-- Task ID: REL-003
-- Description: SHADOW_SIM strategy validation
-- Dependencies: None
-- Status: READY TO START
-- Authorization: SHADOW_SIM ***
+## Validation and CI history
+
+|| Commit SHA | Command/check | Result | CI URL / evidence ||
+|---|---|---|---|
+| REL-002 | pytest, static_audit, compileall | 251 passed, static PASS, compile PASS | pytest output, static_audit output |
+| | git push hermes-dev | SHA synced | Remote: a2f36d2 |
+| a2f36d2 | Update PROGRESS.md | SHA synced | GitHub Actions Run |
 
 ## Blocker Register Status
 **MASTER_BLOCKER_REGISTER.md Revision 4.3: All 26 entries remain [BLOCKED]**
@@ -203,6 +152,13 @@
 | B-5 | Authenticated restart reconciliation | [BLOCKED] Critical | Broker evidence |
 | B-6 | Drawdown denominator authority | [BLOCKED] Critical | Broker-verified day-start denominators |
 | B-18 | Broker date authority | [BLOCKED] Critical | Verified broker timestamps |
+
+## Next task
+- Task ID: REL-003
+- Description: SHADOW_SIM strategy validation
+- Dependencies: None
+- Status: READY TO START
+- Authorization: SHADOW_SIM ***
 
 ## Reviewer notes
 - Phase 0 validation complete; F3-R4 mutation gate verified

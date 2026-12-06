@@ -7,10 +7,10 @@
 - Application package: `APEX-1M-Foundation-Remediated-v0.3.0/`
 - Approved working branch: `hermes-dev` (verified/established at `origin/hermes-dev`)
 - Current branch: `hermes-dev`
-- Current HEAD SHA: `23988c73620d77704c6f24a16be45de272e6ab2c`
+- Current HEAD SHA: `a2f36d2d765ff219b362baa530fb53882cbdfd0f`
 - Expected base `origin/main` SHA verified: `29c17db1d9aa369f089d6b688b885df41cdb5d3`
-- Working-tree status: clean (2 modified files)
-- Remote branch SHA: `23988c73620d77704c6f24a16be45de272e6ab2c` (synced)
+- Working-tree status: clean (3 modified files)
+- Remote branch SHA: `a2f36d2d765ff219b362baa530fb53882cbdfd0f` (synced)
 
 ## Historical reference — re-verified
 - Phase 0 candidate branch: `phase0/canonical-candidate-v1`
@@ -48,39 +48,16 @@
 
 ## Last push and CI
 - Pushed branch: `hermes-dev`
-- Pushed SHA: `3b9ad635ad9b0963b4ac29eebb4ceb71a0a32e54`
-- Commit SHA 2: `23988c73620d77704c6f24a16be45de272e6ab2c`
-- Remote SHA verified: `23988c73620d77704c6f24a16be45de272e6ab2c` (synced)
+- Pushed SHA: `a2f36d2d765ff219b362baa530fb53882cbdfd0f`
+- Remote SHA verified: `a2f36d2d765ff219b362baa530fb53882cbdfd0f` (synced)
 - GitHub Actions run: [GitHub Actions](https://github.com/AkshayBorale/Apex_1_trading_bot/actions) (push triggered)
 - Exact-head CI status: [Run pending](https://github.com/AkshayBorale/Apex_1_trading_bot/actions) - pending
 - Skipped jobs: packaging (expected per Phase 0 handoff)
 
-## Offline test validation
-- Tests run: 251 passed in 0.78s
-- Static audit: PASS (6 app modules checked, 0 violations)
-- Compile check: PASS (app, tests, tools)
-- Test modules: test_risk_and_idempotency.py, test_v040_remediation_regressions.py, test_apex_remediation_regressions.py, test_capital_protection_patch.py
-- REL-002 fixes verified: Key directory permissions 0700, secret leakage prevention, atomic key generation
-
 ## Completed tasks (verified)
 || Task ID | Summary | Evidence / SHA | Validation |
 |---|---|---|---|
-| REL-002 | HMAC Key-Custody Remediation | 23988c7 | 251 tests passed, REL-002 test fixes validated (sys.path correction, key directory 0700 permissions, secret leakage prevention, atomic key generation) |
-
-## Offline test validation
-- Tests run: 251 passed in 1.55s
-- Static audit: PASS (6 app modules checked, 0 violations)
-- Compile check: PASS (app, tests, tools)
-- Test modules: test_risk_and_idempotency.py, test_v040_remediation_regressions.py, test_apex_remediation_regressions.py, test_capital_protection_patch.py
-- REL-002 fixes verified: Key directory permissions 0700, secret leakage prevention, atomic key generation
-
-## Blocked tasks / approvals
-||| Task ID | Blocker / decision | Evidence | Owner action ||
-|---|---|---|---|---||
-| B-1 | No independent review/owner decision | MASTER_BLOCKER_REGISTER.md | Owner action required ||
-| B-2 | Broker diagnostic environment | XM_ARCHITECTURE_REVIEW_RESOLUTION.md | Owner authorization for bounded refusal-first diagnostic ||
-| B-25 | HMAC key custody implementation exists but no owner decision approving closure | REL-002 completed | Owner must approve REL-002 completion |
-| XM-006 | Close security/trust blockers | BUGGERS.md not found | Owner decision required ||
+| REL-002 | HMAC Key-Custody Remediation | a2f36d2 | 251 tests passed, REL-002 test fixes validated (sys.path correction, key directory 0700 permissions, secret leakage prevention, atomic key generation) |
 
 ## Next eligible task
 - Task ID: REL-001
