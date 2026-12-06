@@ -7,10 +7,10 @@
 - Application package: `APEX-1M-Foundation-Remediated-v0.3.0/`
 - Approved working branch: `hermes-dev` (verified/established at `origin/hermes-dev`)
 - Current branch: `hermes-dev`
-- Current HEAD SHA: `93275ea2cf696d92f0939d19f1da77569fe4bed2`
+- Current HEAD SHA: `3b9ad635ad9b0963b4ac29eebb4ceb71a0a32e54`
 - Expected base `origin/main` SHA verified: `29c17db1d9aa369f089d6b688b885df41cdb5d3`
 - Working-tree status: 11 changes (1 modified file, 10 untracked `__pycache__` directories)
-- Remote branch SHA: `93275ea2cf696d92f0939d19f1da77569fe4bed2` (synced)
+- Remote branch SHA: `3b9ad635ad9b0963b4ac29eebb4ceb71a0a32e54` (synced)
 
 ## Historical reference — re-verified
 - Phase 0 candidate branch: `phase0/canonical-candidate-v1`

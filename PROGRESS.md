@@ -3,13 +3,13 @@
 **Purpose:** This is the single central, chronological progress report for Hermes and independent reviewers. `TODO.md` is the backlog; `AUTONOMOUS_CHECKPOINT.md` is the recovery record. Keep this file as the one ongoing milestone/change log.
 
 ## Current status
-- Overall status: WORKTREE VERIFIED, REMOTE BRANCH ESTABLISHED, REL-001 COMPLETE
-- Current milestone: REL-001 DB Identity/Migration Verification Complete
+- Overall status: WORKTREE VERIFIED, REMOTE BRANCH ESTABLISHED, REL-002 TEST FIX COMPLETE
+- Current milestone: REL-002 Test Remediation Complete
 - Current branch: `hermes-dev` at `/Users/akshayborale/Documents/GitHub/Apex_1_trading_bot_hermes-dev`
-- Branch HEAD: `93275ea2cf696d92f0939d19f1da77569fe4bed2`
+- Branch HEAD: `3b9ad635ad9b0963b4ac29eebb4ceb71a0a32e54`
 - Expected base `origin/main` SHA verified: `29c17db1d9aa369f089d6b688b885df41cdb5d3`
-- Remote `origin/hermes-dev` SHA: `93275ea2cf696d92f0939d19f1da77569fe4bed2` (synced)
-- Last updated (UTC): 2026-12-06T11:50:00Z
+- Remote `origin/hermes-dev` SHA: `3b9ad635ad9b0963b4ac29eebb4ceb71a0a32e54` (synced)
+- Last updated (UTC): 2026-12-06T06:40:00Z
 
 ## Current authorization
 - OFFLINE / SHADOW_SIM ONLY.
