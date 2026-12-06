@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 import pytest
 
 # Add project to path
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "apex-1m"))
+sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 from app.config import (
     ExecutionMode,
